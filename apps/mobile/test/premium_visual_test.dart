@@ -64,9 +64,8 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 950));
-    expect(find.text('Auvora'), findsOneWidget);
+    expect(find.bySemanticsLabel('Auvora Wallet'), findsOneWidget);
     expect(find.textContaining('Quiet custody'), findsOneWidget);
-    expect(find.text('A'), findsOneWidget);
   });
 
   testWidgets('welcome brand-first layout on phone canvas', (tester) async {
@@ -83,10 +82,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Welcome to Auvora'), findsOneWidget);
-    expect(find.text('Create Account'), findsOneWidget);
-    expect(find.text('Sign In'), findsOneWidget);
-    expect(find.textContaining('One account'), findsOneWidget);
-    expect(find.text('A'), findsOneWidget);
+    expect(find.text('Create a new wallet'), findsOneWidget);
+    expect(find.text('Import an existing wallet'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.textContaining('recovery phrase'), findsOneWidget);
+    expect(find.bySemanticsLabel('Auvora Wallet'), findsOneWidget);
   });
 
   testWidgets('unlock screen calm hierarchy', (tester) async {

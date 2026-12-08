@@ -61,7 +61,7 @@ class WalletChoiceScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Text(
-            'Auvora never receives your mnemonic or private keys. '
+            'Auvora never receives your recovery phrase or private keys. '
             'Password reset restores account access only — it cannot decrypt a wallet that was encrypted with a different password.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: AetherColors.mutedFor(context),

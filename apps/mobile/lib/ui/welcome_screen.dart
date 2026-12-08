@@ -7,7 +7,7 @@ import '../state/wallet_controller.dart';
 import '../state/wallet_session_restore.dart';
 import '../theme/aether_theme.dart';
 
-/// Account-first welcome: Create Account / Sign In before wallet setup.
+/// Welcome: local wallet setup first. An Auvora account is optional.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -50,7 +50,16 @@ class WelcomeScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Spacer(flex: 2),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
                 Center(
                   child: Image.asset(
                     isDark
@@ -93,15 +102,21 @@ class WelcomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'One account for Android and Web.\n'
-                  'Your wallet keys stay on this device — we never ask for them.',
+                  'Your wallet stays on this phone.\n'
+                  'We never ask for your recovery phrase or private keys.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: AetherColors.mutedFor(context),
                     height: 1.5,
                   ),
                 ),
-                const Spacer(flex: 3),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
                 if (account.isSessionExpired) ...[
                   Text(
                     WalletSessionRestore.sessionExpiredMessage,
@@ -113,8 +128,35 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (!c.hasLocalWallet && !account.isSessionExpired)
+                if (!c.hasLocalWallet && !account.isSessionExpired) ...[
                   FilledButton(
+                    onPressed: c.startCreate,
+                    child: const Text('Create a new wallet'),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: c.startImport,
+                    child: const Text('Import an existing wallet'),
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    'Optional Auvora account',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: AetherColors.mutedFor(context),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'An account is for Android and Web sign-in. It is not required to create a wallet on this phone.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AetherColors.mutedFor(context),
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
                     onPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -122,9 +164,10 @@ class WelcomeScreen extends StatelessWidget {
                         ),
                       );
                     },
-                    child: const Text('Create Account'),
+                    child: const Text('Create account'),
                   ),
-                if (!c.hasLocalWallet && !account.isSessionExpired) const SizedBox(height: 12),
+                  const SizedBox(height: 12),
+                ],
                 Builder(
                   builder: (context) {
                     void openSignIn() {
@@ -138,23 +181,14 @@ class WelcomeScreen extends StatelessWidget {
                       );
                     }
 
-                    final label = account.isSessionExpired ? 'Sign in again' : 'Sign In';
+                    final label = account.isSessionExpired ? 'Sign in again' : 'Sign in';
                     if (c.hasLocalWallet || account.isSessionExpired) {
                       return FilledButton(onPressed: openSignIn, child: Text(label));
                     }
                     return OutlinedButton(onPressed: openSignIn, child: Text(label));
                   },
                 ),
-                const SizedBox(height: 16),
-                TextButton(
-                  onPressed: c.goWalletChoice,
-                  child: Text(
-                    'Restore or import wallet',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: AetherColors.mutedFor(context),
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 8),
               ],
             ),
           ),
