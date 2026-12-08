@@ -1,9 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../account/ui/account_screen.dart';
 import '../../portfolio/portfolio_controller.dart';
+import '../../release/demo_controls.dart';
 import '../../release/release_config.dart';
 import '../../connections/connections_controller.dart';
 import '../../state/wallet_controller.dart';
@@ -210,7 +210,7 @@ class MoreTab extends StatelessWidget {
               : null,
         ),
         const SizedBox(height: 24),
-        if (kDebugMode)
+        if (internalDemoControlsVisible())
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(

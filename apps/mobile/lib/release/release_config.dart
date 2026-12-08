@@ -68,10 +68,11 @@ abstract final class ReleaseConfig {
   static bool get canBroadcastTestnet =>
       networkIsTestnet && testnetBroadcastEnabled && !liveBroadcastEnabled;
 
-  /// When false, Receive blocks QR, copy, and share for funding addresses.
-  /// Addresses may be shown while live broadcast remains off — deposits cannot
-  /// be withdrawn on-chain in this Alpha until broadcast is enabled.
-  static const bool allowFundingAddresses = true;
+  /// When false, Receive blocks QR, copy, and share.
+  /// Broadcast is off, so a deposit cannot be withdrawn from this build.
+  /// A warning is not enough: public funding stays locked until sending and
+  /// recovery have both been validated.
+  static const bool allowFundingAddresses = false;
 
   /// Address derivation quality for this build.
   /// BIP32/SLIP-0010 is active.

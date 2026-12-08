@@ -13,6 +13,18 @@ class PortfolioIntelligence {
       return const [];
     }
 
+    final noHoldings = snap.assets.every((asset) => asset.balance == 0);
+    if (noHoldings) {
+      final unknown = snap.assets.any((asset) => asset.balanceUnavailable);
+      if (!unknown) return const [];
+      return const [
+        PortfolioSummaryLine(
+          id: 'balances-unknown',
+          text: 'Some balances could not be refreshed.',
+        ),
+      ];
+    }
+
     final lines = <PortfolioSummaryLine>[];
     final assets = [...snap.assets]..sort((a, b) => b.fiatValue.compareTo(a.fiatValue));
     final byChange = [...snap.assets]..sort((a, b) => b.change24hPct.compareTo(a.change24hPct));

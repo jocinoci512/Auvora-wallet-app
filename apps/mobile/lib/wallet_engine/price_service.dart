@@ -79,6 +79,20 @@ class PriceService {
     }
   }
 
+  /// Customer banner. Seeded fallback is unavailable, never "last known" or cached.
+  String? customerPriceBanner({required bool priceError}) {
+    if (activeProviderId == 'seeded-offline') {
+      return 'Live prices are unavailable. Dollar amounts are not confirmed market prices.';
+    }
+    if (priceError) {
+      return 'Prices are temporarily unavailable. Showing last known values when available.';
+    }
+    if (showingStaleOrDemo) {
+      return 'Prices may be a few minutes old. Pull to refresh.';
+    }
+    return null;
+  }
+
   bool get showingStaleOrDemo {
     if (activeProviderId == 'seeded-offline') return true;
     if (usingLiveProvider) return false;

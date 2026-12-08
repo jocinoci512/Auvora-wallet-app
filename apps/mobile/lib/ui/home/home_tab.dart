@@ -622,34 +622,16 @@ class _StatusStack extends StatelessWidget {
         ),
       );
     }
-    if (snap?.priceError == true) {
+    final priceBanner = context.read<PriceService>().customerPriceBanner(
+          priceError: snap?.priceError == true,
+        );
+    if (priceBanner != null) {
       if (children.isNotEmpty) children.add(const SizedBox(height: 8));
       children.add(
         SoftBanner(
           tone: BannerTone.warn,
-          message: 'Prices are temporarily unavailable. Showing last known values when available.',
-          actionLabel: 'Retry',
-          onAction: () => portfolio.refresh(address, soft: true),
-        ),
-      );
-    } else if (context.read<PriceService>().activeProviderId == 'seeded-offline') {
-      if (children.isNotEmpty) children.add(const SizedBox(height: 8));
-      children.add(
-        SoftBanner(
-          tone: BannerTone.warn,
-          message:
-              'Live prices are unavailable. Dollar amounts are not confirmed market prices.',
-          actionLabel: 'Refresh',
-          onAction: () => portfolio.refresh(address, soft: true),
-        ),
-      );
-    } else if (context.read<PriceService>().showingStaleOrDemo) {
-      if (children.isNotEmpty) children.add(const SizedBox(height: 8));
-      children.add(
-        SoftBanner(
-          tone: BannerTone.warn,
-          message: 'Prices may be a few minutes old. Pull to refresh.',
-          actionLabel: 'Refresh',
+          message: priceBanner,
+          actionLabel: priceBanner.contains('temporarily') ? 'Retry' : 'Refresh',
           onAction: () => portfolio.refresh(address, soft: true),
         ),
       );

@@ -91,4 +91,61 @@ void main() {
     expect(find.text('Signing in…'), findsNothing);
     expect(calls, 1);
   });
+
+  testWidgets('failed registration keeps the email and blocks a second submit', (tester) async {
+    final gate = Completer<http.Response>();
+    var calls = 0;
+    final account = AccountController(
+      client: AuthApiClient(
+        httpClient: MockClient((_) {
+          calls++;
+          return gate.future;
+        }),
+        baseUrl: 'https://api.test.local',
+      ),
+      store: AuthTokenStore(),
+      gatewayReachable: () async => false,
+    );
+    await account.bootstrap();
+    addTearDown(() {
+      if (!gate.isCompleted) {
+        gate.completeError(http.ClientException('cancelled'));
+      }
+      account.dispose();
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AccountController>.value(
+        value: account,
+        child: const MaterialApp(
+          home: AccountScreen(onboardingMode: true),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Email'), 'qa.note10@example.com');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'NotARealPass12');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Confirm password'), 'NotARealPass12');
+    await tester.tap(find.text('I accept the Auvora Terms of Service'));
+    await tester.pump();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pump();
+
+    expect(find.text('Creating account…'), findsOneWidget);
+    expect(find.text('qa.note10@example.com'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Creating account…'));
+    await tester.pump();
+    expect(calls, 1);
+
+    gate.completeError(http.ClientException('down'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('qa.note10@example.com'), findsOneWidget);
+    expect(find.text(AuvoraConnectivity.offlineMessage), findsWidgets);
+    expect(find.text('Creating account…'), findsNothing);
+    expect(account.status, AccountStatus.signedOut);
+  });
 }
