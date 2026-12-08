@@ -69,7 +69,7 @@ The phone still has funding unlocked. Users of the installed v35 build can still
 
 ## GitHub and Vercel
 
-`gh auth status` is logged out. Dependabot was not re-read. No packages were upgraded.
+`gh` is logged in as `jocinoci512`. Dependabot was re-read on 2026-12-08: 7 critical, 52 high, 52 medium, and 4 low open alerts. The September “5 high” count is stale. No packages were upgraded. The largest incompatible fix is Zod 3.25.76 to 4.6.6. Next.js 15.5.24 to 15.5.28 stays on the same release line.
 
 Vercel authentication succeeded for the existing Hobby account. Projects `auvora-wallet-app-web` and `auvora-wallet-app-admin` are present, with staging projects beside them. The web project’s latest deployment target was null, and a `git-` preview hostname is attached. That is enough to treat a push of `development/v36` as a possible preview deployment. The in-repo GitHub Actions workflows do not list this branch as a push trigger, and `cd.yml` still runs on `main`. Those two facts do not make the Vercel preview safe.
 
@@ -78,7 +78,7 @@ Vercel authentication succeeded for the existing Hobby account. Projects `auvora
 ## Still required before a build
 
 1. Owner review of this note, including the funding lock and the fact that v35 on the phone is unchanged.
-2. GitHub sign-in, then a read of the five high Dependabot alerts. No bulk upgrade.
+2. Choose individual dependency fixes. Next.js 15.5.28 is the closest critical patch. Do not jump Zod to 4.x as a group upgrade.
 3. A decision that a push will not create a paid or unwanted Vercel preview, or an explicit choice to keep the commits only on E:.
 4. The same signing certificate as v35, checked before Gradle runs.
 5. Version bump to `1.0.0-alpha.6` and versionCode 36 only at build time, into `Builds\v36`, leaving `Builds\v35` untouched.

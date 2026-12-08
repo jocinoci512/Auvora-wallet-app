@@ -9,7 +9,7 @@ v35 is installed on the Note10+ SM-N975F. The empty-wallet walk is done. Stages 
 
 1. The disposable empty wallet exists. Do not open the recovery phrase, Review backup, Lock now, or Remove wallet.
 2. Leave the phone on v35. Do not install a new APK until the owner accepts the readiness note. The next install must be `adb install -r` with the same signing certificate.
-3. Sign in with `gh auth login` and read Dependabot. Do not upgrade packages in bulk. Do not push `development/v36` while a Vercel preview would be created.
+3. GitHub is signed in. Dependabot was re-read. Do not upgrade packages in bulk. Do not push `development/v36` while a Vercel preview would be created.
 4. Keep coding in `E:\AuvoraPortable\QA\hotfix-audit-enum` on `development/v36`. Do not code against the detached Project folder. Do not commit the pre-existing unrelated edits in `docs/ENVIRONMENT_SETUP.md`, `infrastructure/docker/Dockerfile.acceptance`, or `scripts/qa/cloud-acceptance-account-deletion.mjs`.
 5. Leave mainnet OFF. Do not upload to Play.
 

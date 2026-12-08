@@ -88,8 +88,12 @@ On `development/v36` they render only when `internalDemoControlsVisible()` is tr
     Flutter rewrites this during a build. Do not edit it by hand as the release version.
 
 14. **GitHub Dependabot**  
-    Push of `8c7bc2b` reported 8 vulnerabilities on the default branch (5 high, 3 moderate).  
-    Not re-audited on 2026-12-05. Not the same as “the APK is unsafe”, but it must be triaged before a public launch claim.
+    The September push of `8c7bc2b` reported 5 high and 3 moderate. That count is stale.  
+    Re-read on 2026-12-08 while signed in as `jocinoci512`: 7 critical, 52 high, 52 medium, and 4 low open alerts.  
+    Critical: Next.js 15.5.24 image-optimization advisory (fixed in 15.5.28, same release line), Handlebars (4.7.10), and `proxy-addr` (2.0.8).  
+    The largest high group is Zod 3.25.76 across the services; the listed fix is 4.6.6, a major upgrade. Do not apply it in bulk.  
+    `tar` 7.5.22 is a development dependency. Some fixes stay on 7.5.x and others require 8.0.0.  
+    No packages were upgraded.
 
 15. **Website deploy may lag Git**  
     Marketing copy was fixed in `8c7bc2b`. Whether `https://auvorawallet.com` is serving that commit was **not** checked on 2026-12-05.
