@@ -9,7 +9,7 @@
 
 115 alerts are not 115 independent vulnerabilities. The same advisory is repeated once per manifest. Next.js image advisories appear four times each (web, admin, docs, and the lockfile). Zod appears 21 times, once per service or app that declares it.
 
-A local patch does not close the GitHub alert. Dependabot reads the default branch, `main`, which is still `8c7bc2b`. None of these commits were pushed.
+A local patch does not close the GitHub alert. Dependabot reads the default branch, `main`, which is still `8c7bc2b`. `development/v36` is on GitHub. `main` is not, so the 115 alerts stay open.
 
 ## What changed
 
@@ -96,7 +96,7 @@ Incremental plan, not started:
 4. Check libraries that still import Zod 3 before any override.
 5. Do not relax `.strict()`, amount checks, or address checks to make Zod 4 compile.
 
-The advisory is memory use while validating oversized constrained collections. Express JSON parsing still has its default body limit. That limit was not changed in this pass and is not a substitute for the Zod 4 fix.
+The advisory is memory use while validating oversized constrained collections. Gateway `main.ts` does not raise Nest's JSON body limit. That existing limit was not changed and is not a substitute for the Zod 4 fix. A migration plan is being prepared on local branch `research/zod-4-assessment`. It is not merged here and Zod stays at 3.25.76.
 
 ## tar
 
@@ -106,7 +106,7 @@ The only parent is `redis-memory-server@0.17.0`, a root devDependency. `pnpm.nev
 
 ## Other high findings left in place
 
-These were reviewed and not upgraded in this pass. They need their own compatibility check.
+These were reviewed again and not upgraded in this pass. They need their own compatibility check. The internet-facing production issue is still Next.js 15.5.24 on the live Vercel deployments. On the API, which is offline, the next runtime concerns are `http-proxy-middleware` 3.0.7 in the gateway, `proxy-addr` (already pinned on this branch, not on the production hotfix), and `nodemailer` if mail is enabled. Financial request DTOs use class-validator, not Zod. Zod 3.25.76 is the environment-schema parser. `systeminformation` and `tar` are not the public request path. Do not dismiss the remaining alerts.
 
 | Package               | Resolved now                         | Listed fix              | Note                                                                                                        |
 | --------------------- | ------------------------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -134,9 +134,11 @@ Checked through the existing Vercel account. No exploit request was sent.
 
 Both deployed versions are inside GHSA-2464-fhr4-w9xw and GHSA-7qx7-33qx-rqx2. The public site and the admin app are therefore on a vulnerable Next.js release. Railway being offline does not change that. The admin production deployment is older than the current `main` commit. The web production deployment matches `main`.
 
-Local branch `hotfix/next-15.5.29` is `2cc7f44`, which is `main` plus only the Next.js 15.5.29 bump. It has not been pushed. A production deploy also needs the sharp 0.35.5 override, because the live lockfile is still 0.35.4. That sharp change is on `development/v36` in `3e5e049`, mixed with fast-uri and cross-spawn, so it should be split before a production hotfix.
+Local branch `hotfix/next-15.5.29` is `5de0c43`. It contains Next.js 15.5.29 (`2cc7f44`) and a sharp-only override to 0.35.5 (`03f844d`). The lockfile diff against `main` is limited to Next, sharp, and the sharp platform packages. It does not contain the mobile v36 commits or the other dependency pins. Independent typecheck, Jest, and production builds passed on that branch. `pnpm audit` there still reports 4 critical advisories (Handlebars, proxy-addr, and cross-spawn) because those pins were intentionally left on `development/v36`. `next` and `sharp` are absent from that audit.
 
-Do not deploy `development/v36` to production. It contains the mobile v36 work. Pushing `main` would run `.github/workflows/cd.yml` and the Vercel production integration. That needs a separate approval. Nothing was deployed.
+The hotfix has not been pushed and has not been deployed. A `main` push would run `cd.yml` and `build-images.yml`, retagging every GHCR `latest` image, and the Vercel team is on a paid Pro plan without a verified spend cap. The full hold is in `PRODUCTION_SECURITY_HOTFIX.md`.
+
+Do not deploy `development/v36` to production. It contains the mobile v36 work. Nothing was deployed.
 
 ## Local audit
 

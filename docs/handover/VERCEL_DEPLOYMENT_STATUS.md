@@ -1,7 +1,7 @@
 # Vercel deployment status
 
 **Checked:** 2026-12-08, from the authoritative checkout and public HTTPS responses.  
-**Updated after Vercel sign-in:** the existing Hobby account can list projects. `gh` is still not logged in. Secret values were not read.
+**Updated after Vercel sign-in:** the existing team can list projects. Billing records show Pro, Speed Insights Plus, and Web Analytics Plus. `gh` is logged in as `jocinoci512`. The repository is public. Repository Actions secrets: none. Secret values were not read.
 
 ## What is deployed right now
 
@@ -13,7 +13,7 @@
 | `https://auvorawallet.com/legal/privacy`      | HTTP 200                                                               | Vercel           |
 | `https://api.auvorawallet.com/` and `/health` | HTTP 404                                                               | `railway-hikari` |
 
-The marketing site and the admin host are serving. Today’s homepage check does not show a Vercel outage. Whether the served commit is `8c7bc2b` is not proven from the HTML alone.
+The marketing site and the admin host are serving. Vercel deployment metadata, not the HTML, identifies the commits. Web production `dpl_WTDQhHo5vmCMx6AtZmLZd3K5n2dw` is `8c7bc2b` and READY. Admin production `dpl_3TpAfmvFUXAZFrffJ8iWPRVoUydK` is `8fc2be7` and READY. A later admin production deployment for `8c7bc2b` was canceled. Both ready deployments use Next.js 15.5.24.
 
 `www` returns 200. `apps/web/vercel.json` asks for a permanent redirect from `www.auvorawallet.com` to `https://auvorawallet.com/:path*`. That redirect is not what the live `www` host did on this check. Both hosts currently serve the site. This is a configuration difference, not evidence that the site is down.
 
@@ -57,7 +57,11 @@ Each `vercel.json` has an `ignoreCommand` that skips a Vercel Git build when the
 
 A push of handover notes to `main` would still start that production workflow. It can spend GitHub Actions minutes and publish a production Vercel deploy plus container images. It is not a docs-only publish. Do not push handover commits to `main` while the budget is $0.
 
-Vercel sign-in on 2026-12-08 listed the existing projects `auvora-wallet-app-web` and `auvora-wallet-app-admin`, plus four staging projects. The web project’s latest deployment target was null (not production) and its domains include a `git-` preview alias. That is evidence that Git pushes have created preview deployments. `apps/web/vercel.json` can skip a build when the commit does not touch the web tree, but a skip was not observed for `development/v36`. Do not push that branch. Do not disconnect the Git integration. The account plan shown was Hobby. No project settings were changed.
+Vercel sign-in on 2026-12-08 listed `auvora-wallet-app-web` (`prj_LpWMLOO1Suog8lpnnAJ6vkykuf5R`) and `auvora-wallet-app-admin` (`prj_eU4BhAoLXEs3NlVzPx12LEccPPmw`), plus staging projects. Both production projects use Node 22.x. Domains `auvorawallet.com`, `www.auvorawallet.com`, and `admin.auvorawallet.com` are attached and were not changed.
+
+Pushing `development/v36` at `2e6cb20` created web deployment `dpl_EidHTzE1B1dFQdrNAGqJ4TAfVqxW`. Its state is CANCELED and its error link is the ignored-build-step document. The tip commit only changed handover docs, so the ignore command skipped the build. An admin preview for the same commit was also canceled. A later commit that changes `pnpm-lock.yaml` or an app will not be skipped.
+
+The team is not on the Hobby plan. Charges from 2026-10-31 through 2026-11-11 are subscription lines only: Pro about $7.10, Speed Insights Plus about $3.55, and Web Analytics Plus about $3.55, totaling about $14.19 for those 11 days. No usage-overage line was in that window. A December charge query returned `costs_not_found`. No spend cap was visible. Do not disconnect the Git integration. No project settings were changed. The production hotfix was not deployed. See `PRODUCTION_SECURITY_HOTFIX.md`.
 
 ## Cause split
 
@@ -67,9 +71,9 @@ Vercel sign-in on 2026-12-08 listed the existing projects `auvora-wallet-app-web
 | Missing web env vars    | Not proven. The site built and is serving HTML. Account features on the site will fail while the API 404s.                                                                 |
 | Wrong build commands    | The repo commands are consistent. A failed historical build was not retrieved.                                                                                             |
 | Dependency conflicts    | Not observed on the live pages.                                                                                                                                            |
-| GitHub integration      | Not inspected. `gh auth login` is required on this PC.                                                                                                                     |
+| GitHub integration      | The repository is public. `gh` is authenticated. Actions secrets are empty, so `cd.yml` would skip its own Vercel deploy. The Git integration still creates deployments.   |
 | Application code errors | Not shown by the homepage or the privacy page.                                                                                                                             |
-| Vercel plan limits      | Not shown. Hosts respond.                                                                                                                                                  |
+| Vercel plan limits      | Hosts respond. The team is on Pro with two paid add-ons. Incremental deploy cost was not certified as zero.                                                                |
 | DNS                     | Apex, www, and admin resolve to Vercel. `api.auvorawallet.com` resolves to Railway. Do not change these records because the API is 404.                                    |
 
 ## What is needed for the build-log half

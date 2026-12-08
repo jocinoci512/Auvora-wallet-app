@@ -4,11 +4,11 @@
 **Base:** `main` @ `8c7bc2b` in `E:\AuvoraPortable\QA\hotfix-audit-enum`  
 **Installed phone build:** v35 `1.0.0-alpha.5` (versionCode 35) on SM-N975F  
 **Do not overwrite** `E:\AuvoraPortable\Release\GooglePlay\Builds\v35`.  
-**Source for stages 1–5 is on local branch `development/v36`.** It is not pushed. The installed phone build is still v35. Do not build a v36 APK until the device walk below is finished and a release-readiness report is written. Mainnet broadcast stays off. No new signing key.
+**Source for stages 1–5 is on `development/v36`, which is on GitHub.** The installed phone build is still v35. Do not build a v36 APK. Mainnet broadcast stays off. No new signing key.
 
 ## Implementation record (2026-12-08)
 
-Local branch `development/v36` was created from `8c7bc2b`. It is not pushed. Commits:
+`development/v36` was created from `8c7bc2b` and has been pushed. `main` has not. Commits:
 
 - `bcb3d16` account form stays mounted on failure
 - `10c32d2` Android Back follows wallet setup
@@ -22,7 +22,7 @@ Automated tests that passed:
 - `test/ui/setup_back_navigation_test.dart` (system back calls the setup callback)
 - `test/premium_visual_test.dart` (4 tests, including the new Welcome actions)
 
-The empty-wallet walk was completed later the same day. Results and the decision not to build are in `V36_RELEASE_READINESS.md`. Local commit `adf198c` locks funding addresses. The branch is still not pushed.
+The empty-wallet walk was completed later the same day. Results and the decision not to build are in `V36_RELEASE_READINESS.md`. Commit `adf198c` sets `allowFundingAddresses` to false. The installed v35 binary still has that flag true, so the phone can still show a deposit address.
 
 The post-wallet screens are still untested. The owner has to create the disposable wallet. The fixes below are already reproduced or confirmed in the installed source and do not depend on that remaining walk.
 
@@ -85,8 +85,8 @@ After stages 1–5 and the device walk of Home, Assets, Receive, Activity, Secur
 
 ## Deposits while broadcast is off
 
-Receive can show a real address while this version cannot broadcast a withdrawal. Before any public release, the safe customer treatment is a clear warning on Receive: this version cannot send funds back out, so do not deposit cryptocurrency you cannot afford to leave in place. Do not enable mainnet broadcast as part of v36, and do not tell people to fund the wallet.
+The installed v35 app can show a real address while it cannot broadcast a withdrawal. `development/v36` does not rely on a warning alone: `allowFundingAddresses` is false, and Receive blocks the QR, copy, and share actions. That lock is not on the phone until a later install. Do not enable mainnet broadcast as part of v36, and do not tell people to fund the wallet.
 
 ## Git
 
-Commits for stages 1–5 stay on `development/v36`. Do not push that branch until Vercel’s preview-for-all-branches setting is confirmed not to spend money. Do not push `main`. A push to `main` starts `.github/workflows/cd.yml`. See `VERCEL_DEPLOYMENT_STATUS.md`. GitHub Actions workflow files in this repo do not list `development/v36` as a push trigger. `release.yml` runs on `v*` tags. `deploy.yml` and `promote-release.yml` are manual.
+`development/v36` is on GitHub. The push of tip `2e6cb20` created Vercel deployments that were canceled by the ignore command, because that commit did not change an app or the lockfile. Do not push `main`. A push to `main` starts `.github/workflows/cd.yml` and can also build container images. See `VERCEL_DEPLOYMENT_STATUS.md` and `PRODUCTION_SECURITY_HOTFIX.md`. GitHub Actions workflow files in this repo do not list `development/v36` as a push trigger. `release.yml` runs on `v*` tags. `deploy.yml` and `promote-release.yml` are manual.
