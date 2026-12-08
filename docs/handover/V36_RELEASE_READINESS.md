@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08  
 **Checkout:** `E:\AuvoraPortable\QA\hotfix-audit-enum`  
-**Branch:** `development/v36` at `adf198c`  
+**Branch:** `development/v36` at `e374d08` (funding lock is `adf198c`)  
 **Installed phone build:** `com.auvora.auvora_wallet` `1.0.0-alpha.5` versionCode 35 on Galaxy Note10+ SM-N975F  
 **Proposed next build:** `1.0.0-alpha.6` / versionCode 36 / output `E:\AuvoraPortable\Release\GooglePlay\Builds\v36`  
 **Decision:** do not build yet. Do not bump `versionCode`. Do not overwrite the v35 APK or AAB.

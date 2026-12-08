@@ -2,7 +2,7 @@
 
 **As of:** 2026-12-08  
 **Committed app on `main`:** `8c7bc2b` (matches `origin/main`)  
-**Local branch:** `development/v36` at `adf198c`, not pushed. Stages 1–5 are in `bcb3d16` through `ecb8c3f`. `adf198c` locks funding addresses and corrects zero-balance and seeded-price copy. The phone still runs v35. Readiness: `V36_RELEASE_READINESS.md`.  
+**Local branch:** `development/v36` at `e374d08`, not pushed. Stages 1–5 are in `bcb3d16` through `ecb8c3f`. `adf198c` locks funding addresses and corrects zero-balance and seeded-price copy. The phone still runs v35. Readiness: `V36_RELEASE_READINESS.md`.  
 **Legend:** IMPLEMENTED = code exists on `main`. TESTED = exercised and recorded. NOT RETESTED = last evidence is older than this date, or the phone could not be reached.
 
 ## Circumstances (2026-12-08)
