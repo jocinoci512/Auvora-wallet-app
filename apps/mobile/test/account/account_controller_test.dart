@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:auvora_wallet/account/account_controller.dart';
 import 'package:auvora_wallet/account/auth_api_client.dart';
 import 'package:auvora_wallet/account/auth_token_store.dart';
+import 'package:auvora_wallet/account/auvora_connectivity.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -100,6 +101,17 @@ void main() {
     expect(store['auvora_acct_refresh_v1'], 'ref-1');
   });
 
+  test('signIn transport failure keeps signedOut and the offline message', () async {
+    final c = controllerWith(
+      MockClient((_) async => throw http.ClientException('gateway down')),
+    );
+    final result = await c.signIn(email: 'a@b.com', password: 'SuperSecret123');
+    expect(result, isFalse);
+    expect(c.status, AccountStatus.signedOut);
+    expect(c.error, AuvoraConnectivity.offlineMessage);
+    expect(c.isSignedIn, isFalse);
+  });
+
   test('signIn with invalid credentials -> signedOut with error', () async {
     final c = controllerWith(
       routed({'POST /api/v1/auth/login': [err(401)]}),
@@ -110,7 +122,7 @@ void main() {
     expect(c.error, isNotNull);
   });
 
-  test('register -> auto sign-in -> signedIn', () async {
+  test('register accepts the account and stays signed out until email sign-in', () async {
     final c = controllerWith(
       routed({
         'POST /api/v1/auth/register': [created({'userId': 'u1'})],
@@ -119,8 +131,9 @@ void main() {
       }),
     );
     final result = await c.register(email: 'a@b.com', username: 'alice', password: 'SuperSecret123');
-    expect(result, isTrue);
-    expect(c.isSignedIn, isTrue);
+    expect(result, isTrue, reason: 'error=${c.error} info=${c.info} status=${c.status}');
+    expect(c.isSignedIn, isFalse);
+    expect(c.info, contains('verification'));
   });
 
   test('signOut clears account tokens (wallet vault untouched)', () async {

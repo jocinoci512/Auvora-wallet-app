@@ -30,7 +30,7 @@ class AccountScreen extends StatelessWidget {
     final account = context.watch<AccountController>();
     return Scaffold(
       appBar: AppBar(
-        title: Text(onboardingMode ? 'Welcome to Auvora' : 'Auvora Account'),
+        title: Text(onboardingMode ? 'Auvora account' : 'Auvora Account'),
       ),
       body: SafeArea(
         child: _body(context, account),
@@ -44,8 +44,12 @@ class AccountScreen extends StatelessWidget {
     }
     switch (account.status) {
       case AccountStatus.unknown:
+        return const Center(
+          child: CircularProgressIndicator(semanticsLabel: 'Checking account'),
+        );
       case AccountStatus.authenticating:
-        return const Center(child: CircularProgressIndicator());
+      case AccountStatus.signedOut:
+        return _AuthForms(preferSignIn: preferSignIn, onboardingMode: onboardingMode);
       case AccountStatus.signedIn:
         if (onboardingMode) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -67,8 +71,6 @@ class AccountScreen extends StatelessWidget {
           onboardingMode: onboardingMode,
           sessionExpired: true,
         );
-      case AccountStatus.signedOut:
-        return _AuthForms(preferSignIn: preferSignIn, onboardingMode: onboardingMode);
     }
   }
 }
@@ -875,6 +877,7 @@ class _AuthFormsState extends State<_AuthForms> {
   }
 
   Future<void> _submit(AccountController account) async {
+    if (account.busy) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_createMode && !_acceptedTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1060,7 +1063,10 @@ class _AuthFormsState extends State<_AuthForms> {
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
-                decoration: const InputDecoration(labelText: 'Email'),
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'Email',
+                ),
                 validator: (v) =>
                     (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
               ),
@@ -1069,7 +1075,10 @@ class _AuthFormsState extends State<_AuthForms> {
                 controller: _password,
                 obscureText: true,
                 autofillHints: const [AutofillHints.password],
-                decoration: const InputDecoration(labelText: 'Password'),
+                decoration: const InputDecoration(
+                  labelText: 'Password',
+                  hintText: 'Password',
+                ),
                 validator: (v) => (v == null || v.length < 12)
                     ? 'At least 12 characters'
                     : null,
@@ -1095,13 +1104,35 @@ class _AuthFormsState extends State<_AuthForms> {
             ],
           ),
         ),
+        if (account.error != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            account.error!,
+            textAlign: TextAlign.center,
+            style: t.textTheme.bodyMedium?.copyWith(
+              color: t.colorScheme.error,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         FilledButton(
           onPressed: account.busy ? null : () => _submit(account),
           child: account.busy
-              ? const SizedBox(
-                  height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(_createMode ? 'Create Account' : 'Sign In'),
+              ? Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(_createMode ? 'Creating account…' : 'Signing in…'),
+                  ],
+                )
+              : Text(_createMode ? 'Create account' : 'Sign in'),
         ),
         if (!_createMode) ...[
           TextButton(
