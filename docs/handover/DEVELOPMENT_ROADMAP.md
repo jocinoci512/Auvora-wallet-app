@@ -1,7 +1,7 @@
 # Auvora Wallet — development roadmap
 
 **As of:** 2026-12-08  
-v35 is installed on the Note10+ SM-N975F. The empty-wallet walk is done. Stages 1–5 plus the funding lock (`adf198c`) are on local `development/v36`. The branch tip is `e374d08` and is not pushed. Vercel can create a preview for a non-production branch, so the branch stays on E:. Do not build versionCode 36 until the owner reviews `V36_RELEASE_READINESS.md`. Do not push `main`.
+v35 is installed on the Note10+ SM-N975F. The empty-wallet walk is done. Stages 1–5 plus the funding lock (`adf198c`) are on local `development/v36`. The branch is not pushed. Vercel can create a preview for a non-production branch, so the branch stays on E:. Do not build versionCode 36 until the owner reviews `V36_RELEASE_READINESS.md`. Do not push `main`.
 
 ---
 
