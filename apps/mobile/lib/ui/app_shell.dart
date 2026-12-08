@@ -153,7 +153,13 @@ class ScreenScaffold extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= 700;
     final maxWidth = wide ? 520.0 : double.infinity;
 
-    return Scaffold(
+    return PopScope(
+      canPop: onBack == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        onBack?.call();
+      },
+      child: Scaffold(
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -178,9 +184,9 @@ class ScreenScaffold extends StatelessWidget {
                       const Spacer(),
                       if (showProgress && c.onboardingStep > 0)
                         Semantics(
-                          label: 'Step ${c.onboardingStep} of ${c.onboardingStepCount}',
+                          label: 'Wallet setup, step ${c.onboardingStep} of ${c.onboardingStepCount}',
                           child: Text(
-                            '${c.onboardingStep} / ${c.onboardingStepCount}',
+                            'Wallet setup · ${c.onboardingStep} of ${c.onboardingStepCount}',
                             style: theme.textTheme.labelLarge?.copyWith(
                               color: AetherColors.mutedFor(context),
                             ),
@@ -241,6 +247,7 @@ class ScreenScaffold extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
