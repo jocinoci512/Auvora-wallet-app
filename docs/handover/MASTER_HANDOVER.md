@@ -330,7 +330,7 @@ No keystore was opened. No secret values were printed. No exploit was run agains
 | Medium   | No customer MFA. Password plus verified email is enough for a consumer session.                                                                                                                           | auth `login()`                                                       | Code confirmed                                                                                                |
 | Medium   | Release build does not minify/obfuscate yet.                                                                                                                                                              | `build.gradle.kts`                                                   | Confirmed as configuration                                                                                    |
 | Medium   | `ANDROID_HOME` points at missing `D:\Android\Sdk`. A mistaken build could fail or pick up a different SDK later.                                                                                          | Environment check 2026-12-05                                         | Confirmed                                                                                                     |
-| High     | Dependabot on 2026-12-08: 7 critical, 52 high, 52 medium, 4 low open. The September count of 5 high and 3 moderate is stale.                                                                              | GitHub alerts for `jocinoci512/Auvora-wallet-app`                    | Re-read while signed in. No packages upgraded. Next.js patch stays on 15.5.x. Zod’s listed fix is 4.6.6.      |
+| High     | Dependabot snapshot: 115 open alerts. Local Next.js is 15.5.29. Production web and admin are still 15.5.24. Zod 4 and tar 8 were not applied.                                                             | `DEPENDENCY_SECURITY_REMEDIATION.md`                                 | GitHub alerts stay open until `main` is updated. No production deploy in this pass.                           |
 | Critical | None confirmed by this scan.                                                                                                                                                                              | —                                                                    | No confirmed key leak, no confirmed production broadcast, no confirmed custodial signing of customer wallets. |
 
 ### Not confirmed (do not file as vulnerabilities yet)
@@ -592,7 +592,7 @@ Organization verification (owner), counsel documents, Data Safety and financial 
 
 ## 11. Single next task
 
-Do not build versionCode 36. The release-readiness note is `docs/handover/V36_RELEASE_READINESS.md`. The phone still runs v35 and can display a deposit address. GitHub is signed in as `jocinoci512`. Dependabot was re-read: 7 critical and 52 high are open, and no packages were upgraded. Leave `development/v36` unpushed while Vercel can open a preview for a non-production branch.
+Do not build versionCode 36. The release-readiness note is `docs/handover/V36_RELEASE_READINESS.md`. Dependency patches are recorded in `docs/handover/DEPENDENCY_SECURITY_REMEDIATION.md`. Next.js is 15.5.29 locally. Production web and admin are still on 15.5.24. Do not deploy without approval. Leave `development/v36` unpushed because a push would create Vercel previews.
 
 ---
 

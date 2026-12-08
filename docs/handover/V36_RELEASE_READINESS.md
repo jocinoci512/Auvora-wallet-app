@@ -69,7 +69,7 @@ The phone still has funding unlocked. Users of the installed v35 build can still
 
 ## GitHub and Vercel
 
-`gh` is logged in as `jocinoci512`. Dependabot was re-read on 2026-12-08: 7 critical, 52 high, 52 medium, and 4 low open alerts. The September “5 high” count is stale. No packages were upgraded. The largest incompatible fix is Zod 3.25.76 to 4.6.6. Next.js 15.5.24 to 15.5.28 stays on the same release line.
+`gh` is logged in as `jocinoci512`. Dependabot was grouped in `DEPENDENCY_SECURITY_REMEDIATION.md`. Local Next.js is 15.5.29. Production web and admin are still Next.js 15.5.24. Zod 4 was not applied. GitHub alerts stay open until `main` changes.
 
 Vercel authentication succeeded for the existing Hobby account. Projects `auvora-wallet-app-web` and `auvora-wallet-app-admin` are present, with staging projects beside them. The web project’s latest deployment target was null, and a `git-` preview hostname is attached. That is enough to treat a push of `development/v36` as a possible preview deployment. The in-repo GitHub Actions workflows do not list this branch as a push trigger, and `cd.yml` still runs on `main`. Those two facts do not make the Vercel preview safe.
 

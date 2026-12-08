@@ -9,7 +9,7 @@ v35 is installed on the Note10+ SM-N975F. The empty-wallet walk is done. Stages 
 
 1. The disposable empty wallet exists. Do not open the recovery phrase, Review backup, Lock now, or Remove wallet.
 2. Leave the phone on v35. Do not install a new APK until the owner accepts the readiness note. The next install must be `adb install -r` with the same signing certificate.
-3. GitHub is signed in. Dependabot was re-read. Do not upgrade packages in bulk. Do not push `development/v36` while a Vercel preview would be created.
+3. Compatible dependency pins are on `development/v36`. Do not push that branch while Vercel would build a preview. Do not deploy the Next.js hotfix until the owner approves a `main` release. Do not start the Zod 4 migration without approval.
 4. Keep coding in `E:\AuvoraPortable\QA\hotfix-audit-enum` on `development/v36`. Do not code against the detached Project folder. Do not commit the pre-existing unrelated edits in `docs/ENVIRONMENT_SETUP.md`, `infrastructure/docker/Dockerfile.acceptance`, or `scripts/qa/cloud-acceptance-account-deletion.mjs`.
 5. Leave mainnet OFF. Do not upload to Play.
 

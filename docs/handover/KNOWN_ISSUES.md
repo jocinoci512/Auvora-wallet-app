@@ -88,12 +88,9 @@ On `development/v36` they render only when `internalDemoControlsVisible()` is tr
     Flutter rewrites this during a build. Do not edit it by hand as the release version.
 
 14. **GitHub Dependabot**  
-    The September push of `8c7bc2b` reported 5 high and 3 moderate. That count is stale.  
-    Re-read on 2026-12-08 while signed in as `jocinoci512`: 7 critical, 52 high, 52 medium, and 4 low open alerts.  
-    Critical: Next.js 15.5.24 image-optimization advisory (fixed in 15.5.28, same release line), Handlebars (4.7.10), and `proxy-addr` (2.0.8).  
-    The largest high group is Zod 3.25.76 across the services; the listed fix is 4.6.6, a major upgrade. Do not apply it in bulk.  
-    `tar` 7.5.22 is a development dependency. Some fixes stay on 7.5.x and others require 8.0.0.  
-    No packages were upgraded.
+    The September count is stale. The 2026-12-08 open snapshot is 115 alerts: 7 critical, 52 high, 52 medium, 4 low, grouped into 66 advisories.  
+    Local pins on `development/v36` move Next.js to 15.5.29, sharp to 0.35.5, proxy-addr to 2.0.8, Handlebars to 4.7.10, tar 7 to 7.5.24, fast-uri to 3.1.9, and cross-spawn to 7.1.1.  
+    Production web (`8c7bc2b`) and admin (`8fc2be7`) still run Next.js 15.5.24. GitHub alerts stay open until `main` is updated. Zod 4 and tar 8 were not applied. Details: `DEPENDENCY_SECURITY_REMEDIATION.md`.
 
 15. **Website deploy may lag Git**  
     Marketing copy was fixed in `8c7bc2b`. Whether `https://auvorawallet.com` is serving that commit was **not** checked on 2026-12-05.
