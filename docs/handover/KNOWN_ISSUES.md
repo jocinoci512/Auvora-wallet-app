@@ -11,7 +11,13 @@ The installed application is still v35. The source fixes below are on local bran
 2. **System Back leaves wallet setup on v35.** The in-app arrow works. Android Back from “Create your wallet” backgrounds the app. Source on `development/v36` routes system Back through `ScreenScaffold.onBack`. Widget-tested only.
 3. **Local wallet creation is easy to miss on v35.** Welcome leads with Create Account and Sign In. Source on `development/v36` leads with Create a new wallet and Import an existing wallet. Not on the installed APK.
 4. **User `ANDROID_HOME` and `ANDROID_SDK_ROOT` are `E:\AuvoraPortable\Android\Sdk`.** Machine variables are empty. The SDK and `adb.exe` were present when this was set. Open programs keep the old process environment until the next Windows sign-in.
-5. **Do not push `development/v36` yet.** In-repo GitHub Actions do not run on that branch name. Vercel’s Git preview setting for non-main branches was not verified (`gh` is logged out and the Vercel connection needs authentication). A push to `main` still starts `.github/workflows/cd.yml`.
+5. **Do not push `development/v36` yet.** In-repo GitHub Actions do not run on that branch name. Vercel is now signed in. The web project’s latest deployment target is not production, and a `git-` preview alias exists, so a branch push can create a preview. `gh` is still logged out. A push to `main` still starts `.github/workflows/cd.yml`.
+6. **The installed Receive screen can fund a wallet that cannot send.** v35 shows a real address and QR, with only a wrong-network warning. `liveBroadcastEnabled` is false. Source `adf198c` sets `allowFundingAddresses` to false and uses the existing locked Receive UI. The phone does not have that lock.
+7. **A confirmed-zero portfolio said “Your portfolio changed little today.”** Seen on Home with a $0 balance. Source returns no summary when every balance is zero and none are unavailable, and “Some balances could not be refreshed.” when a zero is unconfirmed.
+8. **Airplane mode left last prices on Assets with no stale label.** `settings get global airplane_mode_on` was 1 and the status icon was airplane. Assets still showed the last 24h percents and $0.00. Radios were turned back on. This is the installed v35 UI, not a Railway failure.
+9. **Preview data is on the v35 release More screen.** It is collapsed. It was not opened. Source hides it unless debug mode is on.
+10. **Permission Center shows `WC_PROJECT_ID not configured via --dart-define`.** No connections were present. That sentence is developer wording on a customer screen.
+11. **Full Flutter tests:** 369 passed, 1 failed. The failure is `reliability_test.dart` expecting `syncDelayed` after one simulated chain failure. `sync_engine.dart` and that test are unchanged since `8c7bc2b`. The engine comment says one struggling chain must not mark the portfolio delayed. This is pre-existing. `flutter analyze` reported no errors. One pre-existing unused import warning is in `vault_recovery_service.dart`.
 
 The 2026-12-05 list below remains. The phone section there is historical.
 
@@ -69,14 +75,12 @@ The 2026-12-05 list below remains. The phone section there is historical.
     Buy/swap/stake chips were removed from the primary filter row in v35.  
     Search hint still mentions hash and explorer. Confirm on device before calling the activity tab customer-final.
 
-11a. **“Demo signature” and “Demo transaction” still exist**  
-`apps/mobile/lib/ui/connections/permission_center_screen.dart` has buttons labeled “Demo signature” and “Demo transaction”.  
-`apps/mobile/lib/ui/settings/diagnostics_screen.dart` can show “stale/demo” on the price row.  
-These are not on Home. They are still customer-visible if someone opens Connections or Diagnostics.
+11a. **“Demo signature” and “Demo transaction” exist in source**  
+On `development/v36` they render only when `internalDemoControlsVisible()` is true. The installed v35 APK still shows a collapsed Preview data row on More. It was not opened.
 
 12. **Root README is stale**  
-    `README.md` still says `1.0.0-alpha.1`, funding locked, and “phases complete”.  
-    Mobile source says `1.0.0-alpha.5+35` and receive is allowed (`allowFundingAddresses = true` in release config).  
+    `README.md` still says `1.0.0-alpha.1` and “phases complete”.  
+    Mobile source says `1.0.0-alpha.5` and versionCode 35. `allowFundingAddresses` is false again in `adf198c`. The installed v35 APK still allows funding addresses.  
     `package.json` version is still `1.0.0-alpha.1` (monorepo package version, not the Android versionCode).
 
 13. **`local.properties` version lag on `main` worktree**  

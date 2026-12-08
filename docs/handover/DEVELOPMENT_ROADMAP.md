@@ -1,15 +1,15 @@
 # Auvora Wallet — development roadmap
 
 **As of:** 2026-12-08  
-v35 is installed on the Note10+ SM-N975F. Stages 1–5 are implemented on local branch `development/v36` and are not pushed. The phone still needs a disposable wallet before Home and the rest of the device walk. Do not push `main`. Do not push `development/v36` until Vercel preview behavior is verified. Play organization paperwork is still unfinished.
+v35 is installed on the Note10+ SM-N975F. The empty-wallet walk is done. Stages 1–5 plus the funding lock are on local `development/v36` (`adf198c`) and are not pushed. Vercel can create a preview for a non-production branch, so the branch stays on E:. Do not build versionCode 36 until the owner reviews `V36_RELEASE_READINESS.md`. Do not push `main`.
 
 ---
 
 ## Now
 
-1. Owner creates a disposable wallet on the installed v35 app: Welcome → Restore or import wallet → Create a new wallet. The assistant must not see the phrase or passcode.
-2. Finish Home, Assets, Receive, Activity, Security, Settings, Connections, and Diagnostics on that wallet. No funds. Do not load a sample portfolio.
-3. v36 stages 1–5 are in source on `development/v36`. Do not build versionCode 36 until that device walk and a release-readiness report are done.
+1. The disposable empty wallet exists. Do not open the recovery phrase, Review backup, Lock now, or Remove wallet.
+2. Leave the phone on v35. Do not install a new APK until the owner accepts the readiness note. The next install must be `adb install -r` with the same signing certificate.
+3. Sign in with `gh auth login` and read Dependabot. Do not upgrade packages in bulk. Do not push `development/v36` while a Vercel preview would be created.
 4. Keep coding in `E:\AuvoraPortable\QA\hotfix-audit-enum` on `development/v36`. Do not code against the detached Project folder. Do not commit the pre-existing unrelated edits in `docs/ENVIRONMENT_SETUP.md`, `infrastructure/docker/Dockerfile.acceptance`, or `scripts/qa/cloud-acceptance-account-deletion.mjs`.
 5. Leave mainnet OFF. Do not upload to Play.
 

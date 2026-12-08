@@ -1,7 +1,7 @@
 # Vercel deployment status
 
 **Checked:** 2026-12-08, from the authoritative checkout and public HTTPS responses.  
-**Not checked:** Vercel dashboard build logs, GitHub Actions history, or secret values. `gh` is not logged in on this PC. The Vercel MCP server is installed and needs authentication before it can list projects.
+**Updated after Vercel sign-in:** the existing Hobby account can list projects. `gh` is still not logged in. Secret values were not read.
 
 ## What is deployed right now
 
@@ -57,7 +57,7 @@ Each `vercel.json` has an `ignoreCommand` that skips a Vercel Git build when the
 
 A push of handover notes to `main` would still start that production workflow. It can spend GitHub Actions minutes and publish a production Vercel deploy plus container images. It is not a docs-only publish. Do not push handover commits to `main` while the budget is $0.
 
-Whether Vercel’s own Git integration also builds every branch is not visible without the project dashboard. Do not disconnect that integration.
+Vercel sign-in on 2026-12-08 listed the existing projects `auvora-wallet-app-web` and `auvora-wallet-app-admin`, plus four staging projects. The web project’s latest deployment target was null (not production) and its domains include a `git-` preview alias. That is evidence that Git pushes have created preview deployments. `apps/web/vercel.json` can skip a build when the commit does not touch the web tree, but a skip was not observed for `development/v36`. Do not push that branch. Do not disconnect the Git integration. The account plan shown was Hobby. No project settings were changed.
 
 ## Cause split
 

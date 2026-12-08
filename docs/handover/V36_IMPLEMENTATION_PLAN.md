@@ -22,7 +22,7 @@ Automated tests that passed:
 - `test/ui/setup_back_navigation_test.dart` (system back calls the setup callback)
 - `test/premium_visual_test.dart` (4 tests, including the new Welcome actions)
 
-Home, Assets, Receive, Activity, Security, Settings, Diagnostics, biometrics, persistence, theme, and scroll remain untested on this phone. No wallet has been created.
+The empty-wallet walk was completed later the same day. Results and the decision not to build are in `V36_RELEASE_READINESS.md`. Local commit `adf198c` locks funding addresses. The branch is still not pushed.
 
 The post-wallet screens are still untested. The owner has to create the disposable wallet. The fixes below are already reproduced or confirmed in the installed source and do not depend on that remaining walk.
 
