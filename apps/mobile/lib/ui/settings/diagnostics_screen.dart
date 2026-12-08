@@ -134,7 +134,11 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
               final label = age.inMinutes < 1
                   ? '${age.inSeconds}s ago'
                   : '${age.inMinutes}m ago';
-              final stale = prices.showingStaleOrDemo ? ' · stale/demo' : ' · live poll';
+              final stale = prices.activeProviderId == 'seeded-offline'
+                  ? ' · unavailable'
+                  : prices.showingStaleOrDemo
+                      ? ' · cached'
+                      : ' · live';
               return '$label$stale';
             }(),
           ),

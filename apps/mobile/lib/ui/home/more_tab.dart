@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -209,6 +210,7 @@ class MoreTab extends StatelessWidget {
               : null,
         ),
         const SizedBox(height: 24),
+        if (kDebugMode)
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(

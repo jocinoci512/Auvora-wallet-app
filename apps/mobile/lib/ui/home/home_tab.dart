@@ -51,6 +51,7 @@ class HomeTab extends StatelessWidget {
     final p = context.watch<PortfolioController>();
     final snap = p.snapshot;
     final reduce = wallet.reduceMotion;
+    final fiatUnconfirmed = context.watch<PriceService>().activeProviderId == 'seeded-offline';
 
     if (p.loading && snap == null) {
       return const Center(child: CircularProgressIndicator());
@@ -66,6 +67,7 @@ class HomeTab extends StatelessWidget {
             onOpenActivity: onOpenActivity,
             onOpenSearch: onOpenSearch,
             onOpenMore: onOpenMore,
+            fiatUnconfirmed: fiatUnconfirmed,
           )
         : _MobileHome(
             wallet: wallet,
@@ -76,6 +78,7 @@ class HomeTab extends StatelessWidget {
             onOpenActivity: onOpenActivity,
             onOpenSearch: onOpenSearch,
             onOpenMore: onOpenMore,
+            fiatUnconfirmed: fiatUnconfirmed,
           );
 
     return RefreshIndicator(
@@ -95,12 +98,14 @@ class _MobileHome extends StatelessWidget {
     required this.onOpenActivity,
     required this.onOpenSearch,
     required this.onOpenMore,
+    required this.fiatUnconfirmed,
   });
 
   final WalletController wallet;
   final PortfolioController portfolio;
   final PortfolioSnapshot? snap;
   final bool reduceMotion;
+  final bool fiatUnconfirmed;
   final VoidCallback onOpenAssets;
   final VoidCallback onOpenActivity;
   final VoidCallback onOpenSearch;
@@ -169,6 +174,7 @@ class _MobileHome extends StatelessWidget {
                   portfolio: portfolio,
                   snap: snap!,
                   reduceMotion: reduceMotion,
+                  fiatUnconfirmed: fiatUnconfirmed,
                 ),
         ),
       ),
@@ -199,6 +205,7 @@ class _MobileHome extends StatelessWidget {
             return HomeAssetTile(
               asset: asset,
               portfolio: portfolio,
+              fiatUnconfirmed: fiatUnconfirmed,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => AssetDetailScreen(assetId: asset.id)),
               ),
@@ -265,12 +272,14 @@ class _DesktopHome extends StatelessWidget {
     required this.onOpenActivity,
     required this.onOpenSearch,
     required this.onOpenMore,
+    required this.fiatUnconfirmed,
   });
 
   final WalletController wallet;
   final PortfolioController portfolio;
   final PortfolioSnapshot snap;
   final bool reduceMotion;
+  final bool fiatUnconfirmed;
   final VoidCallback onOpenAssets;
   final VoidCallback onOpenActivity;
   final VoidCallback onOpenSearch;
@@ -295,7 +304,7 @@ class _DesktopHome extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text(
-                'Preview figures — keys stay on this device until live networks sync.',
+                'Some balances are still syncing. Dollar values are shown only when a price can be confirmed.',
                 style: TextStyle(color: AetherColors.muted, fontSize: 13),
               ),
             ),
@@ -310,7 +319,12 @@ class _DesktopHome extends StatelessWidget {
                   flex: 5,
                   child: Column(
                     children: [
-                      _PortfolioHero(portfolio: portfolio, snap: snap, reduceMotion: reduceMotion),
+                      _PortfolioHero(
+                        portfolio: portfolio,
+                        snap: snap,
+                        reduceMotion: reduceMotion,
+                        fiatUnconfirmed: fiatUnconfirmed,
+                      ),
                       const SizedBox(height: 18),
                       _PrimaryActions(),
                     ],
@@ -333,6 +347,7 @@ class _DesktopHome extends StatelessWidget {
                         HomeAssetTile(
                           asset: asset,
                           portfolio: portfolio,
+                          fiatUnconfirmed: fiatUnconfirmed,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(builder: (_) => AssetDetailScreen(assetId: asset.id)),
                           ),
@@ -617,8 +632,18 @@ class _StatusStack extends StatelessWidget {
           onAction: () => portfolio.refresh(address, soft: true),
         ),
       );
+    } else if (context.read<PriceService>().activeProviderId == 'seeded-offline') {
+      if (children.isNotEmpty) children.add(const SizedBox(height: 8));
+      children.add(
+        SoftBanner(
+          tone: BannerTone.warn,
+          message:
+              'Live prices are unavailable. Dollar amounts are not confirmed market prices.',
+          actionLabel: 'Refresh',
+          onAction: () => portfolio.refresh(address, soft: true),
+        ),
+      );
     } else if (context.read<PriceService>().showingStaleOrDemo) {
-      // Soft hint only — never dominate Home with provider/demo jargon.
       if (children.isNotEmpty) children.add(const SizedBox(height: 8));
       children.add(
         SoftBanner(
@@ -669,22 +694,31 @@ class _StatusStack extends StatelessWidget {
 }
 
 class _PortfolioHero extends StatelessWidget {
-  const _PortfolioHero({required this.portfolio, required this.snap, required this.reduceMotion});
+  const _PortfolioHero({
+    required this.portfolio,
+    required this.snap,
+    required this.reduceMotion,
+    required this.fiatUnconfirmed,
+  });
 
   final PortfolioController portfolio;
   final PortfolioSnapshot snap;
   final bool reduceMotion;
+  final bool fiatUnconfirmed;
 
   @override
   Widget build(BuildContext context) {
     final up = snap.change24hPct >= 0;
     final changeColor = up ? AetherColors.success : AetherColors.danger;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final totalLabel = fiatUnconfirmed ? 'Unavailable' : portfolio.money(snap.totalUsd);
     return Semantics(
       label: portfolio.hideBalances
           ? 'Total portfolio hidden'
-          : 'Total portfolio ${portfolio.money(snap.totalUsd)}, '
-              '${up ? 'up' : 'down'} ${snap.change24hPct.abs().toStringAsFixed(2)} percent today',
+          : fiatUnconfirmed
+              ? 'Total portfolio unavailable. Dollar amounts are not confirmed market prices.'
+              : 'Total portfolio ${portfolio.money(snap.totalUsd)}, '
+                  '${up ? 'up' : 'down'} ${snap.change24hPct.abs().toStringAsFixed(2)} percent today',
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
@@ -726,26 +760,33 @@ class _PortfolioHero extends StatelessWidget {
                       letterSpacing: -1,
                       height: 1.02,
                     ),
-                child: Text(portfolio.money(snap.totalUsd)),
+                child: Text(totalLabel),
               ),
               const SizedBox(height: 10),
               Text(
                 portfolio.hideBalances
                     ? '•••• today'
-                    : '${up ? '+' : ''}${snap.change24hPct.toStringAsFixed(2)}% · ${portfolio.money(snap.change24hUsd)} today',
-                style: TextStyle(color: changeColor, fontWeight: FontWeight.w600, fontSize: 14),
+                    : fiatUnconfirmed
+                        ? 'Dollar value unavailable'
+                        : '${up ? '+' : ''}${snap.change24hPct.toStringAsFixed(2)}% · ${portfolio.money(snap.change24hUsd)} today',
+                style: TextStyle(
+                  color: fiatUnconfirmed ? AetherColors.mutedFor(context) : changeColor,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               const SizedBox(height: 18),
-              ExcludeSemantics(
-                child: TrendChart(values: snap.trend7d, height: 64, color: AetherColors.lagoonSoft),
-              ),
+              if (!fiatUnconfirmed)
+                ExcludeSemantics(
+                  child: TrendChart(values: snap.trend7d, height: 64, color: AetherColors.lagoonSoft),
+                ),
               const SizedBox(height: 6),
               Text(
-                'Last 7 days',
+                fiatUnconfirmed ? 'Price chart unavailable' : 'Last 7 days',
                 style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
               ),
               const SizedBox(height: 16),
-              AllocationBar(assets: snap.assets),
+              if (!fiatUnconfirmed) AllocationBar(assets: snap.assets),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 14,
@@ -753,7 +794,7 @@ class _PortfolioHero extends StatelessWidget {
                 children: [
                   for (final a in snap.nonZero.take(4))
                     Text(
-                      snap.totalUsd <= 0
+                      fiatUnconfirmed || snap.totalUsd <= 0
                           ? a.ticker
                           : '${a.ticker} ${(a.fiatValue / snap.totalUsd * 100).toStringAsFixed(0)}%',
                       style: TextStyle(
@@ -946,11 +987,18 @@ class _QuietEmpty extends StatelessWidget {
 }
 
 class HomeAssetTile extends StatelessWidget {
-  const HomeAssetTile({super.key, required this.asset, required this.portfolio, required this.onTap});
+  const HomeAssetTile({
+    super.key,
+    required this.asset,
+    required this.portfolio,
+    required this.onTap,
+    this.fiatUnconfirmed = false,
+  });
 
   final AssetHolding asset;
   final PortfolioController portfolio;
   final VoidCallback onTap;
+  final bool fiatUnconfirmed;
 
   @override
   Widget build(BuildContext context) {
@@ -958,7 +1006,7 @@ class HomeAssetTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: '${asset.name}, ${portfolio.crypto(asset.balance, asset.ticker)}, '
-          '${portfolio.money(asset.fiatValue)}',
+          '${fiatUnconfirmed ? 'dollar value unavailable' : portfolio.money(asset.fiatValue)}',
       child: Material(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
@@ -991,13 +1039,18 @@ class HomeAssetTile extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(portfolio.money(asset.fiatValue), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                        fiatUnconfirmed ? 'Unavailable' : portfolio.money(asset.fiatValue),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                       Text(
                         portfolio.hideBalances
                             ? '••••'
                             : asset.balanceUnavailable
                                 ? 'Unable to refresh'
-                                : '${portfolio.crypto(asset.balance, asset.ticker)} · ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(1)}%',
+                                : fiatUnconfirmed
+                                    ? portfolio.crypto(asset.balance, asset.ticker)
+                                    : '${portfolio.crypto(asset.balance, asset.ticker)} · ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(1)}%',
                         style: TextStyle(
                           color: up ? AetherColors.success : AetherColors.danger,
                           fontSize: 12,

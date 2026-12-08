@@ -71,7 +71,7 @@ class PriceService {
       case 'alchemy-prices':
         return 'Alchemy Prices';
       case 'seeded-offline':
-        return 'offline-fallback';
+        return 'Unavailable';
       case null:
         return _cache.isEmpty ? 'none' : 'cache';
       default:

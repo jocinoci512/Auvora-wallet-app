@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../portfolio/portfolio_controller.dart';
 import '../../theme/aether_theme.dart';
+import '../../wallet_engine/price_service.dart';
 import '../asset_detail_screen.dart';
 import 'home_shared.dart';
 
@@ -13,6 +14,7 @@ class AssetsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.watch<PortfolioController>();
     final assets = p.visibleAssets;
+    final fiatUnconfirmed = context.watch<PriceService>().activeProviderId == 'seeded-offline';
 
     return CustomScrollView(
       slivers: [
@@ -137,11 +139,22 @@ class AssetsTab extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(p.crypto(asset.balance, asset.ticker), style: const TextStyle(fontWeight: FontWeight.w600)),
-                              Text(p.money(asset.fiatValue), style: const TextStyle(color: AetherColors.muted, fontSize: 13)),
                               Text(
-                                p.hideBalances ? '••' : '${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
+                                fiatUnconfirmed ? 'Unavailable' : p.money(asset.fiatValue),
+                                style: const TextStyle(color: AetherColors.muted, fontSize: 13),
+                              ),
+                              Text(
+                                p.hideBalances
+                                    ? '••'
+                                    : fiatUnconfirmed
+                                        ? 'Price unavailable'
+                                        : '${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
                                 style: TextStyle(
-                                  color: up ? const Color(0xFF067647) : AetherColors.danger,
+                                  color: fiatUnconfirmed
+                                      ? AetherColors.muted
+                                      : up
+                                          ? const Color(0xFF067647)
+                                          : AetherColors.danger,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),

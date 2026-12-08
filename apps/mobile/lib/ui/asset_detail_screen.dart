@@ -69,6 +69,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     }
 
     final up = asset.change24hPct >= 0;
+    final fiatUnconfirmed = context.watch<PriceService>().activeProviderId == 'seeded-offline';
     final fav = p.favorites.contains(asset.id);
     final pin = p.pinned.contains(asset.id);
     final address = wallet.addressFor(asset.network) ?? wallet.address;
@@ -117,12 +118,17 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
           const SizedBox(height: 4),
           Text(p.crypto(asset.balance, asset.ticker, digits: 6), style: Theme.of(context).textTheme.displaySmall),
           const SizedBox(height: 4),
-          Text(p.money(asset.fiatValue), style: const TextStyle(fontSize: 18, color: AetherColors.muted)),
+          Text(
+            fiatUnconfirmed ? 'Dollar value unavailable' : p.money(asset.fiatValue),
+            style: const TextStyle(fontSize: 18, color: AetherColors.muted),
+          ),
           const SizedBox(height: 12),
           Text(
             p.hideBalances
                 ? '•••• 24h'
-                : '${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}% · ${p.money(asset.priceUsd)} per ${asset.ticker}',
+                : fiatUnconfirmed
+                    ? 'Live price unavailable'
+                    : '${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}% · ${p.money(asset.priceUsd)} per ${asset.ticker}',
             style: TextStyle(
               color: up ? const Color(0xFF067647) : AetherColors.danger,
               fontWeight: FontWeight.w600,
@@ -144,13 +150,18 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (_loadingChart)
+          if (fiatUnconfirmed)
+            const SizedBox(
+              height: 96,
+              child: Center(child: Text('Price chart unavailable', style: TextStyle(color: AetherColors.muted))),
+            )
+          else if (_loadingChart)
             const SizedBox(height: 96, child: Center(child: CircularProgressIndicator()))
           else
             TrendChart(values: chart, height: 96, color: Color(asset.color)),
           const SizedBox(height: 8),
           Text(
-            '${_rangeLabel(_range)} price',
+            fiatUnconfirmed ? 'Live price unavailable' : '${_rangeLabel(_range)} price',
             style: const TextStyle(color: AetherColors.muted, fontSize: 12),
           ),
           const SizedBox(height: 24),

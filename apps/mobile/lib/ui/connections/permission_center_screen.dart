@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -429,7 +430,7 @@ class _SessionDetailScreen extends StatelessWidget {
                   },
                   child: const Text('Restore session'),
                 ),
-              if (session.active) ...[
+              if (kDebugMode && session.active) ...[
                 FilledButton.tonal(
                   onPressed: () async {
                     final req = await connections.enqueueSignatureRequest(sessionId: session.id);

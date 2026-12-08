@@ -27,7 +27,7 @@ class PortfolioRepository {
     if (sync == null) return null;
     final snap = await sync.cachedPortfolio();
     if (snap == null) return null;
-    return snap.copyWith(contacts: _contacts, isPreview: true, fromCache: true);
+    return snap.copyWith(contacts: _contacts, fromCache: true);
   }
 
   Future<PortfolioSnapshot> load({required String? walletAddress, bool empty = false}) async {
@@ -42,7 +42,7 @@ class PortfolioRepository {
         change24hUsd: snap.change24hUsd,
         change24hPct: snap.change24hPct,
         updatedAt: snap.updatedAt,
-        isPreview: true,
+        isPreview: snap.isPreview,
         offline: snap.offline,
         priceError: snap.priceError,
         syncDelayed: snap.syncDelayed,
