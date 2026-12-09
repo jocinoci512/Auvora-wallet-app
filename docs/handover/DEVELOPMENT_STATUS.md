@@ -2,7 +2,7 @@
 
 **As of:** 2026-12-08  
 **Committed app on `main`:** `8c7bc2b` (matches `origin/main`)  
-**Local branch:** `development/v36`, tracking `origin/development/v36`. Stages 1–5 are in `bcb3d16` through `ecb8c3f`. `adf198c` locks funding addresses and corrects zero-balance and seeded-price copy. The phone still runs v35, where `allowFundingAddresses` is true. Readiness: `V36_RELEASE_READINESS.md`. Production Next.js hotfix: `PRODUCTION_SECURITY_HOTFIX.md`. Not deployed.  
+**Local branch:** `development/v36`, tracking `origin/development/v36`. Stages 1–5 are in `bcb3d16` through `ecb8c3f`. `adf198c` locks funding addresses. `75288ec` marks versionName `1.0.0-alpha.6` and versionCode 36. That signed APK is installed on the Note10+. It is a private candidate, not a production release. Report: `V36_RELEASE_CANDIDATE_REPORT.md`. Production Next.js hotfix: `PRODUCTION_SECURITY_HOTFIX.md`. Not deployed.  
 **Legend:** IMPLEMENTED = code exists on `main`. TESTED = exercised and recorded. NOT RETESTED = last evidence is older than this date, or the phone could not be reached.
 
 ## Circumstances (2026-12-08)
@@ -10,9 +10,9 @@
 - Previous test phone Samsung SM-S918U is **missing**. September 2026 results stay historical. They are not a test of the new phone.
 - The connected phone is a **Samsung Galaxy Note10+ SM-N975F**, Android 12 (API 31), arm64-v8a, serial `RF8MC0GDVJM`. USB debugging is authorized. This is not the missing SM-S918U.
 - Existing signed v35 APK was verified (SHA-256 `807EEA4C…C949`, signer `1339d68f…a564`) and installed with plain `adb install`. Installed versionName **1.0.0-alpha.5**, versionCode **35**, firstInstallTime 2026-12-08 21:33:29 phone time. `MainActivity` launched to Welcome. No crash. Cold start skipped 51 frames.
-- Pre-wallet UI was walked on 2026-12-08. Full report: `docs/handover/V35_UI_UX_AND_PERFORMANCE_AUDIT.md`. The owner then created an empty wallet. Home, Assets, Activity, Receive, More, Security Center, Settings, Appearance, Diagnostics, and Permission Center were opened on 2026-12-08. Screenshots `09`–`30` are in `E:\AuvoraPortable\QA\DeviceTesting\v35\Note10Plus\Screenshots`. Prices on that walk were CoinGecko, not the seeded table. Receive on the phone still shows a real address. Source now locks it. No v36 APK was built.
+- Pre-wallet UI was walked on 2026-12-08. Full report: `docs/handover/V35_UI_UX_AND_PERFORMANCE_AUDIT.md`. The owner then created an empty wallet. That v35 walk is in `E:\AuvoraPortable\QA\DeviceTesting\v35\Note10Plus\Screenshots`. On 2026-12-09 the same install was updated in place to versionCode 36. `firstInstallTime` stayed `2026-12-08 21:33:29`. Home still showed the empty wallet, and Receive was locked. Details: `V36_RELEASE_CANDIDATE_REPORT.md`.
 - Sign-in to production replaced the form with an unlabeled spinner, then returned an empty form with no error. That is a mobile defect. On 2026-12-08 `https://api.auvorawallet.com` returned HTTP 404 from Railway’s edge. `https://auvorawallet.com` and the admin host are serving from Vercel. Details: `VERCEL_DEPLOYMENT_STATUS.md`.
-- `main` matches `origin/main` at `8c7bc2b`. `development/v36` is on GitHub. Do not push handover commits to `main`, because that starts production CD. The installed v35 app still has `allowFundingAddresses = true`. Source on `development/v36` sets it to false. Those two builds are not the same.
+- `main` matches `origin/main` at `8c7bc2b`. Do not push handover commits to `main`, because that starts production CD. The installed v36 app has `allowFundingAddresses = false`. The replaced v35 binary had that flag true.
 
 The September 2026 table below is unchanged history.
 

@@ -1,15 +1,15 @@
 # Auvora Wallet — development roadmap
 
 **As of:** 2026-12-08  
-v35 is installed on the Note10+ SM-N975F. The empty-wallet walk is done. Stages 1–5 plus the funding lock (`adf198c`) are on local `development/v36`. The branch is not pushed. Vercel can create a preview for a non-production branch, so the branch stays on E:. Do not build versionCode 36 until the owner reviews `V36_RELEASE_READINESS.md`. Do not push `main`.
+Private v36 (`1.0.0-alpha.6`, versionCode 36, commit `75288ec`) is installed on the Note10+ SM-N975F. The empty wallet survived the in-place update. Funding is locked and mainnet broadcast is off. The candidate is not production-ready. Do not push `main`. Do not upload to Play.
 
 ---
 
 ## Now
 
-1. The disposable empty wallet exists. Do not open the recovery phrase, Review backup, Lock now, or Remove wallet.
-2. Leave the phone on v35. Do not install a new APK until the owner accepts the readiness note. The next install must be `adb install -r` with the same signing certificate.
-3. Compatible dependency pins are on `development/v36`. Do not push that branch while Vercel would build a preview. Do not deploy the Next.js hotfix until the owner approves a `main` release. Do not start the Zod 4 migration without approval.
+1. The disposable empty wallet exists on v36. Do not open the recovery phrase, Review backup, Lock now, or Remove wallet.
+2. Leave this install in place. Do not uninstall, clear data, or build another APK unless a confirmed defect requires it.
+3. Compatible dependency pins are on `development/v36`. Do not deploy the Next.js hotfix until the owner approves a `main` release. Do not merge the Zod 4 assessment without approval. A push is safe only when the tip commit does not change `apps/web`, `apps/admin`, `apps/docs`, `packages/`, `pnpm-lock.yaml`, `package.json`, or `turbo.json`.
 4. Keep coding in `E:\AuvoraPortable\QA\hotfix-audit-enum` on `development/v36`. Do not code against the detached Project folder. Do not commit the pre-existing unrelated edits in `docs/ENVIRONMENT_SETUP.md`, `infrastructure/docker/Dockerfile.acceptance`, or `scripts/qa/cloud-acceptance-account-deletion.mjs`.
 5. Leave mainnet OFF. Do not upload to Play.
 

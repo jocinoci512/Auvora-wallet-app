@@ -23,8 +23,8 @@ LLC registration and a D-U-N-S number do **not** authorize money transmission, e
 | ------------------------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | App name                 | Auvora Wallet                                                          | Store listing draft                                                                          |
 | Package                  | `com.auvora.auvora_wallet`                                             | `build.gradle.kts` / APK badging                                                             |
-| versionName              | 1.0.0-alpha.5                                                          | `pubspec.yaml`                                                                               |
-| versionCode              | 35                                                                     | `pubspec.yaml`, `release_config.dart`                                                        |
+| versionName              | 1.0.0-alpha.5 on `main`. Private phone candidate is 1.0.0-alpha.6.     | `pubspec.yaml` on each branch                                                                |
+| versionCode              | 35 on `main`. Private phone candidate is 36.                           | `pubspec.yaml`, `release_config.dart`                                                        |
 | minSdk                   | 24                                                                     | `build.gradle.kts`                                                                           |
 | targetSdk                | 36                                                                     | Meets the Aug 31, 2026 new-app rule                                                          |
 | AAB                      | `E:\AuvoraPortable\Release\GooglePlay\Builds\v35\auvora-wallet-35.aab` | Built 2026-09-12, SHA-256 `54580A965E9CD9DA443EB9B7449733585CED8D96A4240AFFB3AA04BE3B5AFB86` |
@@ -33,6 +33,8 @@ LLC registration and a D-U-N-S number do **not** authorize money transmission, e
 | Icon                     | `Release\GooglePlay\Icon\play-icon-512.png`                            | Present                                                                                      |
 | Feature graphic          | `Release\GooglePlay\FeatureGraphic\feature-graphic-1024x500.png`       | Present                                                                                      |
 | Splash                   | Android 12 launch theme in the Flutter Android project                 | Not re-screenshotted 2026-12-05                                                              |
+
+The private v36 APK at `E:\AuvoraPortable\Release\GooglePlay\Builds\v36\auvora-wallet-36.apk` is a sideload candidate only. No v36 AAB exists. Do not upload either artifact.
 
 Signing plan (no private material): `E:\AuvoraPortable\Release\GooglePlay\Signing\SIGNING_STRATEGY.md`.
 

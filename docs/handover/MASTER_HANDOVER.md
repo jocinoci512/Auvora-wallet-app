@@ -9,13 +9,14 @@
 - The previous Samsung SM-S918U is **missing**. Do not ask the owner to find it. Its wallet cannot be assumed to transfer.
 - The connected phone is a **Samsung Galaxy Note10+ SM-N975F** (product `d2seea`, device `d2s`), Android 12, API 31, arm64-v8a, serial `RF8MC0GDVJM`. That is **not** the old S23 Ultra. USB debugging is authorized. Wireless ADB was not used.
 - Existing signed v35 APK was rechecked (SHA-256 `807EEA4C…C949`, signer `1339d68f…a564`) and installed with `adb install`. The package was not already on the phone. Installed versionName **1.0.0-alpha.5**, versionCode **35**. No new APK was built. App data was not cleared. The owner created an empty wallet. Home is open. Biometrics are on. No phrase or passcode was captured.
-- The post-wallet walk is recorded in `docs/handover/V36_RELEASE_READINESS.md`. Screenshots `09` through `30` are under `E:\AuvoraPortable\QA\DeviceTesting\v35\Note10Plus\Screenshots`. The installed Receive screen still shows a real deposit address. Source on `development/v36` now locks that path. The phone does not have that lock until a later install.
+- The v35 post-wallet walk is recorded in `docs/handover/V36_RELEASE_READINESS.md`. Screenshots `09` through `30` are under `E:\AuvoraPortable\QA\DeviceTesting\v35\Note10Plus\Screenshots`. That v35 Receive screen showed a real deposit address.
+- A private v36 release candidate is now installed on the same phone. VersionName `1.0.0-alpha.6`, versionCode 36, source `75288ec`. `adb install -r` kept `firstInstallTime` `2026-12-08 21:33:29`. Funding addresses are locked on the phone. This is not a production release and not a Play upload. Report: `docs/handover/V36_RELEASE_CANDIDATE_REPORT.md`.
 - Git: `main` equals `origin/main` at `8c7bc2b`. Remote is `https://github.com/jocinoci512/Auvora-wallet-app.git`. `development/v36` is on GitHub and includes the funding lock `adf198c`. Do not push `main`. A push to `main` runs `.github/workflows/cd.yml`, including GHCR image builds. The Vercel team is on Pro, with Speed Insights Plus and Web Analytics Plus. The isolated production hotfix is local branch `hotfix/next-15.5.29` and is not deployed. See `PRODUCTION_SECURITY_HOTFIX.md` and `VERCEL_DEPLOYMENT_STATUS.md`.
 - User `ANDROID_HOME` and `ANDROID_SDK_ROOT` are `E:\AuvoraPortable\Android\Sdk`. D: Gradle and Pub caches were left alone.
 - Live check 2026-12-08: `auvorawallet.com` and `admin.auvorawallet.com` respond from Vercel. `api.auvorawallet.com` responds HTTP 404 from Railway’s edge (`railway-hikari`). Do not change the API hostname.
 - The owner reports Railway trial expired, invoice unpaid, and production services including Postgres and Redis **offline**. Do not pay, redeploy, or mark the production API as up.
 - Immediate work is local development and device testing at no extra cost. Details: `NEW_PHONE_DEVICE_DIAGNOSTICS.md`, `RAILWAY_OUTAGE_STATUS.md`, `LOCAL_DEVELOPMENT_PLAN.md`.  
-  **Scope as of the v36 source work:** the installed v35 APK was not replaced. Signing keys were not rotated. Nothing was deployed. Local commits `bcb3d16`, `10c32d2`, `ad51d1c`, `ecb8c3f`, `767328c`, and `adf198c` stay on E:. `adf198c` locks public funding addresses, separates seeded prices from last-known prices, and stops the “changed little today” line on a confirmed-zero portfolio.
+  **Scope as of the private v36 candidate:** one signed APK was built and installed in place. Signing keys were not rotated. Nothing was deployed. `adf198c` locks public funding addresses, separates seeded prices from last-known prices, and stops the “changed little today” line on a confirmed-zero portfolio. Production web and admin remain on Next.js 15.5.24.
 
 Read this file first. The shorter notes in this same folder are preserved and still valid:
 
@@ -360,21 +361,21 @@ Simulated: market-data seed prices, phone seeded price fallback, Connections dem
 
 ## 6. Installed Android application
 
-| Item                           | Value                                                                                                                                                                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Latest versionName in source   | `1.0.0-alpha.5`                                                                                                                                                                                                                            |
-| Latest versionCode in source   | **35**                                                                                                                                                                                                                                     |
-| Source commit for that version | `8c7bc2b` (committed). The APK file was built on 2026-09-12 from the Project working tree **before** that commit, from the same 15-file delta. The APK’s git provenance is therefore “v35 tree that became `8c7bc2b`”, not a newer commit. |
-| APK                            | `E:\AuvoraPortable\Release\GooglePlay\Builds\v35\auvora-wallet-35.apk`                                                                                                                                                                     |
-| APK SHA-256                    | `807EEA4C71CE0FF8E21C31E0A1EDEEA7B0F0431095A94A2DE8359858792FC949`                                                                                                                                                                         |
-| AAB                            | `E:\AuvoraPortable\Release\GooglePlay\Builds\v35\auvora-wallet-35.aab`                                                                                                                                                                     |
-| AAB SHA-256                    | `54580A965E9CD9DA443EB9B7449733585CED8D96A4240AFFB3AA04BE3B5AFB86`                                                                                                                                                                         |
-| Build type                     | **Release**, not debug. Signed with the existing upload/app certificate.                                                                                                                                                                   |
-| Package / applicationId        | `com.auvora.auvora_wallet`                                                                                                                                                                                                                 |
-| Signer SHA-256                 | `1339d68fedc18b0638d6de73810f518e6b9ebab0629435ea3fbc55577d6da564`                                                                                                                                                                         |
-| min / target SDK               | 24 / 36                                                                                                                                                                                                                                    |
-| Installed on phone today       | **Not verified.** `adb devices` was empty on 2026-12-05.                                                                                                                                                                                   |
-| Last known install             | 2026-09-12, Samsung SM-S918U `R5CW51ZMNLB`, versionCode 35, firstInstallTime `2026-08-18 04:15:16` preserved from v34.                                                                                                                     |
+| Item                         | Value                                                                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Latest versionName in source | `1.0.0-alpha.6` on `development/v36` (`75288ec`). `main` is still `1.0.0-alpha.5`.                                                                                          |
+| Latest versionCode in source | **36** on `development/v36`. `main` is still 35.                                                                                                                            |
+| Source commit for v35        | `8c7bc2b`. The v35 APK was built on 2026-09-12 from the Project working tree before that commit, from the same 15-file delta.                                               |
+| APK                          | `E:\AuvoraPortable\Release\GooglePlay\Builds\v35\auvora-wallet-35.apk`                                                                                                      |
+| APK SHA-256                  | `807EEA4C71CE0FF8E21C31E0A1EDEEA7B0F0431095A94A2DE8359858792FC949`                                                                                                          |
+| AAB                          | `E:\AuvoraPortable\Release\GooglePlay\Builds\v35\auvora-wallet-35.aab`                                                                                                      |
+| AAB SHA-256                  | `54580A965E9CD9DA443EB9B7449733585CED8D96A4240AFFB3AA04BE3B5AFB86`                                                                                                          |
+| Build type                   | **Release**, not debug. Signed with the existing upload/app certificate.                                                                                                    |
+| Package / applicationId      | `com.auvora.auvora_wallet`                                                                                                                                                  |
+| Signer SHA-256               | `1339d68fedc18b0638d6de73810f518e6b9ebab0629435ea3fbc55577d6da564`                                                                                                          |
+| min / target SDK             | 24 / 36                                                                                                                                                                     |
+| Installed on the Note10+     | versionCode **36**, versionName `1.0.0-alpha.6`, `firstInstallTime` `2026-12-08 21:33:29` preserved, `lastUpdateTime` `2026-12-09 01:08:21` phone time. See the v36 report. |
+| Earlier install              | 2026-09-12, Samsung SM-S918U `R5CW51ZMNLB`, versionCode 35, firstInstallTime `2026-08-18 04:15:16` preserved from v34. That phone is missing.                               |
 
 ### Known UI and product problems (from that device session and later source review)
 
@@ -393,7 +394,7 @@ Simulated: market-data seed prices, phone seeded price fallback, Connections dem
 - Acceptance write-up: `E:\AuvoraPortable\Release\GooglePlay\Reports\AUVORA_V35_CUSTOMER_RELEASE_ACCEPTANCE.md`
 - Flutter analyze on 2026-09-12 reported info-level issues only (exit code 1 because infos count). Not re-run 2026-12-05.
 
-### Do not build another APK until the current one is diagnosed.
+### The private v36 APK exists. Do not build another one unless a confirmed defect requires it. It is not production-ready and it is not a Play upload.
 
 ### How to collect logs (owner runs this with the phone plugged in)
 
@@ -592,7 +593,7 @@ Organization verification (owner), counsel documents, Data Safety and financial 
 
 ## 11. Single next task
 
-Do not build versionCode 36. The release-readiness note is `docs/handover/V36_RELEASE_READINESS.md`. Dependency patches are recorded in `docs/handover/DEPENDENCY_SECURITY_REMEDIATION.md`. Next.js is 15.5.29 locally and on the unpushed hotfix branch. Production web and admin are still on 15.5.24. The hotfix was not deployed because a `main` push would retag every GHCR image and the Vercel account is a paid Pro plan without a verified zero-dollar spend cap. `development/v36` is already on GitHub. A later docs-only push is skipped by the Vercel ignore command. Do not push `main`.
+The private v36 candidate is installed. Read `docs/handover/V36_RELEASE_CANDIDATE_REPORT.md`. Do not upload it, do not build an AAB, and do not deploy the Next.js hotfix. Production web and admin are still on Next.js 15.5.24. A `main` push would retag every GHCR image, and the Vercel account is a paid Pro plan without a verified zero-dollar spend cap. Do not push `main`. Zod 4 stays on `research/zod-4-assessment` and is not merged.
 
 ---
 

@@ -2,9 +2,9 @@
 
 **Written:** 2026-12-08  
 **Base:** `main` @ `8c7bc2b` in `E:\AuvoraPortable\QA\hotfix-audit-enum`  
-**Installed phone build:** v35 `1.0.0-alpha.5` (versionCode 35) on SM-N975F  
+**Installed phone build:** private v36 `1.0.0-alpha.6` (versionCode 36) on SM-N975F, updated in place from v35.  
 **Do not overwrite** `E:\AuvoraPortable\Release\GooglePlay\Builds\v35`.  
-**Source for stages 1–5 is on `development/v36`, which is on GitHub.** The installed phone build is still v35. Do not build a v36 APK. Mainnet broadcast stays off. No new signing key.
+**Source for stages 1–5 is on `development/v36`.** The private APK is `E:\AuvoraPortable\Release\GooglePlay\Builds\v36\auvora-wallet-36.apk`. Do not build another APK. Mainnet broadcast stays off. No new signing key. The candidate is not production-ready.
 
 ## Implementation record (2026-12-08)
 
@@ -22,7 +22,7 @@ Automated tests that passed:
 - `test/ui/setup_back_navigation_test.dart` (system back calls the setup callback)
 - `test/premium_visual_test.dart` (4 tests, including the new Welcome actions)
 
-The empty-wallet walk was completed later the same day. Results and the decision not to build are in `V36_RELEASE_READINESS.md`. Commit `adf198c` sets `allowFundingAddresses` to false. The installed v35 binary still has that flag true, so the phone can still show a deposit address.
+The empty-wallet walk was completed later the same day. The pre-build note is `V36_RELEASE_READINESS.md`. Commit `adf198c` sets `allowFundingAddresses` to false. The private v36 install now has that lock. The replaced v35 binary did not.
 
 The post-wallet screens are still untested. The owner has to create the disposable wallet. The fixes below are already reproduced or confirmed in the installed source and do not depend on that remaining walk.
 

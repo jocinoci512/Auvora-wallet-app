@@ -2,10 +2,8 @@
 
 **Date:** 2026-12-08  
 **Checkout:** `E:\AuvoraPortable\QA\hotfix-audit-enum`  
-**Branch:** `development/v36`, not pushed. Funding lock is `adf198c`. This note is on that branch.  
-**Installed phone build:** `com.auvora.auvora_wallet` `1.0.0-alpha.5` versionCode 35 on Galaxy Note10+ SM-N975F  
-**Proposed next build:** `1.0.0-alpha.6` / versionCode 36 / output `E:\AuvoraPortable\Release\GooglePlay\Builds\v36`  
-**Decision:** do not build yet. Do not bump `versionCode`. Do not overwrite the v35 APK or AAB.
+**Branch:** `development/v36`. Funding lock is `adf198c`.  
+**Status on 2026-12-09:** the owner authorized one private candidate. It was built and installed. VersionName `1.0.0-alpha.6`, versionCode 36, commit `75288ec`. The v35 APK and AAB were not overwritten. This note below is the pre-build record. The install results are in `V36_RELEASE_CANDIDATE_REPORT.md`. Do not treat the candidate as production-ready.
 
 The proposed install, when it is built later, must use the existing signer (`1339d68f…a564`) and `adb install -r`. It must not uninstall the package or clear wallet data.
 
@@ -75,10 +73,9 @@ Vercel authentication succeeded for the existing Hobby account. Projects `auvora
 
 `development/v36` was not pushed. `main` was not pushed. No tag was created. No integration was disconnected. Railway, domains, and the production API hostname were not changed.
 
-## Still required before a build
+## What this note required, and what happened
 
-1. Owner review of this note, including the funding lock and the fact that v35 on the phone is unchanged.
-2. Choose individual dependency fixes. Next.js 15.5.28 is the closest critical patch. Do not jump Zod to 4.x as a group upgrade.
-3. A decision that a push will not create a paid or unwanted Vercel preview, or an explicit choice to keep the commits only on E:.
-4. The same signing certificate as v35, checked before Gradle runs.
-5. Version bump to `1.0.0-alpha.6` and versionCode 36 only at build time, into `Builds\v36`, leaving `Builds\v35` untouched.
+1. The owner authorized the private candidate, including the funding lock.
+2. Next.js 15.5.29 and sharp 0.35.5 are on this branch and on the unpushed hotfix. They are not deployed. Zod 4 is not merged.
+3. The version bump and the signed APK are recorded in `V36_RELEASE_CANDIDATE_REPORT.md`. The signer matches v35.
+4. Do not build a second APK. Do not build the AAB until this candidate is accepted. Do not push `main`.

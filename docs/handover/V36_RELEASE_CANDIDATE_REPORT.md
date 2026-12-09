@@ -1,0 +1,146 @@
+# v36 private release candidate
+
+**Date:** 2026-12-09  
+**Checkout:** `E:\AuvoraPortable\QA\hotfix-audit-enum`  
+**Branch:** `development/v36`  
+**Status:** private physical-device candidate. Not production-ready. Not published. Not a Google Play upload.
+
+This build does not patch the live website or admin app. Those deployments remain on Next.js 15.5.24 until an approved production deployment.
+
+## Source and artifact
+
+| Item               | Value                                                                  |
+| ------------------ | ---------------------------------------------------------------------- |
+| Source commit      | `75288ecadd41ba94b98f5753b2f9355c00f2c498`                             |
+| Commit subject     | `chore(mobile): mark the private v36 release candidate`                |
+| Version name       | `1.0.0-alpha.6`                                                        |
+| Version code       | 36                                                                     |
+| Application ID     | `com.auvora.auvora_wallet`                                             |
+| APK                | `E:\AuvoraPortable\Release\GooglePlay\Builds\v36\auvora-wallet-36.apk` |
+| APK SHA-256        | `F7D5EB558A2DA439B5A959375BFD62DFAF5217D06943513BBE38A0B86AF71F69`     |
+| Signer SHA-256     | `1339d68fedc18b0638d6de73810f518e6b9ebab0629435ea3fbc55577d6da564`     |
+| Signer SHA-1       | `a26ab1bd42a9a93eee9e26452683939d106b3cb2`                             |
+| minSdk / targetSdk | 24 / 36                                                                |
+| v35 APK            | Still present. It was not overwritten.                                 |
+
+`aapt` badging on the copied APK reported `com.auvora.auvora_wallet`, versionCode 36, versionName `1.0.0-alpha.6`, and the label Auvora Wallet. `apksigner` reported the same certificate as the installed v35 APK, so `adb install -r` was compatible. No replacement signing key was created. The APK was built with `flutter build apk --release` and no `--dart-define`.
+
+The binary contains `api.auvorawallet.com`. It does not contain `BEGIN PRIVATE KEY`, `BEGIN MNEMONIC`, or `AUVORA_ALLOW_LOCAL_API`. Strings for `localhost`, `127.0.0.1`, and `10.0.2.2` are present because the fail-closed local-API guard compiles those literals in. They are not a configured endpoint. `allowFundingAddresses` appears as a field name; the compiled customer value is false.
+
+## Installed version
+
+Phone: Galaxy Note10+ SM-N975F, serial `RF8MC0GDVJM`, Android 12, API 31.
+
+| Check            | Result                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| Install command  | `adb install -r` of the APK above. The package was not uninstalled. App data was not cleared. |
+| versionCode      | 36                                                                                            |
+| versionName      | `1.0.0-alpha.6`                                                                               |
+| Application ID   | `com.auvora.auvora_wallet`                                                                    |
+| firstInstallTime | `2026-12-08 21:33:29` (unchanged from the v35 install)                                        |
+| lastUpdateTime   | `2026-12-09 01:08:21` phone time                                                              |
+| Launch           | `MainActivity` resumed. No `FATAL EXCEPTION` in the captured error log.                       |
+
+## Automated tests
+
+Full `flutter test` in `apps/mobile`, run before the version bump: **369 passed, 1 failed**.
+
+The failure is `test/reliability_test.dart`, “SyncEngine paints cache then survives partial chain failure”. It expects `syncDelayed == true` after one simulated chain failure. The engine returned false. `sync_engine.dart` and that test have no diff against `8c7bc2b`. The product comment says one struggling chain must not mark Home delayed. This is a pre-existing test mismatch. The threshold was not changed to make the test pass.
+
+`flutter analyze --no-fatal-infos`: no errors. One pre-existing warning, an unused import in `lib/account/vault_recovery_service.dart`. Analyze exits 1 because that warning is fatal. It was not part of the version change.
+
+After the version bump, the focused safety tests passed: beta feedback identity, v36 safety, startup, account-form network failure, setup back navigation, and release identity. `marketingVersion` is `1.0.0-alpha.6`. `isReleaseCandidate` stays false because that flag looks for `-rc.` in the version string. `liveBroadcastEnabled` and `allowFundingAddresses` stay false. `buildLabel` stays `Version 1.0`.
+
+## Physical-device results
+
+The disposable wallet already existed before the update. Home after install showed “Good morning”, “Protected · biometrics”, `$0.00`, “Your wallet is ready”, and “Receive is temporarily unavailable”. The truncated address prefix matched the v35 walk (`0x094c…e85c`). Combined with the unchanged `firstInstallTime`, the existing wallet data remained accessible. No recovery phrase, private key, passcode, or token was captured.
+
+Screenshots are outside Git:
+
+`E:\AuvoraPortable\QA\DeviceTesting\v36\Note10Plus\Screenshots`
+
+| File                                                     | What it shows                                                    |
+| -------------------------------------------------------- | ---------------------------------------------------------------- |
+| `01-home.png`                                            | Empty wallet, funding unavailable, redacted address              |
+| `02-receive.png`                                         | Receive (locked), funding QR disabled, copy and share off        |
+| `03-assets.png`                                          | Six assets at 0, market 24h moves                                |
+| `04-activity.png`                                        | No transactions yet                                              |
+| `05-more.png` through `07-more-bottom.png`               | Settings, guidance, Web3, Security Center entry, no Preview data |
+| `08-asset-eth.png`                                       | Ethereum detail, chart, Copy address (locked)                    |
+| `09-diagnostics.png` through `11-diagnostics-prices.png` | Sync counters and CoinGecko price source                         |
+| `12-appearance.png`                                      | System theme                                                     |
+| `13-appearance-dark.png`                                 | Dark theme, then System was restored                             |
+
+UI dumps sit beside that folder and are not committed. They were not transcribed where they could contain a full address.
+
+| Check                                  | Result                                                                                                                                                     | Class                                                                     |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Home                                   | Empty wallet, `$0.00`, funding message, no sample portfolio                                                                                                | Passed                                                                    |
+| Assets                                 | Six assets at 0. 24h percents are market moves, not a personal gain                                                                                        | Passed                                                                    |
+| Asset detail                           | Ethereum opened. Copy address is locked. Send, Swap, and Buy were not used                                                                                 | Passed for the lock                                                       |
+| Activity                               | Empty. Copy does not invite a deposit                                                                                                                      | Passed                                                                    |
+| Receive                                | Locked title, blocked message, no QR, copy and share disabled. Bitcoin preview stayed truncated (`bc1qgv…nxcm`)                                            | Passed                                                                    |
+| More                                   | Scrolled to Remove wallet. No Preview data and no sample-portfolio control. Remove wallet and Lock now were not tapped                                     | Passed                                                                    |
+| Diagnostics                            | Sync idle, offline no, failed chains none, 24 requests / 14 failures, cold start 718 ms, last sync 3978 ms                                                 | Observed                                                                  |
+| Prices                                 | Price provider CoinGecko. Freshness “6m ago · live”. Seeded ETH in source is 3240.12. The phone showed a different quote, so this was not the seeded table | D, live provider                                                          |
+| Alchemy / WalletConnect / on-ramp keys | Absent in Diagnostics                                                                                                                                      | Passed for release isolation                                              |
+| Appearance                             | Dark applied, then System restored. System was selected afterward                                                                                          | Passed                                                                    |
+| Biometrics                             | Home still said “Protected · biometrics”. Lock now was not tapped                                                                                          | Observed, not a re-enrollment test                                        |
+| Wallet persistence                     | Same install time and the same truncated address after the update                                                                                          | Passed for this existing wallet                                           |
+| Welcome, create, import                | Not re-walked. A wallet already existed, so this install does not prove a first-run path                                                                   | Not retested on device. Covered by widget tests                           |
+| Account sign-in error                  | Not opened on v36. Railway was not retried                                                                                                                 | Pending. Class B for the API. The form-visibility fix is unit-tested only |
+| Android system Back during setup       | Not retested. The wallet is already created. The in-app Back control on asset detail returned to the previous screen                                       | Unit-tested for setup. Device setup path not retested                     |
+| Airplane mode                          | Not repeated on v36                                                                                                                                        | Not retested                                                              |
+| Scroll timing                          | More, Settings, and Diagnostics scrolled without a crash. No frame-time measurement                                                                        | Observed, not a performance lab result                                    |
+
+Railway-dependent account, vault, and session calls are unavailable or pending. They are not a pass.
+
+## Funding lock
+
+`allowFundingAddresses` is false. `liveBroadcastEnabled` is false. Every chain broadcast flag stays false.
+
+On the phone:
+
+- Home says receive is temporarily unavailable and shows a redacted address.
+- More says the same and shows “Copy locked”.
+- Ethereum detail shows “Copy address (locked)”. Receive from that screen was not needed to prove the lock; the dedicated Receive screen was opened from the earlier navigation and is locked.
+- Receive says “Receive (locked)”, shows “Funding QR disabled”, and leaves copy and share off. No QR was rendered.
+
+The customer sentence is: “Receive is temporarily unavailable on this build. Your keys stay on this device.”
+
+Recovery, backup, and key storage were not modified. Review backup, Show my recovery phrase, and Remove wallet were not used. No transaction was sent.
+
+## Security limitations
+
+- Mainnet broadcast is off, so this is not a wallet that can send.
+- Funding addresses are locked in this candidate. The replaced v35 binary showed them.
+- Recovery-phrase screenshot protection was not re-opened. The source guard remains in place. This walk does not add a new screenshot of that screen.
+- Production API `https://api.auvorawallet.com` was previously HTTP 404 from Railway’s edge. It was not treated as healthy.
+- Live web and admin are still Next.js 15.5.24. The isolated hotfix branch `hotfix/next-15.5.29` (`5de0c43`) is local, tested, and not deployed. No zero-cost production change was applied. A `main` push would retag GHCR `latest` images, and the Vercel account has no verified spend cap.
+- GitHub Dependabot on the default branch remains 115 open alerts: 7 critical, 52 high, 52 medium, 4 low. Those alerts stay open until `main` changes. Local pins on this branch are not the same thing as a clean GitHub report.
+- Zod 4 was not merged. `research/zod-4-assessment` remains `de193fc`. Sample agreement between Zod 3.25.76 and 4.6.6 does not prove compatibility. `ZodError.errors` is an array on 3.x and was not an array on 4.6.6. Email issue codes differ. This release did not extend that spike, so the migration does not block the candidate and is not approved.
+
+## GitHub synchronization
+
+`origin/development/v36` was `7807f45` when the APK was built. `75288ec` and this report start as local commits. A push of `development/v36` is done only when the tip commit does not change `apps/web`, `apps/admin`, `apps/docs`, `packages/`, `pnpm-lock.yaml`, `package.json`, or `turbo.json`. `main` is not pushed. No tag is created. No force-push is used.
+
+Older bundles on the same E: drive were left in place. A bundle is not protection against loss of that drive.
+
+## Google Play blockers
+
+- Organization verification is unfinished.
+- Privacy and Terms are drafts.
+- KYC retention is not decided.
+- No v36 AAB was built.
+- The candidate locks funding and disables mainnet broadcast, so it must not be listed as a live send or receive product.
+- Production API and the production Next.js patch are not in this mobile candidate.
+- Nothing was uploaded to Play.
+
+## Remaining development tasks
+
+1. Accept or reject this private candidate from further owner use. Do not build a second APK unless a new defect requires it.
+2. Re-test account errors on the phone only when Railway is intentionally back. Do not pay for Railway as part of that test.
+3. Re-test Android Back on a setup flow only with a disposable wallet, without recording the phrase.
+4. Keep the Next.js 15.5.29 hotfix undeployed until a `main` release is approved and the cost gate is accepted.
+5. Continue Zod 4 only on `research/zod-4-assessment`. Do not merge it into this branch on the evidence collected so far.
+6. Build an AAB only after this candidate is accepted. Do not upload it until Play organization verification and counsel review are finished.
