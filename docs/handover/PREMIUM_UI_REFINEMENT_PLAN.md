@@ -3,8 +3,8 @@
 **Date:** 2026-12-09  
 **Checkout:** `E:\AuvoraPortable\QA\hotfix-audit-enum`  
 **Branch:** `development/v36`  
-**Installed phone build:** unchanged. Version `1.0.0-alpha.6`, versionCode 36, source `75288ecadd41ba94b98f5753b2f9355c00f2c498`.  
-**Status:** source refinements are committed. They are not installed. v37 was not built. Production was not deployed.
+**Installed phone build:** private v37. Version `1.0.0-alpha.7`, versionCode 37, source `919895fc46fb14bff4fd9733b61c699c25253282`. The v36 APK file is unchanged.  
+**Status:** the refinement source and the v37 candidate are installed. Production was not deployed. See `V37_RELEASE_CANDIDATE_REPORT.md`.
 
 The lagoon accent, mist background, typography, navigation, and wallet implementation stay. This is not a redesign.
 
@@ -181,13 +181,13 @@ The handover commit `dd2857cc07f28448e31704eccef690d9de6d7ab8` also produced six
 
 ## Remaining release blockers
 
-- The phone still runs the signed v36 APK. These source changes are not on the device.
-- Unlock-gated checks are not repeated. The passcode was not requested and was not entered by this session.
+- The phone now runs the signed v37 APK from `919895f`. The walk is in `V37_RELEASE_CANDIDATE_REPORT.md`.
 - Account, vault, and session success remain blocked while Railway is offline.
 - Production web and admin remain Next.js 15.5.24.
 - Play organization verification, Privacy, Terms, and KYC retention remain open. No AAB was built and nothing was uploaded.
 - Funding addresses and mainnet broadcast stay off. That is intentional. It also means this build cannot be described as a live send or receive wallet.
+- The Connect screen still shows the placeholder `AUVR-7K2M`. The sample pair actions are not in the release UI.
 
-## v37 recommendation
+## v37 result
 
-Do not build v37 yet. One later build can carry this group after it is reviewed and the phone checks above are repeated. Building now would put an unreviewed binary on the device and would not answer the unlock-gated acceptance list.
+The private v37 candidate was built and installed in place after the phone checks in the v37 report. It is not production-ready.

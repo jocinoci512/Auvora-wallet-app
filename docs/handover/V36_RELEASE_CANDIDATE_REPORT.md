@@ -223,3 +223,7 @@ A single v37 build is not justified yet. The phone still runs v36, and the remai
 4. Keep the Next.js 15.5.29 hotfix undeployed until a `main` release is approved and the cost gate is accepted.
 5. Continue Zod 4 only on `research/zod-4-assessment`. Do not merge it on the current evidence.
 6. Build an AAB only after a reviewed candidate is accepted. Do not upload it until Play organization verification and counsel review are finished.
+
+## Superseded by the v37 install
+
+The sections above record the v36 candidate. On 2026-12-09 that install was updated in place to versionCode 37, source `919895f`. The v36 APK file was not overwritten. The current phone result is `V37_RELEASE_CANDIDATE_REPORT.md`. Production was not deployed.

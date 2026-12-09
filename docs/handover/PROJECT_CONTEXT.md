@@ -65,7 +65,7 @@ From `apps/mobile/pubspec.yaml` and `apps/mobile/lib/release/release_config.dart
 | Mainnet broadcast               | **OFF** (`ReleaseConfig.liveBroadcastEnabled = false`)             |
 | Production signer SHA-256       | `1339d68fedc18b0638d6de73810f518e6b9ebab0629435ea3fbc55577d6da564` |
 
-`development/v36` at `75288ec` and the Note10+ install are versionName `1.0.0-alpha.6`, versionCode 36. That private candidate is not on `main` and is not a Play build. See `V36_RELEASE_CANDIDATE_REPORT.md`.
+`development/v36` at `919895f` and the Note10+ install are versionName `1.0.0-alpha.7`, versionCode 37. That private candidate is not on `main` and is not a Play build. See `V37_RELEASE_CANDIDATE_REPORT.md`. The earlier v36 install remains documented in `V36_RELEASE_CANDIDATE_REPORT.md`.
 
 `apps/mobile/android/local.properties` is **gitignored** and is not the version source of truth. On the `main` worktree it still showed `versionCode=34` on 2026-12-05 because that folder was not the one used for the last Flutter release build. The Project worktree’s `local.properties` showed 35 because the accepted APK was built there. Trust `pubspec.yaml` and the signed APK badging, not `local.properties`.
 

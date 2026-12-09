@@ -1,7 +1,7 @@
 # Auvora Wallet LLC — master handover
 
 **Written:** 2026-12-05  
-**Circumstances updated:** 2026-12-08  
+**Circumstances updated:** 2026-12-09  
 **Audience:** A new assistant with no prior chat history.
 
 ### Circumstances as of 2026-12-08
@@ -10,13 +10,14 @@
 - The connected phone is a **Samsung Galaxy Note10+ SM-N975F** (product `d2seea`, device `d2s`), Android 12, API 31, arm64-v8a, serial `RF8MC0GDVJM`. That is **not** the old S23 Ultra. USB debugging is authorized. Wireless ADB was not used.
 - Existing signed v35 APK was rechecked (SHA-256 `807EEA4C…C949`, signer `1339d68f…a564`) and installed with `adb install`. The package was not already on the phone. Installed versionName **1.0.0-alpha.5**, versionCode **35**. No new APK was built. App data was not cleared. The owner created an empty wallet. Home is open. Biometrics are on. No phrase or passcode was captured.
 - The v35 post-wallet walk is recorded in `docs/handover/V36_RELEASE_READINESS.md`. Screenshots `09` through `30` are under `E:\AuvoraPortable\QA\DeviceTesting\v35\Note10Plus\Screenshots`. That v35 Receive screen showed a real deposit address.
-- A private v36 release candidate is now installed on the same phone. VersionName `1.0.0-alpha.6`, versionCode 36, source `75288ec`. `adb install -r` kept `firstInstallTime` `2026-12-08 21:33:29`. Funding addresses are locked on the phone. This is not a production release and not a Play upload. Report: `docs/handover/V36_RELEASE_CANDIDATE_REPORT.md`.
+- A private v36 release candidate was installed on the same phone. VersionName `1.0.0-alpha.6`, versionCode 36, source `75288ec`. `adb install -r` kept `firstInstallTime` `2026-12-08 21:33:29`. That binary is no longer the installed app. Its APK file was kept. Report: `docs/handover/V36_RELEASE_CANDIDATE_REPORT.md`.
+- A private v37 candidate replaced it in place on 2026-12-09. VersionName `1.0.0-alpha.7`, versionCode 37, source `919895f`. `firstInstallTime` is still `2026-12-08 21:33:29`. Home reopened the same empty wallet, and More still shows `0x094c…e85c` with copy locked. Funding addresses and mainnet broadcast stay off. This is not a production release and not a Play upload. Report: `docs/handover/V37_RELEASE_CANDIDATE_REPORT.md`.
 - Git: `main` equals `origin/main` at `8c7bc2b`. Remote is `https://github.com/jocinoci512/Auvora-wallet-app.git`. `development/v36` is on GitHub and includes the funding lock `adf198c`. Do not push `main`. A push to `main` runs `.github/workflows/cd.yml`, including GHCR image builds. The Vercel team is on Pro, with Speed Insights Plus and Web Analytics Plus. The isolated production hotfix is local branch `hotfix/next-15.5.29` and is not deployed. See `PRODUCTION_SECURITY_HOTFIX.md` and `VERCEL_DEPLOYMENT_STATUS.md`.
 - User `ANDROID_HOME` and `ANDROID_SDK_ROOT` are `E:\AuvoraPortable\Android\Sdk`. D: Gradle and Pub caches were left alone.
 - Live check 2026-12-08: `auvorawallet.com` and `admin.auvorawallet.com` respond from Vercel. `api.auvorawallet.com` responds HTTP 404 from Railway’s edge (`railway-hikari`). Do not change the API hostname.
 - The owner reports Railway trial expired, invoice unpaid, and production services including Postgres and Redis **offline**. Do not pay, redeploy, or mark the production API as up.
 - Immediate work is local development and device testing at no extra cost. Details: `NEW_PHONE_DEVICE_DIAGNOSTICS.md`, `RAILWAY_OUTAGE_STATUS.md`, `LOCAL_DEVELOPMENT_PLAN.md`.  
-  **Scope as of the private v36 candidate:** one signed APK was built and installed in place. Signing keys were not rotated. Nothing was deployed. `adf198c` locks public funding addresses, separates seeded prices from last-known prices, and stops the “changed little today” line on a confirmed-zero portfolio. Production web and admin remain on Next.js 15.5.24.
+  **Scope as of the private v37 candidate:** one signed APK was built from `919895f` and installed in place over v36. Signing keys were not rotated. Nothing was deployed. Funding addresses stay locked and mainnet broadcast stays off. Production web and admin remain on Next.js 15.5.24.
 
 Read this file first. The shorter notes in this same folder are preserved and still valid:
 
@@ -363,8 +364,8 @@ Simulated: market-data seed prices, phone seeded price fallback, Connections dem
 
 | Item                         | Value                                                                                                                                                                       |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Latest versionName in source | `1.0.0-alpha.6` on `development/v36` (`75288ec`). `main` is still `1.0.0-alpha.5`.                                                                                          |
-| Latest versionCode in source | **36** on `development/v36`. `main` is still 35.                                                                                                                            |
+| Latest versionName in source | `1.0.0-alpha.7` on `development/v36` (`919895f`). `main` is still `1.0.0-alpha.5`.                                                                                          |
+| Latest versionCode in source | **37** on `development/v36`. `main` is still 35.                                                                                                                            |
 | Source commit for v35        | `8c7bc2b`. The v35 APK was built on 2026-09-12 from the Project working tree before that commit, from the same 15-file delta.                                               |
 | APK                          | `E:\AuvoraPortable\Release\GooglePlay\Builds\v35\auvora-wallet-35.apk`                                                                                                      |
 | APK SHA-256                  | `807EEA4C71CE0FF8E21C31E0A1EDEEA7B0F0431095A94A2DE8359858792FC949`                                                                                                          |
@@ -374,7 +375,7 @@ Simulated: market-data seed prices, phone seeded price fallback, Connections dem
 | Package / applicationId      | `com.auvora.auvora_wallet`                                                                                                                                                  |
 | Signer SHA-256               | `1339d68fedc18b0638d6de73810f518e6b9ebab0629435ea3fbc55577d6da564`                                                                                                          |
 | min / target SDK             | 24 / 36                                                                                                                                                                     |
-| Installed on the Note10+     | versionCode **36**, versionName `1.0.0-alpha.6`, `firstInstallTime` `2026-12-08 21:33:29` preserved, `lastUpdateTime` `2026-12-09 01:08:21` phone time. See the v36 report. |
+| Installed on the Note10+     | versionCode **37**, versionName `1.0.0-alpha.7`, `firstInstallTime` `2026-12-08 21:33:29` preserved, `lastUpdateTime` `2026-12-09 02:24:09` phone time. See the v37 report. |
 | Earlier install              | 2026-09-12, Samsung SM-S918U `R5CW51ZMNLB`, versionCode 35, firstInstallTime `2026-08-18 04:15:16` preserved from v34. That phone is missing.                               |
 
 ### Known UI and product problems (from that device session and later source review)

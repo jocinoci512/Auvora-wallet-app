@@ -3,7 +3,7 @@
 **Date:** 2026-12-08  
 **Checkout:** `E:\AuvoraPortable\QA\hotfix-audit-enum`  
 **Branch:** `development/v36`. Funding lock is `adf198c`.  
-**Status on 2026-12-09:** the owner authorized one private candidate. It was built and installed. VersionName `1.0.0-alpha.6`, versionCode 36, commit `75288ec`. The v35 APK and AAB were not overwritten. This note below is the pre-build record. The install results are in `V36_RELEASE_CANDIDATE_REPORT.md`. Do not treat the candidate as production-ready.
+**Status on 2026-12-09:** the v36 candidate was built and installed, then replaced in place by v37. VersionName `1.0.0-alpha.6`, versionCode 36, commit `75288ec` is the historical install. The current phone build is `1.0.0-alpha.7`, versionCode 37. See `V37_RELEASE_CANDIDATE_REPORT.md`. The v35 and v36 APK files were not overwritten. This note below is the pre-build record for v36. Do not treat either candidate as production-ready.
 
 The proposed install, when it is built later, must use the existing signer (`1339d68f…a564`) and `adb install -r`. It must not uninstall the package or clear wallet data.
 

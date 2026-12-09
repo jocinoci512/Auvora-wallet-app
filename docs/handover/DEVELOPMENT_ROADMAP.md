@@ -1,7 +1,7 @@
 # Auvora Wallet — development roadmap
 
-**As of:** 2026-12-08  
-Private v36 (`1.0.0-alpha.6`, versionCode 36, commit `75288ec`) is installed on the Note10+ SM-N975F. The empty wallet survived the in-place update. Funding is locked and mainnet broadcast is off. The candidate is not production-ready. Do not push `main`. Do not upload to Play.
+**As of:** 2026-12-09  
+Private v37 (`1.0.0-alpha.7`, versionCode 37, commit `919895f`) is installed on the Note10+ SM-N975F. The empty wallet survived the in-place update from v36. Funding is locked and mainnet broadcast is off. The candidate is not production-ready. Do not push `main`. Do not upload to Play.
 
 ---
 

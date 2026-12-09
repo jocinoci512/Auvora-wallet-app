@@ -80,7 +80,7 @@ On `development/v36` they render only when `internalDemoControlsVisible()` is tr
 
 12. **Root README is stale**  
     `README.md` still says `1.0.0-alpha.1` and “phases complete”.  
-    `main` still says `1.0.0-alpha.5` and versionCode 35. `development/v36` and the installed phone say `1.0.0-alpha.6` and versionCode 36. `allowFundingAddresses` is false on that install.  
+    `main` still says `1.0.0-alpha.5` and versionCode 35. `development/v36` and the installed phone say `1.0.0-alpha.7` and versionCode 37. `allowFundingAddresses` is false on that install.  
     `package.json` version is still `1.0.0-alpha.1` (monorepo package version, not the Android versionCode).
 
 13. **`local.properties` version lag on `main` worktree**  
