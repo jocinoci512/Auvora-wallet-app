@@ -18,6 +18,7 @@ import 'portfolio/portfolio_repository.dart';
 import 'preferences/models.dart';
 import 'preferences/preferences_controller.dart';
 import 'release/auvora_qa_local_evm.dart';
+import 'release/qa_app_identity.dart';
 import 'release/auvora_qa_local_solana.dart';
 import 'release/integration_config.dart';
 import 'reliability/startup_timing.dart';
@@ -44,6 +45,7 @@ import 'wallet_engine/wallet_engine.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  QaAppIdentity.assertConfigured();
   StartupTiming.markAppStart();
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,

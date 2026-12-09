@@ -6,18 +6,25 @@ import '../transfer/large_transfer_policy.dart';
 import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
 import 'models.dart';
+import 'transfer_intent_store.dart';
 import 'wallet_engine.dart';
 
 class TransactionEngine {
   TransactionEngine({
     required WalletEngine walletEngine,
     required BlockchainLayer blockchainLayer,
+    TransferIntentStore? intents,
+    Future<TransferIntentStore> Function()? openIntents,
   })  : _walletEngine = walletEngine,
-        _blockchainLayer = blockchainLayer;
+        _blockchainLayer = blockchainLayer,
+        _intents = intents,
+        _openIntents = openIntents ?? TransferIntentStore.open;
 
   final WalletEngine _walletEngine;
   final BlockchainLayer _blockchainLayer;
   final SubmissionGate _submissions = SubmissionGate();
+  TransferIntentStore? _intents;
+  final Future<TransferIntentStore> Function() _openIntents;
 
   Future<({PortfolioTx tx, TransactionSubmissionResult submission})> submitSend({
     required AssetHolding asset,
@@ -25,6 +32,7 @@ class TransactionEngine {
     required double amount,
     String? memo,
     String? amountText,
+    String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) {
     return _submissions.run(() => _submitSend(
@@ -33,6 +41,7 @@ class TransactionEngine {
           amount: amount,
           memo: memo,
           amountText: amountText,
+          intentId: intentId,
           confirmedFeeQuote: confirmedFeeQuote,
         ));
   }
@@ -43,6 +52,7 @@ class TransactionEngine {
     required double amount,
     String? memo,
     String? amountText,
+    String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) async {
     final mnemonic = await _walletEngine.mnemonic();
@@ -119,8 +129,62 @@ class TransactionEngine {
         amountMinor: draft.amountMinor,
       );
     }
+    final store = await _intentStore();
+    final id = intentId ?? TransferIntentIds.create();
+    final existing = await store.read(id);
+    if (existing != null && existing.blocksAnotherBroadcast) {
+      throw QuoteException('This transfer is already recorded. It was not submitted again.');
+    }
+    final previewOnly = !ReleaseConfig.canBroadcastTestnet;
+    final prepared = TransferIntent(
+      intentId: id,
+      walletAddress: fromAddress,
+      network: asset.network.name,
+      asset: asset.ticker,
+      destination: to,
+      amountMinor: amountMinor.toString(),
+      feeMinor: draft.estimatedFee.isLive ? draft.estimatedFee.networkFee.toString() : null,
+      feeLive: draft.estimatedFee.isLive,
+      state: previewOnly ? TransferIntentState.preview : TransferIntentState.signed,
+      updatedAt: DateTime.now(),
+      preview: previewOnly,
+    );
+    await _saveIntent(store, prepared);
     final signed = await adapter.signTransaction(draft: draft, mnemonic: mnemonic);
-    final submission = await adapter.broadcast(draft: draft, signedPayload: signed);
+    final chainReference = solanaSignatureFromWire(signed);
+    if (!previewOnly && chainReference != null) {
+      await _saveIntent(store, 
+        prepared.copyWith(
+          state: TransferIntentState.submitting,
+          chainReference: chainReference,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+    final TransactionSubmissionResult submission;
+    try {
+      submission = await adapter.broadcast(draft: draft, signedPayload: signed);
+    } catch (_) {
+      await _saveIntent(store, 
+        prepared.copyWith(
+          state: TransferIntentState.unknown,
+          chainReference: chainReference,
+          updatedAt: DateTime.now(),
+        ),
+      );
+      throw QuoteException(
+        'The network did not confirm whether this transfer was accepted. It was not submitted again.',
+      );
+    }
+    await _saveIntent(
+      store,
+      prepared.copyWith(
+        state: _intentStateFor(submission),
+        chainReference: submission.preview ? submission.hash : (chainReference ?? submission.hash),
+        preview: submission.preview,
+        updatedAt: DateTime.now(),
+      ),
+    );
     _assertBroadcastGate(submission);
     final tx = PortfolioTx(
       id: submission.id,
@@ -213,6 +277,28 @@ class TransactionEngine {
         'Live broadcast is disabled (kill switch). Transfer was not submitted to the network.',
       );
     }
+  }
+
+  Future<TransferIntentStore> _intentStore() async => _intents ??= await _openIntents();
+
+  Future<void> _saveIntent(TransferIntentStore store, TransferIntent intent) async {
+    try {
+      await store.save(intent);
+    } on TransferIntentPersistenceException catch (error) {
+      throw QuoteException(error.message);
+    }
+  }
+
+  static TransferIntentState _intentStateFor(TransactionSubmissionResult submission) {
+    return switch (submission.status) {
+      TxStatus.preview => TransferIntentState.preview,
+      TxStatus.completed => TransferIntentState.confirmed,
+      TxStatus.failed => TransferIntentState.failed,
+      TxStatus.expired => TransferIntentState.expired,
+      TxStatus.unknown => TransferIntentState.unknown,
+      TxStatus.pending || TxStatus.confirming => TransferIntentState.submitted,
+      TxStatus.cancelled => TransferIntentState.failed,
+    };
   }
 
   static BigInt? _maxMinor(String ticker) {

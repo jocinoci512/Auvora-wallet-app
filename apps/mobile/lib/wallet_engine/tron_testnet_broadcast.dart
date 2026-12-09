@@ -20,6 +20,11 @@ abstract final class TronTestnetBroadcast {
     }
   }
 
+  static const bool _laneEnabled = bool.fromEnvironment(
+    'AUVORA_QA_TRON_BROADCAST',
+    defaultValue: false,
+  );
+
   static bool get enabledNow =>
-      ReleaseConfig.canBroadcastTestnet && !ReleaseConfig.liveBroadcastEnabled;
+      _laneEnabled && ReleaseConfig.canBroadcastTestnet && !ReleaseConfig.liveBroadcastEnabled;
 }

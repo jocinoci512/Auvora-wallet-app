@@ -19,6 +19,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../release/qa_app_identity.dart';
+
 abstract final class AuvoraApiConfig {
   static const String _rawBaseUrl = String.fromEnvironment(
     'AUVORA_API_BASE_URL',
@@ -39,7 +41,7 @@ abstract final class AuvoraApiConfig {
     final lower = configured.toLowerCase();
     final uri = Uri.tryParse(configured);
 
-    if (allowLocalApi && _isAllowedLocalHost(uri)) {
+    if (allowLocalApi && QaAppIdentity.isQaApp && _isAllowedLocalHost(uri)) {
       return configured.replaceAll(RegExp(r'/+$'), '');
     }
 

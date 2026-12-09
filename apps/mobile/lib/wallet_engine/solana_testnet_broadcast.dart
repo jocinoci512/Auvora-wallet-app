@@ -1,4 +1,5 @@
 import '../release/auvora_qa_local_solana.dart';
+import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
 import 'rpc_endpoints.dart';
 
@@ -34,6 +35,9 @@ abstract final class SolanaTestnetBroadcast {
     return loopback && uri.port == 8899;
   }
 
+  /// Only the QA app, and only the loopback Solana validator.
   static bool get enabledNow =>
-      ReleaseConfig.canBroadcastTestnet && !ReleaseConfig.liveBroadcastEnabled;
+      ReleaseConfig.canBroadcastTestnet &&
+      !ReleaseConfig.liveBroadcastEnabled &&
+      QaAppIdentity.solanaLocalBroadcastAllowed;
 }

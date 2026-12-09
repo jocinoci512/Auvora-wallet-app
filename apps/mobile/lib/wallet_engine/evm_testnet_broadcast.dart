@@ -43,5 +43,12 @@ abstract final class EvmTestnetBroadcast {
     }
   }
 
-  static bool get enabledNow => ReleaseConfig.canBroadcastTestnet && !ReleaseConfig.liveBroadcastEnabled;
+  /// Off until a later milestone names an EVM QA lane. A Solana QA build does not enable it.
+  static const bool _laneEnabled = bool.fromEnvironment(
+    'AUVORA_QA_EVM_BROADCAST',
+    defaultValue: false,
+  );
+
+  static bool get enabledNow =>
+      _laneEnabled && ReleaseConfig.canBroadcastTestnet && !ReleaseConfig.liveBroadcastEnabled;
 }

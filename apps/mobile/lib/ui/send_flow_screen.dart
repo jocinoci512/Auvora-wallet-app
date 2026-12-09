@@ -20,6 +20,7 @@ import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import '../release/release_config.dart';
+import '../wallet_engine/transfer_intent_store.dart';
 import '../state/wallet_controller.dart';
 import '../state/wallet_session_restore.dart';
 import '../theme/aether_theme.dart';
@@ -110,6 +111,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   String? _pinError;
   PortfolioTx? _result;
   bool _doubleTapGuard = false;
+  String? _transferIntentId;
   bool _offline = false;
   String? _addrWarning;
   FeeSpeed _feeSpeed = FeeSpeed.standard;
@@ -1655,14 +1657,19 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         throw StateError('Live Local Solana fee could not be refreshed. Nothing was signed.');
       }
 
+      _transferIntentId ??= TransferIntentIds.create();
       final result = await engine.submitSend(
         asset: asset,
         to: _toCtrl.text.trim(),
         amount: amount,
         amountText: _amountDecimalString(asset),
+        intentId: _transferIntentId,
         memo: 'Sent from Auvora',
         confirmedFeeQuote: _confirmedFeeQuote(),
       );
+      if (result.submission.status != TxStatus.unknown) {
+        _transferIntentId = null;
+      }
 
       if (!mounted) return;
       setState(() => _progress = _TxProgressPhase.confirming);

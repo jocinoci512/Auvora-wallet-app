@@ -5,6 +5,7 @@ import '../account/ui/account_sync_banner.dart';
 import '../portfolio/portfolio_controller.dart';
 import '../preferences/preferences_controller.dart';
 import '../release/network_env.dart';
+import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
 import '../reliability/startup_timing.dart';
 import '../state/wallet_controller.dart';
@@ -92,6 +93,21 @@ class _HomeShellState extends State<HomeShell> {
       body: SafeArea(
         child: Column(
           children: [
+            if (QaAppIdentity.isQaApp)
+              const Material(
+                color: Color(0xFFB54708),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      'AUVORA WALLET QA · TESTNET',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ),
             if (AuvoraNetworkEnv.isTestnet) const TestnetBanner(),
             const AccountSyncBanner(),
             Expanded(
