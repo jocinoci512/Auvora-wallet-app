@@ -349,6 +349,12 @@ class PortfolioController extends ChangeNotifier {
 
   String mask(String value) => hideBalances ? '••••••' : value;
 
+  /// Stablecoin quotes stay precise enough that a real depeg is visible.
+  String unitPrice(double v) {
+    if (v > 0 && v < 2) return money(v, digits: 6);
+    return money(v);
+  }
+
   String money(double v, {int digits = 2}) {
     if (hideBalances) return '••••••';
     final fixed = v.toStringAsFixed(digits);

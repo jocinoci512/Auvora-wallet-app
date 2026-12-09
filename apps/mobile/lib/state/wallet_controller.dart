@@ -559,7 +559,7 @@ class WalletController extends ChangeNotifier {
         ),
       );
       if (!ok) {
-        errorMessage = 'Biometrics weren’t confirmed. Use your passcode.';
+        _denyBiometricUnlock('Biometrics weren’t confirmed. Use your passcode.');
         return;
       }
       unlocked = true;
@@ -568,13 +568,20 @@ class WalletController extends ChangeNotifier {
       _engine?.setSessionUnlocked(true);
       await _afterUnlock();
     } on PlatformException catch (e) {
-      errorMessage = _biometricErrorMessage(e);
+      _denyBiometricUnlock(_biometricErrorMessage(e));
     } catch (_) {
-      errorMessage = 'Biometrics unavailable. Use your passcode.';
+      _denyBiometricUnlock('Biometrics unavailable. Use your passcode.');
     } finally {
       busy = false;
       notifyListeners();
     }
+  }
+
+  void _denyBiometricUnlock(String message) {
+    unlocked = false;
+    stage = AppStage.unlock;
+    _engine?.setSessionUnlocked(false);
+    errorMessage = message;
   }
 
   Future<void> _afterUnlock() async {

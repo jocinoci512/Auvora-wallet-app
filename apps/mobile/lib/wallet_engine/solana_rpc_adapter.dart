@@ -68,7 +68,11 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
         throw SolanaRpcException('Token balance RPC not available for $assetSymbol.');
       }
       final token = matches.single;
-      final result = await _rpc.getTokenAccountsByOwner(_rpcUrl, address.address, token.contractOrMint);
+      // Mainnet mints are not the local validator's test tokens.
+      final tokenRpc = AuvoraQaLocalSolana.isActive
+          ? (RpcEndpoints.publicMainnetUrl(ChainId.solana) ?? _rpcUrl)
+          : _rpcUrl;
+      final result = await _rpc.getTokenAccountsByOwner(tokenRpc, address.address, token.contractOrMint);
       final minor = splMintBalance(rpcResult: result, mint: token.contractOrMint);
       return double.parse(formatTokenUnits(minor, token.decimals));
     }

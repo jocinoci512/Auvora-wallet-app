@@ -30,6 +30,46 @@ abstract final class SolanaQaIdentity {
     }
   }
 
+  /// Pure fail-closed check. A missing package or genesis hash denies the address.
+  static bool testSolReceiveChecks({
+    required bool qaLocalActive,
+    required String rpcUrl,
+    required String? packageName,
+    required String? genesisHash,
+  }) {
+    if (!qaLocalActive) return false;
+    final uri = Uri.tryParse(rpcUrl);
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    final loopback = host == '127.0.0.1' || host == 'localhost' || host == '::1';
+    if (!loopback || uri.port != 8899) return false;
+    if (packageName != qaPackageName) return false;
+    return genesisHash != null && genesisHash == expectedGenesisHash;
+  }
+
+  /// QA-only test-SOL receive. Fails closed unless the package, loopback
+  /// endpoint, and approved genesis hash all match.
+  static Future<bool> testSolReceiveAllowed({
+    SolanaJsonRpcClient? rpc,
+    String? packageName,
+  }) async {
+    if (!AuvoraQaLocalSolana.isActive) return false;
+    final installed = packageName ?? await readInstalledPackageName();
+    String? hash;
+    try {
+      hash = await (rpc ?? SolanaJsonRpcClient())
+          .getGenesisHash(AuvoraQaLocalSolana.effectiveRpcUrl);
+    } catch (_) {
+      hash = null;
+    }
+    return testSolReceiveChecks(
+      qaLocalActive: true,
+      rpcUrl: AuvoraQaLocalSolana.effectiveRpcUrl,
+      packageName: installed,
+      genesisHash: hash,
+    );
+  }
+
   static Future<String> verify({
     required SolanaJsonRpcClient rpc,
     required String rpcUrl,

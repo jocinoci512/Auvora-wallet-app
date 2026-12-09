@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -6,9 +7,12 @@ import 'package:share_plus/share_plus.dart';
 import '../portfolio/models.dart';
 import '../portfolio/portfolio_controller.dart';
 import '../intelligence/intelligence_controller.dart';
+import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
+import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
 import '../state/wallet_controller.dart';
+import '../wallet_engine/solana_qa_identity.dart';
 import '../theme/aether_theme.dart';
 import '../transfer/address_validation.dart';
 import 'home/home_shared.dart';
@@ -36,6 +40,10 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
       final wallet = context.read<WalletController>();
       context.read<PortfolioController>().refresh(wallet.address, soft: true);
       final p = context.read<PortfolioController>();
+      if (QaAppIdentity.isQaApp && AuvoraQaLocalSolana.isActive && widget.initialAssetId == null) {
+        setState(() => _network = AssetNetwork.solana);
+        return;
+      }
       if (widget.initialAssetId != null) {
         final a = p.assetById(widget.initialAssetId!);
         if (a != null) {
@@ -57,6 +65,12 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
       }
     });
   }
+
+  bool get _qaTestSol =>
+      _network == AssetNetwork.solana &&
+      QaAppIdentity.isQaApp &&
+      AuvoraQaLocalSolana.isActive &&
+      !ReleaseConfig.allowFundingAddresses;
 
   String _qrPayload(String address) {
     return buildPaymentUri(network: _network, address: address);
@@ -106,14 +120,20 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                     children: [
                 Text(
-                  fundingUnlocked ? 'Show this to the sender' : 'Receiving is unavailable',
+                  _qaTestSol
+                      ? 'Receive test SOL'
+                      : fundingUnlocked
+                          ? 'Show this to the sender'
+                          : 'Receiving is unavailable',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  fundingUnlocked
-                      ? 'Match the network exactly. A wrong network can permanently lose funds.'
-                      : 'This release cannot show a deposit address, and sending is not enabled. Your keys stay on this device.',
+                  _qaTestSol
+                      ? 'Local Solana validator only. Do not send real cryptocurrency. Test SOL has no monetary value.'
+                      : fundingUnlocked
+                          ? 'Match the network exactly. A wrong network can permanently lose funds.'
+                          : 'This release cannot show a deposit address, and sending is not enabled. Your keys stay on this device.',
                   style: TextStyle(color: AetherColors.mutedFor(context), height: 1.4),
                 ),
                 if (fundingUnlocked) ...[
@@ -158,7 +178,9 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                if (!fundingUnlocked) ...[
+                if (_qaTestSol)
+                  _QaTestSolAddress(address: address, unlocked: wallet.unlocked)
+                else if (!fundingUnlocked) ...[
                   const SizedBox(height: 16),
                   Semantics(
                     label: 'Receiving is locked. No deposit address, QR code, copy, or share is available.',
@@ -344,6 +366,65 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
           Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
         ],
       ),
+    );
+  }
+}
+
+class _QaTestSolAddress extends StatefulWidget {
+  const _QaTestSolAddress({required this.address, required this.unlocked});
+
+  final String address;
+  final bool unlocked;
+
+  @override
+  State<_QaTestSolAddress> createState() => _QaTestSolAddressState();
+}
+
+class _QaTestSolAddressState extends State<_QaTestSolAddress> {
+  bool? _allowed;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    final allowed = widget.unlocked && await SolanaQaIdentity.testSolReceiveAllowed();
+    if (!mounted) return;
+    setState(() => _allowed = allowed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.unlocked || _allowed != true) {
+      return const SoftBanner(
+        tone: BannerTone.warn,
+        message:
+            'Receive test SOL stays hidden until the QA app, the loopback validator, and the approved genesis hash are all verified.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Receive test SOL', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        const SoftBanner(
+          tone: BannerTone.warn,
+          message:
+              'Local Solana validator only. Do not send real cryptocurrency. Test SOL has no monetary value. This public address can also exist on Solana mainnet, so do not send mainnet funds to it.',
+        ),
+        const SizedBox(height: 12),
+        SelectableText(widget.address, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: widget.address.isEmpty
+              ? null
+              : () => Clipboard.setData(ClipboardData(text: widget.address)),
+          icon: const Icon(Icons.copy_rounded),
+          label: const Text('Copy test SOL address'),
+        ),
+      ],
     );
   }
 }

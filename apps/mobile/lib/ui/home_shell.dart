@@ -87,6 +87,19 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final unlocked = context.watch<WalletController>().unlocked;
+    if (!unlocked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        final wallet = context.read<WalletController>();
+        if (!wallet.unlocked && wallet.stage == AppStage.dashboard) {
+          wallet.lock();
+        }
+      });
+      return const Scaffold(
+        body: Center(child: Text('Wallet locked. Enter your passcode to continue.')),
+      );
+    }
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
     return Scaffold(

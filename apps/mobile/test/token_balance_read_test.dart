@@ -1,5 +1,7 @@
 import 'package:auvora_wallet/wallet_engine/evm_json_rpc.dart';
 import 'package:auvora_wallet/wallet_engine/models.dart';
+import 'package:auvora_wallet/wallet_engine/rpc_endpoints.dart';
+import 'package:auvora_wallet/wallet_engine/solana_json_rpc.dart';
 import 'package:auvora_wallet/wallet_engine/token_balance.dart';
 import 'package:auvora_wallet/wallet_engine/verified_token_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +34,29 @@ void main() {
         mint: mint,
       ),
       throwsFormatException,
+    );
+  });
+
+  test('a labeled Solana mainnet token read is allowed and a mainnet broadcast is refused', () async {
+    const mainnet = 'https://api.mainnet-beta.solana.com';
+    expect(RpcEndpoints.looksLikeMainnetUrl(mainnet), isTrue);
+    final client = SolanaJsonRpcClient(
+      caller: (url, method, params) async {
+        expect(url, mainnet);
+        expect(method, 'getTokenAccountsByOwner');
+        return {'value': <Object?>[]};
+      },
+    );
+    final result = await client.getTokenAccountsByOwner(
+      mainnet,
+      'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk',
+      'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+    );
+    expect(result, {'value': <Object?>[]});
+    final broadcast = SolanaJsonRpcClient(caller: (url, method, params) async => 'sig');
+    expect(
+      broadcast.sendTransaction(mainnet, 'AQID'),
+      throwsA(isA<SolanaRpcException>()),
     );
   });
 

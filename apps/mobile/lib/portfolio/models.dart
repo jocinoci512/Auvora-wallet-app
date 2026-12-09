@@ -134,6 +134,7 @@ class AssetHolding {
     required this.color,
     this.sparkline = const [],
     this.balanceUnavailable = false,
+    this.marketValueExcluded = false,
   });
 
   final String id;
@@ -150,17 +151,22 @@ class AssetHolding {
   /// only if never successfully fetched). Never treat this as a confirmed zero.
   final bool balanceUnavailable;
 
-  double get fiatValue => balance * priceUsd;
+  /// Local test assets must not be valued as real holdings.
+  final bool marketValueExcluded;
+
+  double get fiatValue => marketValueExcluded ? 0 : balance * priceUsd;
 
   AssetHolding copyWith({
+    String? name,
     double? balance,
     double? priceUsd,
     double? change24hPct,
     bool? balanceUnavailable,
+    bool? marketValueExcluded,
   }) {
     return AssetHolding(
       id: id,
-      name: name,
+      name: name ?? this.name,
       ticker: ticker,
       network: network,
       balance: balance ?? this.balance,
@@ -169,6 +175,7 @@ class AssetHolding {
       color: color,
       sparkline: sparkline,
       balanceUnavailable: balanceUnavailable ?? this.balanceUnavailable,
+      marketValueExcluded: marketValueExcluded ?? this.marketValueExcluded,
     );
   }
 }

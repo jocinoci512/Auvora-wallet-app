@@ -523,7 +523,16 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                     child: _StepDots(index: _stepIndex, total: total, animate: !reduce),
                   ),
-                  if (!ReleaseConfig.liveBroadcastEnabled)
+                  if (SolanaTestnetBroadcast.enabledNow)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: SoftBanner(
+                        tone: BannerTone.warn,
+                        message:
+                            'Only local-validator SOL can be sent, and only after the safety checks. Mainnet sending is off. Token transfers and real cryptocurrency are not available. Test SOL has no monetary value.',
+                      ),
+                    )
+                  else if (!ReleaseConfig.liveBroadcastEnabled)
                     const Padding(
                       padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
                       child: SoftBanner(
@@ -730,7 +739,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(p.crypto(a.balance, a.ticker), style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text(
+                              a.balanceUnavailable ? 'Not confirmed' : p.crypto(a.balance, a.ticker),
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
                             Text(p.money(a.fiatValue), style: const TextStyle(color: AetherColors.muted, fontSize: 13)),
                           ],
                         ),

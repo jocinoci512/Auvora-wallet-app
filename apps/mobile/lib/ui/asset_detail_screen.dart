@@ -138,7 +138,9 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                     ? '••••'
                     : fiatUnconfirmed
                         ? 'Live price unavailable'
-                        : '${p.money(asset.priceUsd)} each · 24h market ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
+                        : asset.marketValueExcluded
+                            ? 'No market value'
+                            : '${p.unitPrice(asset.priceUsd)} each · 24h market ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
             style: TextStyle(
               color: asset.balanceUnavailable || fiatUnconfirmed || p.hideBalances || asset.balance == 0
                   ? AetherColors.mutedFor(context)

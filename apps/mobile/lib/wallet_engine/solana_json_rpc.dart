@@ -47,11 +47,17 @@ class SolanaJsonRpcClient {
   }
 
   Future<Object?> getTokenAccountsByOwner(String rpcUrl, String owner, String mint) async {
-    return _call(rpcUrl, 'getTokenAccountsByOwner', [
-      owner,
-      {'mint': mint},
-      const {'encoding': 'jsonParsed', 'commitment': 'confirmed'},
-    ]);
+    return _call(
+      rpcUrl,
+      'getTokenAccountsByOwner',
+      [
+        owner,
+        {'mint': mint},
+        const {'encoding': 'jsonParsed', 'commitment': 'confirmed'},
+      ],
+      // A public mainnet mint read is labeled in the UI. It is not a transfer.
+      labeledMainnetRead: RpcEndpoints.looksLikeMainnetUrl(rpcUrl),
+    );
   }
 
   Future<int> getBalance(String rpcUrl, String address) async {
@@ -195,8 +201,13 @@ class SolanaJsonRpcClient {
     String method,
     List<Object?> params, {
     bool broadcastPath = false,
+    bool labeledMainnetRead = false,
   }) async {
-    _assertSafeRpc(rpcUrl, broadcastPath: broadcastPath);
+    _assertSafeRpc(
+      rpcUrl,
+      broadcastPath: broadcastPath,
+      labeledMainnetRead: labeledMainnetRead,
+    );
     final override = _caller;
     if (override != null) return override(rpcUrl, method, params);
 
@@ -239,9 +250,19 @@ class SolanaJsonRpcClient {
     return Map<String, dynamic>.from(value);
   }
 
-  static void _assertSafeRpc(String rpcUrl, {required bool broadcastPath}) {
-    if ((AuvoraQaLocalSolana.isActive || broadcastPath) &&
-        RpcEndpoints.looksLikeMainnetUrl(rpcUrl)) {
+  static void _assertSafeRpc(
+    String rpcUrl, {
+    required bool broadcastPath,
+    bool labeledMainnetRead = false,
+  }) {
+    final mainnet = RpcEndpoints.looksLikeMainnetUrl(rpcUrl);
+    if (labeledMainnetRead) {
+      if (broadcastPath || !mainnet) {
+        throw const SolanaRpcException('Refusing Solana mainnet RPC host.');
+      }
+      return;
+    }
+    if ((AuvoraQaLocalSolana.isActive || broadcastPath) && mainnet) {
       throw const SolanaRpcException('Refusing Solana mainnet RPC host.');
     }
   }

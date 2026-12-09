@@ -106,8 +106,10 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
       throw RpcBalanceException('Token balance is not available for $symbol on Tron.');
     }
     final parameter = tronBalanceOfParameter(owner);
+    // The verified USDT contract is a mainnet contract. Nile would not answer it.
+    final tokenBase = AuvoraNetworkEnv.isTestnet ? 'https://api.trongrid.io' : _baseUrl;
     final response = await _http.post(
-      Uri.parse('$_baseUrl/wallet/triggerconstantcontract'),
+      Uri.parse('$tokenBase/wallet/triggerconstantcontract'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'owner_address': owner,

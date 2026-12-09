@@ -169,7 +169,9 @@ class AssetsTab extends StatelessWidget {
                                 Text(
                                   fiatUnconfirmed
                                       ? 'Unit price unavailable'
-                                      : '${p.money(asset.priceUsd)} each',
+                                      : asset.marketValueExcluded
+                                          ? 'No market value'
+                                          : '${p.unitPrice(asset.priceUsd)} each',
                                   style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 11),
                                 ),
                               Text(

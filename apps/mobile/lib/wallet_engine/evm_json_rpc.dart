@@ -265,9 +265,11 @@ class EvmJsonRpcClient {
     required String holder,
     required String contract,
     NetworkEnv? env,
+    int? expectedChainIdOverride,
+    List<String>? urlsOverride,
   }) async {
-    final expected = expectedChainId(chain, env);
-    final urls = RpcEndpoints.urlsFor(chain);
+    final expected = expectedChainIdOverride ?? expectedChainId(chain, env);
+    final urls = urlsOverride ?? RpcEndpoints.urlsFor(chain);
     if (urls.isEmpty) {
       throw RpcBalanceException('No RPC endpoints configured for ${chain.key}', chainId: expected);
     }

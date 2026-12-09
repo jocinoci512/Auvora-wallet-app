@@ -45,8 +45,9 @@ class _UnlockScreenState extends State<UnlockScreen> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
     final c = context.read<WalletController>();
-    if (!c.biometricsEnabled || c.unlocked || c.busy) return;
-    // Re-prompt after returning from background / system biometric settings.
+    if (!c.biometricsEnabled || c.unlocked || c.busy || c.errorMessage != null) return;
+    // A cancelled prompt must leave the passcode visible. Do not open another
+    // system dialog until the user asks for biometrics again.
     _promptBiometrics();
   }
 

@@ -308,6 +308,55 @@ void main() {
     );
   });
 
+  test('test SOL receive fails closed without QA identity or the approved genesis', () {
+    const url = 'http://127.0.0.1:8899';
+    expect(
+      SolanaQaIdentity.testSolReceiveChecks(
+        qaLocalActive: false,
+        rpcUrl: url,
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: SolanaQaIdentity.expectedGenesisHash,
+      ),
+      isFalse,
+    );
+    expect(
+      SolanaQaIdentity.testSolReceiveChecks(
+        qaLocalActive: true,
+        rpcUrl: 'https://api.mainnet-beta.solana.com',
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: SolanaQaIdentity.expectedGenesisHash,
+      ),
+      isFalse,
+    );
+    expect(
+      SolanaQaIdentity.testSolReceiveChecks(
+        qaLocalActive: true,
+        rpcUrl: url,
+        packageName: 'com.auvora.auvora_wallet',
+        genesisHash: SolanaQaIdentity.expectedGenesisHash,
+      ),
+      isFalse,
+    );
+    expect(
+      SolanaQaIdentity.testSolReceiveChecks(
+        qaLocalActive: true,
+        rpcUrl: url,
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: null,
+      ),
+      isFalse,
+    );
+    expect(
+      SolanaQaIdentity.testSolReceiveChecks(
+        qaLocalActive: true,
+        rpcUrl: url,
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: SolanaQaIdentity.expectedGenesisHash,
+      ),
+      isTrue,
+    );
+  });
+
   test('token balance calldata and decimals stay exact', () {
     expect(
       erc20BalanceOfCalldata('0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'),

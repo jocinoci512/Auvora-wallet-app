@@ -29,7 +29,7 @@ class TestnetBanner extends StatelessWidget {
           : 'Auvora Local EVM QA · mainnet OFF';
     } else if (localSol) {
       broadcast = ReleaseConfig.canBroadcastTestnet
-          ? 'Auvora Local Solana QA · broadcast ON · mainnet OFF'
+          ? 'Local-validator SOL after safety checks · mainnet OFF · other networks OFF · tokens OFF · no real cryptocurrency'
           : 'Auvora Local Solana QA · mainnet OFF';
     } else {
       broadcast = ReleaseConfig.canBroadcastTestnet

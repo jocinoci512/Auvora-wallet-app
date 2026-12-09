@@ -6,6 +6,7 @@ import '../portfolio/models.dart';
 import '../reliability/cache_store.dart';
 import '../reliability/retry.dart';
 import '../reliability/startup_timing.dart';
+import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import 'asset_registry.dart';
 import 'blockchain_adapter.dart';
@@ -367,6 +368,22 @@ class SyncEngine {
             stale: true,
           );
 
+      final localTestSol = AuvoraQaLocalSolana.isActive &&
+          chain == ChainId.solana &&
+          asset.symbol.toUpperCase() == 'SOL';
+      final mainnetTokenRead = !localTestSol &&
+          asset.contractAddress != null &&
+          !asset.contractAddress!.startsWith('preview-') &&
+          ((AuvoraQaLocalSolana.isActive && chain == ChainId.solana) ||
+              (AuvoraNetworkEnv.isTestnet && chain == ChainId.tron));
+      final holdingName = localTestSol
+          ? 'Solana (local test)'
+          : mainnetTokenRead
+              ? '${asset.displayName} · mainnet read'
+              : asset.displayName;
+      final holdingPrice = localTestSol ? 0.0 : quote.priceUsd;
+      final holdingChange = localTestSol ? 0.0 : quote.change24hPct;
+
       try {
         final balance = await withRetry(
           () => adapter.getBalance(address: address, assetSymbol: asset.symbol),
@@ -384,12 +401,13 @@ class SyncEngine {
         chainAssets.add(
           AssetHolding(
             id: holdingId,
-            name: asset.displayName,
+            name: holdingName,
             ticker: asset.symbol,
             network: chain.assetNetwork,
             balance: balance,
-            priceUsd: quote.priceUsd,
-            change24hPct: quote.change24hPct,
+            priceUsd: holdingPrice,
+            change24hPct: holdingChange,
+            marketValueExcluded: localTestSol,
             color: _colorFor(chain),
             sparkline: quote.sparkline7d,
             balanceUnavailable: false,
@@ -404,8 +422,10 @@ class SyncEngine {
         if (priorHolding != null) {
           chainAssets.add(
             priorHolding.copyWith(
-              priceUsd: quote.priceUsd,
-              change24hPct: quote.change24hPct,
+              name: holdingName,
+              priceUsd: holdingPrice,
+              change24hPct: holdingChange,
+              marketValueExcluded: localTestSol,
               balanceUnavailable: true,
             ),
           );
@@ -413,12 +433,13 @@ class SyncEngine {
           chainAssets.add(
             AssetHolding(
               id: holdingId,
-              name: asset.displayName,
+              name: holdingName,
               ticker: asset.symbol,
               network: chain.assetNetwork,
               balance: 0,
-              priceUsd: quote.priceUsd,
-              change24hPct: quote.change24hPct,
+              priceUsd: holdingPrice,
+              change24hPct: holdingChange,
+              marketValueExcluded: localTestSol,
               color: _colorFor(chain),
               sparkline: quote.sparkline7d,
               balanceUnavailable: true,
@@ -428,12 +449,12 @@ class SyncEngine {
           chainAssets.add(
             AssetHolding(
               id: holdingId,
-              name: asset.displayName,
+              name: holdingName,
               ticker: asset.symbol,
               network: chain.assetNetwork,
               balance: 0,
-              priceUsd: quote.priceUsd,
-              change24hPct: quote.change24hPct,
+              priceUsd: holdingPrice,
+              change24hPct: holdingChange,
               color: _colorFor(chain),
               sparkline: quote.sparkline7d,
               balanceUnavailable: true,
@@ -624,6 +645,7 @@ class SyncEngine {
               'color': item.color,
               'sparkline': item.sparkline,
               'balanceUnavailable': item.balanceUnavailable,
+              'marketValueExcluded': item.marketValueExcluded,
               'networkEnv': AuvoraNetworkEnv.current.name,
             },
         ],
@@ -679,6 +701,7 @@ class SyncEngine {
                 .map((item) => (item as num).toDouble())
                 .toList(),
             balanceUnavailable: json['balanceUnavailable'] == true,
+            marketValueExcluded: json['marketValueExcluded'] == true,
           );
         })
         .toList();

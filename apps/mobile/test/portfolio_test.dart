@@ -21,6 +21,25 @@ void main() {
     expect(c.visibleAssets, isEmpty);
   });
 
+  test('stablecoin unit prices keep sub-cent precision and local test SOL has no market value', () async {
+    final c = PortfolioController(repository: PortfolioRepository());
+    await c.bootstrap('0xabc123');
+    expect(c.unitPrice(0.99969), r'$0.999690');
+    expect(c.unitPrice(50083), r'$50,083.00');
+    const local = AssetHolding(
+      id: 'sol',
+      name: 'Solana (local test)',
+      ticker: 'SOL',
+      network: AssetNetwork.solana,
+      balance: 1,
+      priceUsd: 0,
+      change24hPct: 0,
+      color: 0,
+      marketValueExcluded: true,
+    );
+    expect(local.fiatValue, 0);
+  });
+
   test('hide balances masks money formatting', () async {
     final c = PortfolioController(repository: PortfolioRepository());
     await c.bootstrap('0xabc123');

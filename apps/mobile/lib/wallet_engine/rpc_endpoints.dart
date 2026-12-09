@@ -141,6 +141,11 @@ abstract final class RpcEndpoints {
     ],
   };
 
+  /// First public mainnet endpoint for a chain. Used for mainnet token reads
+  /// that must not be sent to a local validator or a testnet host.
+  static String? publicMainnetUrl(ChainId chain) =>
+      _publicMainnetDefaults[chain]?.first;
+
   /// Safe label for diagnostics (redacts Alchemy path segments).
   static String displayLabel(String url) {
     try {
