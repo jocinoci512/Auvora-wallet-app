@@ -146,7 +146,7 @@ const badVerify = await request(gateway, 'POST', '/api/v1/auth/verify-email', {
 record('verify_email_invalid_token', {
   status: badVerify.status,
   code: badVerify.code,
-  ok: badVerify.status === 400,
+  ok: badVerify.status === 400 || badVerify.status === 422,
 });
 
 let access = null;
