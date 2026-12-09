@@ -402,8 +402,14 @@ class _FailingAdapter implements BlockchainAdapter {
     required WalletAddressRecord from,
     required String assetSymbol,
     required double amount,
+    String? toAddress,
   }) =>
-      _inner.estimateFee(from: from, assetSymbol: assetSymbol, amount: amount);
+      _inner.estimateFee(
+        from: from,
+        assetSymbol: assetSymbol,
+        amount: amount,
+        toAddress: toAddress,
+      );
 
   @override
   Future<TransactionDraft> buildTransaction({

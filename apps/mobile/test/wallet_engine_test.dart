@@ -22,7 +22,7 @@ void main() {
 
     expect(registry.bySymbolOnChain('BNB', ChainId.bnbSmartChain)?.displayName, 'BNB');
     expect(registry.bySymbolOnChain('TRX', ChainId.tron)?.displayName, 'Tron');
-    expect(registry.bySymbolOnChain('USDC', ChainId.solana)?.displayName, 'USD Coin');
+    expect(registry.bySymbolOnChain('USDC', ChainId.solana)?.displayName, 'USD Coin (SPL)');
     expect(
       registry.holdingId(registry.bySymbolOnChain('USDC', ChainId.ethereum)!, ChainId.ethereum),
       isNot(

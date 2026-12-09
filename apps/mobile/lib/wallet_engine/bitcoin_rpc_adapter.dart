@@ -122,6 +122,7 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
     required WalletAddressRecord from,
     required String assetSymbol,
     required double amount,
+    String? toAddress,
   }) async {
     final vsize = BitcoinLocalSigner.estimateVsize(
       numInputs: 1,

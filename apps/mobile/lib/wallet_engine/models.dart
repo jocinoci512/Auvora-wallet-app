@@ -271,6 +271,7 @@ class AssetDefinition {
     this.contractAddress,
     this.iconKey,
     this.isStable = false,
+    this.previewOnly = false,
   });
 
   final String id;
@@ -281,6 +282,9 @@ class AssetDefinition {
   final String? contractAddress;
   final String? iconKey;
   final bool isStable;
+
+  /// A placeholder listing. It is not a customer asset and is not synced.
+  final bool previewOnly;
 }
 
 @immutable

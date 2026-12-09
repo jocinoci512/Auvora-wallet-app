@@ -74,6 +74,14 @@ class SolanaJsonRpcClient {
     return (blockhash: blockhash, lastValidBlockHeight: height.toInt());
   }
 
+  Future<String> getGenesisHash(String rpcUrl) async {
+    final result = await _call(rpcUrl, 'getGenesisHash', const []);
+    if (result is! String || result.isEmpty) {
+      throw const SolanaRpcException('getGenesisHash returned invalid value.');
+    }
+    return result;
+  }
+
   Future<int> getBlockHeight(String rpcUrl) async {
     final result = await _call(rpcUrl, 'getBlockHeight', [
       const {'commitment': 'confirmed'},

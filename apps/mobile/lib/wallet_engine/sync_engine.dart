@@ -424,8 +424,22 @@ class SyncEngine {
               balanceUnavailable: true,
             ),
           );
+        } else {
+          chainAssets.add(
+            AssetHolding(
+              id: holdingId,
+              name: asset.displayName,
+              ticker: asset.symbol,
+              network: chain.assetNetwork,
+              balance: 0,
+              priceUsd: quote.priceUsd,
+              change24hPct: quote.change24hPct,
+              color: _colorFor(chain),
+              sparkline: quote.sparkline7d,
+              balanceUnavailable: true,
+            ),
+          );
         }
-        // Non-native tokens without prior are omitted (not shown as confirmed zero).
       }
     }
 

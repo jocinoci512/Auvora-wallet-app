@@ -1,5 +1,6 @@
 import 'models.dart';
 import '../release/network_env.dart';
+import 'verified_token_catalog.dart';
 
 class AssetRegistry {
   AssetRegistry() : _assets = {
@@ -8,8 +9,8 @@ class AssetRegistry {
 
   final Map<String, AssetDefinition> _assets;
 
-  static const _defaultAssets = [
-    AssetDefinition(
+  static final _defaultAssets = [
+    const AssetDefinition(
       id: 'btc',
       symbol: 'BTC',
       displayName: 'Bitcoin',
@@ -17,7 +18,7 @@ class AssetRegistry {
       networks: [ChainId.bitcoin],
       iconKey: 'btc',
     ),
-    AssetDefinition(
+    const AssetDefinition(
       id: 'eth',
       symbol: 'ETH',
       displayName: 'Ethereum',
@@ -25,7 +26,7 @@ class AssetRegistry {
       networks: [ChainId.ethereum],
       iconKey: 'eth',
     ),
-    AssetDefinition(
+    const AssetDefinition(
       id: 'sol',
       symbol: 'SOL',
       displayName: 'Solana',
@@ -33,7 +34,7 @@ class AssetRegistry {
       networks: [ChainId.solana],
       iconKey: 'sol',
     ),
-    AssetDefinition(
+    const AssetDefinition(
       id: 'bnb',
       symbol: 'BNB',
       displayName: 'BNB',
@@ -41,7 +42,7 @@ class AssetRegistry {
       networks: [ChainId.bnbSmartChain],
       iconKey: 'bnb',
     ),
-    AssetDefinition(
+    const AssetDefinition(
       id: 'trx',
       symbol: 'TRX',
       displayName: 'Tron',
@@ -49,7 +50,7 @@ class AssetRegistry {
       networks: [ChainId.tron],
       iconKey: 'trx',
     ),
-    AssetDefinition(
+    const AssetDefinition(
       id: 'pol',
       symbol: 'POL',
       displayName: 'Polygon',
@@ -57,27 +58,7 @@ class AssetRegistry {
       networks: [ChainId.polygon],
       iconKey: 'pol',
     ),
-    AssetDefinition(
-      id: 'usdc-eth',
-      symbol: 'USDC',
-      displayName: 'USD Coin',
-      decimals: 6,
-      networks: [ChainId.ethereum, ChainId.solana, ChainId.polygon],
-      contractAddress: 'preview-usdc',
-      iconKey: 'usdc',
-      isStable: true,
-    ),
-    AssetDefinition(
-      id: 'usdt',
-      symbol: 'USDT',
-      displayName: 'Tether',
-      decimals: 6,
-      networks: [ChainId.ethereum, ChainId.bnbSmartChain, ChainId.tron],
-      contractAddress: 'preview-usdt',
-      iconKey: 'usdt',
-      isStable: true,
-    ),
-    AssetDefinition(
+    const AssetDefinition(
       id: 'avax',
       symbol: 'AVAX',
       displayName: 'Avalanche',
@@ -85,7 +66,20 @@ class AssetRegistry {
       networks: [ChainId.ethereum],
       contractAddress: 'preview-avax',
       iconKey: 'avax',
+      previewOnly: true,
     ),
+    for (final token in VerifiedTokenCatalog.tokens)
+      if (_chainFor(token.network) != null)
+        AssetDefinition(
+          id: token.id,
+          symbol: token.symbol,
+          displayName: '${token.name} (${token.standard})',
+          decimals: token.decimals,
+          networks: [_chainFor(token.network)!],
+          contractAddress: token.contractOrMint,
+          iconKey: token.symbol.toLowerCase(),
+          isStable: true,
+        ),
   ];
 
   List<AssetDefinition> get all => _assets.values.toList(growable: false);
@@ -95,8 +89,18 @@ class AssetRegistry {
   String holdingId(AssetDefinition asset, ChainId chain) =>
       '${asset.id}:${chain.key}:${AuvoraNetworkEnv.current.name}';
 
-  List<AssetDefinition> forChain(ChainId chain) =>
-      all.where((asset) => asset.networks.contains(chain)).toList(growable: false);
+  List<AssetDefinition> forChain(ChainId chain) => all
+      .where((asset) => !asset.previewOnly && asset.networks.contains(chain))
+      .toList(growable: false);
+
+  static ChainId? _chainFor(String network) => switch (network) {
+        'ethereum' => ChainId.ethereum,
+        'solana' => ChainId.solana,
+        'bnbSmartChain' => ChainId.bnbSmartChain,
+        'tron' => ChainId.tron,
+        'polygon' => ChainId.polygon,
+        _ => null,
+      };
 
   AssetDefinition? bySymbolOnChain(String symbol, ChainId chain) {
     final upper = symbol.toUpperCase();

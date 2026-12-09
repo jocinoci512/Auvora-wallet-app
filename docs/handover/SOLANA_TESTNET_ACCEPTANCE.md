@@ -28,7 +28,7 @@ Biometric cancellation and passcode fallback were not exercised on the QA app.
 
 ## Still required before a Solana send
 
-The source corrections for durable intent records, reconciliation, Solana blockhash persistence, and the live-fee check are not in the installed QA APK. That APK was not replaced in this pass. No second transaction was sent to force a success.
+The source now has a file journal, a genesis-hash gate, and an exact-message fee check. Those corrections are not in the installed QA APK. That APK was not replaced. The local validator was not running, so the integration test was skipped rather than passed. No transaction was broadcast.
 
 1. Install a QA build that contains those corrections, beside v37, without clearing either application's data.
 2. Unlock the phone.

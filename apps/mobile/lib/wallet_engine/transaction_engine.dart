@@ -187,14 +187,16 @@ class TransactionEngine {
       updatedAt: DateTime.now(),
       lastValidBlockHeight: solanaDraft.$1,
       recentBlockhash: solanaDraft.$2,
+      networkIdentity: solanaDraft.$3,
       preview: previewOnly,
     );
-    await _saveIntent(store, prepared);
+    var record = await _saveIntent(store, prepared);
     final signed = await adapter.signTransaction(draft: draft, mnemonic: mnemonic);
     final chainReference = solanaSignatureFromWire(signed);
     if (!previewOnly && chainReference != null) {
-      await _saveIntent(store, 
-        prepared.copyWith(
+      record = await _saveIntent(
+        store,
+        record.copyWith(
           state: TransferIntentState.submitting,
           chainReference: chainReference,
           updatedAt: DateTime.now(),
@@ -205,8 +207,9 @@ class TransactionEngine {
     try {
       submission = await adapter.broadcast(draft: draft, signedPayload: signed);
     } catch (_) {
-      await _saveIntent(store, 
-        prepared.copyWith(
+      await _saveIntent(
+        store,
+        record.copyWith(
           state: TransferIntentState.unknown,
           chainReference: chainReference,
           updatedAt: DateTime.now(),
@@ -218,7 +221,7 @@ class TransactionEngine {
     }
     await _saveIntent(
       store,
-      prepared.copyWith(
+      record.copyWith(
         state: _intentStateFor(submission),
         chainReference: submission.preview ? submission.hash : (chainReference ?? submission.hash),
         preview: submission.preview,
@@ -329,24 +332,26 @@ class TransactionEngine {
 
   Future<TransferIntentStore> _intentStore() async => _intents ??= await _openIntents();
 
-  (int?, String?) _solanaDraftFields(String payload) {
+  (int?, String?, String?) _solanaDraftFields(String payload) {
     try {
       final decoded = jsonDecode(payload);
-      if (decoded is! Map) return (null, null);
+      if (decoded is! Map) return (null, null, null);
       final height = decoded['lastValidBlockHeight'];
       final blockhash = decoded['recentBlockhash'];
+      final genesis = decoded['genesisHash'];
       return (
         height is num ? height.toInt() : null,
         blockhash is String && blockhash.isNotEmpty ? blockhash : null,
+        genesis is String && genesis.isNotEmpty ? genesis : null,
       );
     } catch (_) {
-      return (null, null);
+      return (null, null, null);
     }
   }
 
-  Future<void> _saveIntent(TransferIntentStore store, TransferIntent intent) async {
+  Future<TransferIntent> _saveIntent(TransferIntentStore store, TransferIntent intent) async {
     try {
-      await store.save(intent);
+      return await store.save(intent);
     } on TransferIntentPersistenceException catch (error) {
       throw QuoteException(error.message);
     }

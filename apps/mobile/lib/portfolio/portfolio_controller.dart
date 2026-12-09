@@ -8,6 +8,7 @@ import '../wallet_engine/evm_receipt_confirmer.dart';
 import '../wallet_engine/solana_receipt_confirmer.dart';
 import '../wallet_engine/tron_receipt_confirmer.dart';
 import 'models.dart';
+import '../wallet_engine/transfer_intent_store.dart';
 import 'portfolio_repository.dart';
 
 typedef PortfolioTxCompletedHandler = Future<void> Function(PortfolioTx tx);
@@ -123,6 +124,81 @@ class PortfolioController extends ChangeNotifier {
       refreshing = false;
       notifyListeners();
     }
+  }
+
+  /// Shows journal records in Activity without adding a second row for the same transfer.
+  void mergeIntentActivity(List<TransferIntent> intents) {
+    final current = snapshot;
+    if (current == null) return;
+    final next = [...current.transactions];
+    for (final intent in intents) {
+      if (intent.preview || intent.state == TransferIntentState.preview) continue;
+      AssetNetwork? network;
+      for (final value in AssetNetwork.values) {
+        if (value.name == intent.network) network = value;
+      }
+      if (network == null) continue;
+      final row = PortfolioTx(
+        id: 'intent:${intent.intentId}',
+        type: TxType.send,
+        status: txStatusForIntent(intent),
+        network: network,
+        assetTicker: intent.asset,
+        amount: _intentAmount(intent),
+        amountUsd: 0,
+        timestamp: intent.updatedAt,
+        from: intent.walletAddress,
+        to: intent.destination,
+        hash: intent.chainReference ?? 'intent:${intent.intentId}',
+        note: 'Recorded transfer ${intent.state.name}',
+      );
+      final index = next.indexWhere(
+        (tx) =>
+            tx.id == row.id ||
+            (intent.chainReference != null &&
+                intent.chainReference!.isNotEmpty &&
+                tx.hash == intent.chainReference),
+      );
+      if (index >= 0) {
+        final existing = next[index];
+        next[index] = PortfolioTx(
+          id: existing.id == row.id ? row.id : existing.id,
+          type: row.type,
+          status: row.status,
+          network: row.network,
+          assetTicker: row.assetTicker,
+          amount: row.amount,
+          amountUsd: existing.amountUsd,
+          timestamp: existing.timestamp,
+          from: row.from,
+          to: row.to,
+          hash: row.hash,
+          fee: existing.fee,
+          feeAsset: existing.feeAsset,
+          note: row.note,
+        );
+      } else {
+        next.add(row);
+      }
+    }
+    next.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    snapshot = current.copyWith(transactions: next);
+    notifyListeners();
+  }
+
+  double _intentAmount(TransferIntent intent) {
+    final minor = BigInt.tryParse(intent.amountMinor);
+    if (minor == null) return 0;
+    final decimals = switch (intent.asset) {
+      'SOL' => 9,
+      'BTC' => 8,
+      'TRX' => 6,
+      'ETH' || 'BNB' || 'POL' => 18,
+      _ => null,
+    };
+    if (decimals == null) return 0;
+    final scale = BigInt.from(10).pow(decimals);
+    return minor.toDouble() / scale.toDouble();
   }
 
   /// Unions [previous] device txs into [loaded] by id (loaded wins on collision).

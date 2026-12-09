@@ -9,6 +9,7 @@ Future<void> reconcileOpenSolanaIntents({
   SolanaJsonRpcClient? client,
   TransferIntentStore? store,
   String? rpcUrl,
+  void Function(List<TransferIntent> intents)? onIntents,
 }) async {
   final resolved = store ?? await TransferIntentStore.open();
   final rows = await resolved.all();
@@ -33,7 +34,25 @@ Future<void> reconcileOpenSolanaIntents({
       final statuses = await rpc.getSignatureStatuses(url, [intent.chainReference!]);
       final status = statuses.isEmpty ? null : statuses.first;
       int? height;
+      var historyComplete = false;
       if (status == null) {
+        final historical = await rpc.getTransaction(url, intent.chainReference!);
+        historyComplete = true;
+        if (historical != null) {
+          final meta = historical['meta'];
+          final err = meta is Map ? meta['err'] : null;
+          final next = reconcileSolanaIntent(
+            intent: intent,
+            observation: SolanaChainObservation(
+              found: true,
+              confirmationStatus: 'confirmed',
+              err: err,
+              historyComplete: true,
+            ),
+          );
+          if (next.state != intent.state) await resolved.save(next);
+          continue;
+        }
         height = await rpc.getBlockHeight(url);
       }
       final next = reconcileSolanaIntent(
@@ -43,6 +62,7 @@ Future<void> reconcileOpenSolanaIntents({
           confirmationStatus: status?['confirmationStatus'] as String?,
           err: status?['err'],
           currentBlockHeight: height,
+          historyComplete: historyComplete,
         ),
       );
       if (next.state != intent.state) {
@@ -52,4 +72,5 @@ Future<void> reconcileOpenSolanaIntents({
       // Keep the recorded state. A failed lookup is not a new outcome.
     }
   }
+  if (onIntents != null) onIntents(await resolved.all());
 }

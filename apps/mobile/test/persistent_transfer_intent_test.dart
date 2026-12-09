@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/release/qa_app_identity.dart';
@@ -5,6 +7,8 @@ import 'package:auvora_wallet/release/release_config.dart';
 import 'package:auvora_wallet/wallet_engine/asset_amount.dart';
 import 'package:auvora_wallet/wallet_engine/solana_intent_reconciliation.dart';
 import 'package:auvora_wallet/wallet_engine/solana_json_rpc.dart';
+import 'package:auvora_wallet/wallet_engine/solana_qa_identity.dart';
+import 'package:auvora_wallet/wallet_engine/token_balance.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:auvora_wallet/wallet_engine/verified_token_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,11 +84,25 @@ void main() {
     );
     expect(failed.state, TransferIntentState.failed);
 
-    final expired = reconcileSolanaIntent(
+    final stillUnresolved = reconcileSolanaIntent(
       intent: unknown,
-      observation: const SolanaChainObservation(found: false, currentBlockHeight: 30),
+      observation: const SolanaChainObservation(
+        found: false,
+        currentBlockHeight: 30,
+        historyComplete: true,
+      ),
     );
-    expect(expired.state, TransferIntentState.expired);
+    expect(stillUnresolved.state, TransferIntentState.unknown);
+
+    final neverSent = reconcileSolanaIntent(
+      intent: sample(state: TransferIntentState.signed, expiry: 20),
+      observation: const SolanaChainObservation(
+        found: false,
+        currentBlockHeight: 30,
+        historyComplete: true,
+      ),
+    );
+    expect(neverSent.state, TransferIntentState.expired);
 
     final unresolved = reconcileSolanaIntent(
       intent: unknown,
@@ -232,5 +250,54 @@ void main() {
     final eth = VerifiedTokenCatalog.tokens.singleWhere((token) => token.id == 'usdt-ethereum');
     final tron = VerifiedTokenCatalog.tokens.singleWhere((token) => token.id == 'usdt-tron');
     expect(eth.contractOrMint, isNot(tron.contractOrMint));
+  });
+
+  test('the file journal keeps a record across a new store and rejects a stale write', () async {
+    final directory = Directory.systemTemp.createTempSync('auvora-journal');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final first = TransferIntentStore(FileIntentKeyValue(directory));
+    final saved = await first.save(sample(state: TransferIntentState.submitting, reference: 'sig'));
+    expect(saved.revision, 1);
+    final restarted = TransferIntentStore(FileIntentKeyValue(directory));
+    expect((await restarted.read('intent-a'))?.state, TransferIntentState.submitting);
+    expect(
+      restarted.save(sample(state: TransferIntentState.signed)),
+      throwsA(isA<TransferIntentPersistenceException>()),
+    );
+    final next = await restarted.save(saved.copyWith(state: TransferIntentState.unknown));
+    expect(next.revision, 2);
+    expect(next.state, TransferIntentState.unknown);
+  });
+
+  test('a mismatched Solana validator identity is refused', () {
+    expect(
+      () => SolanaQaIdentity.assertAccepted(
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: 'different-genesis',
+      ),
+      throwsA(isA<SolanaRpcException>()),
+    );
+    expect(
+      () => SolanaQaIdentity.assertAccepted(
+        packageName: 'com.auvora.auvora_wallet',
+        genesisHash: SolanaQaIdentity.expectedGenesisHash,
+      ),
+      throwsA(isA<SolanaRpcException>()),
+    );
+    SolanaQaIdentity.assertAccepted(
+      packageName: SolanaQaIdentity.qaPackageName,
+      genesisHash: SolanaQaIdentity.expectedGenesisHash,
+    );
+  });
+
+  test('token balance calldata and decimals stay exact', () {
+    expect(
+      erc20BalanceOfCalldata('0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'),
+      '0x70a08231000000000000000000000000d8da6bf26964af9d7eed9e03e53415d37aa96045',
+    );
+    expect(formatTokenUnits(BigInt.parse('1000000000000000000'), 18), '1');
+    expect(formatTokenUnits(BigInt.from(1500000), 6), '1.5');
+    final bsc = VerifiedTokenCatalog.tokens.singleWhere((token) => token.id == 'usdt-bsc');
+    expect(formatTokenUnits(BigInt.parse('1000000000000000000'), bsc.decimals), '1');
   });
 }

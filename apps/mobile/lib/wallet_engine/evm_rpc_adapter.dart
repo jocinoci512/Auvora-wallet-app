@@ -12,12 +12,13 @@ import 'evm_live_fee_quote.dart';
 import 'evm_testnet_broadcast.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
+import 'token_balance.dart';
 
 /// Live EVM adapter: native balances via `eth_getBalance` (Sepolia / Amoy / BSC Testnet
 /// when [AuvoraNetworkEnv.isTestnet]). Does not invent preview amounts.
 ///
-/// Non-native token balances are not queried yet — [getBalance] throws
-/// [RpcBalanceException] so sync preserves last-known values instead of writing a fake zero.
+/// Verified ERC-20 and BEP-20 balances use `balanceOf`. An unavailable read throws
+/// [RpcBalanceException] so sync does not write a confirmed zero.
 class EvmRpcBlockchainAdapter implements BlockchainAdapter {
   EvmRpcBlockchainAdapter({
     required this.chain,
@@ -58,11 +59,19 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
   }) async {
     if (assetSymbol.toUpperCase() != chain.nativeTicker.toUpperCase()) {
-      // Honest: ERC-20 path not wired — do not invent preview balances.
-      throw RpcBalanceException(
-        'Token balance RPC not available for $assetSymbol on ${chain.key}',
-        chainId: expectedChainId,
+      final token = verifiedEvmToken(chainKey: _catalogChain(chain), symbol: assetSymbol);
+      if (token == null || token.contractOrMint.startsWith('preview-')) {
+        throw RpcBalanceException(
+          'Token balance RPC not available for $assetSymbol on ${chain.key}',
+          chainId: expectedChainId,
+        );
+      }
+      final minor = await _rpc.getTokenBalance(
+        chain: chain,
+        holder: address.address,
+        contract: token.contractOrMint,
       );
+      return double.parse(formatTokenUnits(minor, token.decimals));
     }
     final result = await _rpc.getNativeBalanceWei(
       chain: chain,
@@ -84,6 +93,7 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     required WalletAddressRecord from,
     required String assetSymbol,
     required double amount,
+    String? toAddress,
   }) async {
     if (EvmTestnetBroadcast.enabledNow) {
       try {
@@ -264,4 +274,11 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
       );
     }
   }
+
+  String _catalogChain(ChainId id) => switch (id) {
+        ChainId.ethereum => 'ethereum',
+        ChainId.bnbSmartChain => 'bnbSmartChain',
+        ChainId.polygon => 'polygon',
+        _ => '',
+      };
 }

@@ -6,7 +6,7 @@
 
 ## What was added
 
-The first store kept every intent in one SharedPreferences JSON document, `auvora_transfer_intents_v1`. That document is now only a migration source. Each intent is written to its own key, `auvora_transfer_intent_v2:<id>`, using the existing SharedPreferences dependency. A failed write throws and does not clear the other keys. An unreadable record throws and is left in place. It is not replaced with an empty store. After a successful copy, the old document is removed. No new database dependency was added. The encrypted wallet vault was not used.
+Transfer intents now use a file journal under the app support directory, `auvora_transfer_journal`. Each record is written to a temporary file and then renamed into place. A crash keeps the previous file or the new file. SharedPreferences remains only as a migration source: records are copied into the journal and removed from preferences after the copy can be read back. A stale revision cannot overwrite a newer record. An unreadable record throws and is left in place. `path_provider` 2.1.5, already present in the Flutter lockfile, supplies the support directory. Its license is the BSD 3-Clause license used by the Flutter team. The encrypted wallet vault was not used.
 
 Each record has an intent id, wallet address, network, asset, destination, exact minor-unit amount, the exact fee minor units when the fee was live, a Solana recent blockhash and last valid block height when the draft contains them, and a state. It does not store a recovery phrase, private key, passcode, or raw signed transaction. A Solana signature may be stored after signing and before broadcast. The signed wire bytes are not stored.
 
@@ -26,9 +26,9 @@ Preview records stay `preview` even if a later observation says finalized.
 
 ## Tests
 
-`flutter test`: 399 completed with a pass result, 0 failed.  
+`flutter test`: 401 passed, 1 skipped, 0 failed. The skipped test is the local Solana validator transfer, because `127.0.0.1:8899` was not running. It was not counted as a broadcast.  
 `flutter analyze --no-fatal-infos`: 35 infos, 0 warnings, 0 errors.
 
 `persistent_transfer_intent_test.dart` covers repeated taps, a failed save, restart of the same intent, unknown versus confirmed, failed, expired, and still-unknown, separate intents with the same amount, wallet isolation, preview records, a corrupt record, migration of the old document, a confirmed record that a later lookup must not downgrade, reconciliation, and separate non-sendable stablecoin identities.
 
-The local-validator integration test printed SKIP and returned because `127.0.0.1:8899` was not running. Flutter still counted that return as a passing test. It did not broadcast. No Solana transfer was broadcast.
+The local-validator integration test is now a framework skip when `127.0.0.1:8899` is down. It is the one skipped test above. No Solana transfer was broadcast. Free RAM at the end of this pass was about 4.6 GB, so a new QA APK was not built.

@@ -5,6 +5,7 @@ import '../release/network_env.dart';
 import 'asset_amount.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
+import 'token_balance.dart';
 
 /// Thrown when an RPC/provider call fails — never treat as a confirmed zero balance.
 class RpcBalanceException implements Exception {
@@ -254,6 +255,45 @@ class EvmJsonRpcClient {
     }
     throw RpcBalanceException(
       'Unable to refresh ${chain.label} balance (${lastError ?? 'all endpoints failed'})',
+      chainId: expected,
+    );
+  }
+
+  /// Reads an ERC-20/BEP-20 balance only after the endpoint proves its chain id.
+  Future<BigInt> getTokenBalance({
+    required ChainId chain,
+    required String holder,
+    required String contract,
+    NetworkEnv? env,
+  }) async {
+    final expected = expectedChainId(chain, env);
+    final urls = RpcEndpoints.urlsFor(chain);
+    if (urls.isEmpty) {
+      throw RpcBalanceException('No RPC endpoints configured for ${chain.key}', chainId: expected);
+    }
+    Object? lastError;
+    for (final url in urls) {
+      try {
+        final id = await ethChainId(url);
+        if (id != expected) continue;
+        if ((env ?? AuvoraNetworkEnv.current) == NetworkEnv.testnet &&
+            RpcEndpoints.looksLikeMainnetUrl(url)) {
+          continue;
+        }
+        final result = await _call(url, 'eth_call', [
+          {'to': contract, 'data': erc20BalanceOfCalldata(holder)},
+          'latest',
+        ]);
+        if (result is! String) {
+          throw RpcBalanceException('Token balance response was invalid.');
+        }
+        return decodeUint256(result);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw RpcBalanceException(
+      'Token balance is unavailable (${lastError ?? 'all endpoints failed'})',
       chainId: expected,
     );
   }

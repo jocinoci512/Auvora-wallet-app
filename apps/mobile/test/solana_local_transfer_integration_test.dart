@@ -28,8 +28,7 @@ void main() {
     }
 
     if (!validatorReachable) {
-      // ignore: avoid_print
-      print('SKIP: local Solana validator not reachable or not healthy at $rpc');
+      markTestSkipped('Local Solana validator is not reachable at $rpc');
       return;
     }
 

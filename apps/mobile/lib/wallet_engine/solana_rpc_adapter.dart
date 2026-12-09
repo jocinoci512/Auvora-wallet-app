@@ -11,6 +11,7 @@ import 'blockchain_adapter.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
 import 'solana_json_rpc.dart';
+import 'solana_qa_identity.dart';
 import 'solana_testnet_broadcast.dart';
 
 class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
@@ -74,31 +75,8 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     required WalletAddressRecord from,
     required String assetSymbol,
     required double amount,
+    String? toAddress,
   }) async {
-    if (SolanaTestnetBroadcast.enabledNow && AuvoraQaLocalSolana.isActive) {
-      final latest = await _rpc.getLatestBlockhash(_rpcUrl);
-      final message = SolanaLocalSigner.buildTransferMessage(
-        fromAddress: from.address,
-        toAddress: AuvoraQaLocalSolana.controlledRecipient,
-        recentBlockhash: latest.blockhash,
-        lamports: _lamports(amountText: null, amount: amount),
-      );
-      final feeLamports =
-          await _rpc.getFeeForMessage(_rpcUrl, base64Encode(message));
-      final live = solanaFeeIsLive(feeLamports);
-      return TransactionFeeEstimate(
-        networkFee: (live
-                ? feeLamports!
-                : SolanaJsonRpcClient.simpleTransferFallbackFeeLamports) /
-            1000000000,
-        networkFeeAsset: AuvoraQaLocalSolana.feeAssetLabel,
-        networkFeeUsd: 0,
-        arrivalLabel: 'Usually under a minute',
-        explorerBaseUrl: explorerBaseUrl,
-        feeMinorUnits: live ? '${feeLamports!}' : null,
-        isLive: live,
-      );
-    }
     return TransactionFeeEstimate(
       networkFee:
           SolanaJsonRpcClient.simpleTransferFallbackFeeLamports / 1000000000,
@@ -120,12 +98,40 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     String? amountText,
   }) async {
     final lamports = _lamports(amountText: amountText, amount: amount);
-    final fee =
-        await estimateFee(from: from, assetSymbol: assetSymbol, amount: amount);
-    if (SolanaTestnetBroadcast.enabledNow && !fee.isLive) {
-      throw ArgumentError('A live Solana fee is not available. Nothing was signed.');
-    }
     final latest = await _rpc.getLatestBlockhash(_rpcUrl);
+    var fee = await estimateFee(
+      from: from,
+      assetSymbol: assetSymbol,
+      amount: amount,
+      toAddress: toAddress,
+    );
+    String? genesis;
+    if (SolanaTestnetBroadcast.enabledNow) {
+      genesis = await SolanaQaIdentity.verify(
+        rpc: _rpc,
+        rpcUrl: _rpcUrl,
+        packageName: await SolanaQaIdentity.readInstalledPackageName(),
+      );
+      final message = SolanaLocalSigner.buildTransferMessage(
+        fromAddress: from.address,
+        toAddress: toAddress,
+        recentBlockhash: latest.blockhash,
+        lamports: lamports,
+      );
+      final feeLamports = await _rpc.getFeeForMessage(_rpcUrl, base64Encode(message));
+      if (!solanaFeeIsLive(feeLamports)) {
+        throw ArgumentError('A live Solana fee is not available. Nothing was signed.');
+      }
+      fee = TransactionFeeEstimate(
+        networkFee: feeLamports! / 1000000000,
+        networkFeeAsset: AuvoraQaLocalSolana.feeAssetLabel,
+        networkFeeUsd: 0,
+        arrivalLabel: 'Usually under a minute',
+        explorerBaseUrl: explorerBaseUrl,
+        feeMinorUnits: '$feeLamports',
+        isLive: true,
+      );
+    }
     final payload = jsonEncode({
       'type': 'solana-system-transfer',
       'from': from.address,
@@ -133,6 +139,7 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
       'lamports': lamports,
       'recentBlockhash': latest.blockhash,
       'lastValidBlockHeight': latest.lastValidBlockHeight,
+      if (genesis != null) 'genesisHash': genesis,
     });
     return TransactionDraft(
       chain: chain,
@@ -161,6 +168,7 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
       isTestnetEnv: AuvoraNetworkEnv.isTestnet,
       rpcUrl: _rpcUrl,
     );
+    await _recheckExactMessage(draft);
     final payload = _payload(draft);
     return const SolanaLocalSigner().signSystemTransfer(
       mnemonic: mnemonic,
@@ -195,6 +203,7 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     if (signedPayload.trim().isEmpty) {
       throw const SolanaRpcException('Missing locally signed payload.');
     }
+    await _recheckExactMessage(draft);
     final signature = await _rpc.sendTransaction(_rpcUrl, signedPayload);
     final suffix = AuvoraQaLocalSolana.isActive ? '' : '?cluster=devnet';
     return TransactionSubmissionResult(
@@ -249,7 +258,41 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     return AssetAmount.toInt64(minor);
   }
 
-  static ({int lamports, String blockhash}) _payload(TransactionDraft draft) {
+  Future<void> _recheckExactMessage(TransactionDraft draft) async {
+    final genesis = await SolanaQaIdentity.verify(
+      rpc: _rpc,
+      rpcUrl: _rpcUrl,
+      packageName: await SolanaQaIdentity.readInstalledPackageName(),
+    );
+    final payload = _payload(draft);
+    if (payload.genesis != null && payload.genesis != genesis) {
+      throw const SolanaRpcException('The validator identity changed. Nothing was signed.');
+    }
+    if (payload.lastValidBlockHeight != null) {
+      final height = await _rpc.getBlockHeight(_rpcUrl);
+      if (height > payload.lastValidBlockHeight!) {
+        throw const SolanaRpcException('This Solana transfer expired. Review it again.');
+      }
+    }
+    final message = SolanaLocalSigner.buildTransferMessage(
+      fromAddress: draft.fromAddress,
+      toAddress: draft.toAddress,
+      recentBlockhash: payload.blockhash,
+      lamports: payload.lamports,
+    );
+    final fee = await _rpc.getFeeForMessage(_rpcUrl, base64Encode(message));
+    if (!solanaFeeIsLive(fee) || '${fee!}' != draft.estimatedFee.feeMinorUnits) {
+      throw const SolanaRpcException('The Solana fee changed. Review the transfer again.');
+    }
+    final balance = await _rpc.getBalance(_rpcUrl, draft.fromAddress);
+    if (payload.lamports + fee > balance) {
+      throw const SolanaRpcException('The spendable balance cannot cover the amount and fee.');
+    }
+  }
+
+  static ({int lamports, String blockhash, String? genesis, int? lastValidBlockHeight}) _payload(
+    TransactionDraft draft,
+  ) {
     final decoded = jsonDecode(draft.unsignedPayload);
     if (decoded is! Map)
       throw const SolanaRpcException('Invalid unsigned Solana payload.');
@@ -264,6 +307,13 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
       throw const SolanaRpcException(
           'Unsigned Solana payload does not match draft.');
     }
-    return (lamports: lamports.toInt(), blockhash: blockhash);
+    final genesis = decoded['genesisHash'];
+    final height = decoded['lastValidBlockHeight'];
+    return (
+      lamports: lamports.toInt(),
+      blockhash: blockhash,
+      genesis: genesis is String && genesis.isNotEmpty ? genesis : null,
+      lastValidBlockHeight: height is num ? height.toInt() : null,
+    );
   }
 }

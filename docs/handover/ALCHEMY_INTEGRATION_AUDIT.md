@@ -136,7 +136,7 @@ The BNB contract remains the pegged USDT entry. Alchemy's display name does not 
 
 Solana mint-supply calls were not completed. The local shell quoting failed before Alchemy returned a result, and they were not retried. TRC20 `balanceOf`, token balance lists, transfer history, transaction receipts, and historical price series were not requested. The CLI can express those EVM and Solana calls. Tron token reads and Bitcoin reads still need chain-specific methods, not `eth_chainId`.
 
-The phone and the Railway services were not given this CLI session. The key stays out of the mobile binaries.
+The phone and the Railway services were not given this CLI session. The key stays out of the mobile binaries. The included allowance was still not returned after this account read, so later implementation did not make more Alchemy requests. ERC-20 and BEP-20 `balanceOf` in the mobile adapter uses the existing public RPC list and checks the chain id before trusting a balance. Tron and Solana token balances stay unavailable until a chain-specific read succeeds. Base and opBNB stay off the customer asset list.
 
 ## Classification
 

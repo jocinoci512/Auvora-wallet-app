@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../portfolio/models.dart';
@@ -34,6 +36,8 @@ class TransferIntent {
     this.chainReference,
     this.lastValidBlockHeight,
     this.recentBlockhash,
+    this.networkIdentity,
+    this.revision = 0,
     this.preview = false,
   });
 
@@ -49,6 +53,8 @@ class TransferIntent {
   final String? chainReference;
   final int? lastValidBlockHeight;
   final String? recentBlockhash;
+  final String? networkIdentity;
+  final int revision;
   final DateTime updatedAt;
   final bool preview;
 
@@ -67,6 +73,8 @@ class TransferIntent {
     String? chainReference,
     int? lastValidBlockHeight,
     String? recentBlockhash,
+    String? networkIdentity,
+    int? revision,
     bool? preview,
     String? feeMinor,
     bool? feeLive,
@@ -85,6 +93,8 @@ class TransferIntent {
       chainReference: chainReference ?? this.chainReference,
       lastValidBlockHeight: lastValidBlockHeight ?? this.lastValidBlockHeight,
       recentBlockhash: recentBlockhash ?? this.recentBlockhash,
+      networkIdentity: networkIdentity ?? this.networkIdentity,
+      revision: revision ?? this.revision,
       updatedAt: updatedAt ?? this.updatedAt,
       preview: preview ?? this.preview,
     );
@@ -103,6 +113,8 @@ class TransferIntent {
         'chainReference': chainReference,
         'lastValidBlockHeight': lastValidBlockHeight,
         'recentBlockhash': recentBlockhash,
+        'networkIdentity': networkIdentity,
+        'revision': revision,
         'updatedAt': updatedAt.toIso8601String(),
         'preview': preview,
       };
@@ -124,6 +136,8 @@ class TransferIntent {
       chainReference: json['chainReference'] as String?,
       lastValidBlockHeight: (json['lastValidBlockHeight'] as num?)?.toInt(),
       recentBlockhash: json['recentBlockhash'] as String?,
+      networkIdentity: json['networkIdentity'] as String?,
+      revision: (json['revision'] as num?)?.toInt() ?? 0,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
       preview: json['preview'] == true,
     );
@@ -178,6 +192,71 @@ class MemoryIntentKeyValue implements IntentKeyValue {
   Set<String> keys() => values.keys.toSet();
 }
 
+/// One file per intent. A write lands in a temporary file, then replaces the
+/// previous file. A crash keeps either the old file or the new file.
+class FileIntentKeyValue implements IntentKeyValue {
+  FileIntentKeyValue(this.directory);
+
+  final Directory directory;
+
+  String _name(String key) => '${key.replaceAll(':', '_').replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}.json';
+
+  File _file(String key) => File('${directory.path}${Platform.pathSeparator}${_name(key)}');
+
+  @override
+  String? getString(String key) {
+    final file = _file(key);
+    final backup = File('${file.path}.bak');
+    if (file.existsSync()) return file.readAsStringSync();
+    if (backup.existsSync()) return backup.readAsStringSync();
+    return null;
+  }
+
+  @override
+  Future<bool> setString(String key, String value) async {
+    if (!directory.existsSync()) directory.createSync(recursive: true);
+    final file = _file(key);
+    final temporary = File('${file.path}.tmp');
+    final backup = File('${file.path}.bak');
+    await temporary.writeAsString(value, flush: true);
+    if (file.existsSync()) {
+      if (backup.existsSync()) backup.deleteSync();
+      file.renameSync(backup.path);
+    }
+    temporary.renameSync(file.path);
+    if (backup.existsSync()) {
+      try {
+        backup.deleteSync();
+      } catch (_) {
+        // The new file is already in place.
+      }
+    }
+    return file.existsSync();
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    final file = _file(key);
+    if (file.existsSync()) file.deleteSync();
+    final backup = File('${file.path}.bak');
+    if (backup.existsSync()) backup.deleteSync();
+    return true;
+  }
+
+  @override
+  Set<String> keys() {
+    if (!directory.existsSync()) return {};
+    final names = <String>{};
+    for (final entity in directory.listSync()) {
+      if (entity is! File) continue;
+      final name = entity.path.split(Platform.pathSeparator).last;
+      if (!name.endsWith('.json') || name.endsWith('.tmp') || name.endsWith('.bak')) continue;
+      names.add(name.substring(0, name.length - 5).replaceFirst('auvora_transfer_intent_v2_', 'auvora_transfer_intent_v2:'));
+    }
+    return names;
+  }
+}
+
 class SharedPreferencesIntentKeyValue implements IntentKeyValue {
   SharedPreferencesIntentKeyValue(this._prefs);
   final SharedPreferences _prefs;
@@ -206,8 +285,15 @@ class TransferIntentStore {
   final IntentKeyValue _store;
 
   static Future<TransferIntentStore> open() async {
+    final support = await getApplicationSupportDirectory();
+    final directory = Directory('${support.path}${Platform.pathSeparator}auvora_transfer_journal');
+    if (!directory.existsSync()) {
+      directory.createSync(recursive: true);
+    }
+    final store = TransferIntentStore(FileIntentKeyValue(directory));
     final prefs = await SharedPreferences.getInstance();
-    return TransferIntentStore(SharedPreferencesIntentKeyValue(prefs));
+    await store.importPreferences(SharedPreferencesIntentKeyValue(prefs));
+    return store;
   }
 
   static String recordKey(String intentId) => '$recordPrefix$intentId';
@@ -236,13 +322,87 @@ class TransferIntentStore {
       throw TransferIntentPersistenceException('A transfer record needs an identifier. Nothing was signed.');
     }
     await _migrateLegacy();
-    final wrote = await _store.setString(recordKey(intent.intentId), jsonEncode(intent.toJson()));
+    final current = await read(intent.intentId);
+    if (current != null && intent.revision != current.revision) {
+      throw TransferIntentPersistenceException(
+        'The transfer record changed. Nothing was signed.',
+      );
+    }
+    final next = intent.copyWith(revision: (current?.revision ?? 0) + 1);
+    final wrote = await _store.setString(recordKey(intent.intentId), jsonEncode(next.toJson()));
     if (!wrote) {
       throw TransferIntentPersistenceException(
         'The transfer record could not be saved. Nothing was signed.',
       );
     }
-    return intent;
+    final stored = await read(intent.intentId);
+    if (stored == null || stored.revision != next.revision) {
+      throw TransferIntentPersistenceException(
+        'The transfer record could not be read back. Nothing was signed.',
+      );
+    }
+    return stored;
+  }
+
+  /// Copies preference records into the journal and removes them only after
+  /// the journal copy can be read back.
+  Future<void> importPreferences(IntentKeyValue preferences) async {
+    final legacy = preferences.getString(storageKey);
+    if (legacy != null && legacy.isNotEmpty) {
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(legacy);
+      } catch (_) {
+        throw TransferIntentPersistenceException(
+          'Stored transfer records are unreadable. They were not deleted.',
+        );
+      }
+      if (decoded is! Map) {
+        throw TransferIntentPersistenceException(
+          'Stored transfer records are unreadable. They were not deleted.',
+        );
+      }
+      for (final value in decoded.values) {
+        if (value is! Map) {
+          throw TransferIntentPersistenceException(
+            'Stored transfer records are unreadable. They were not deleted.',
+          );
+        }
+        final intent = TransferIntent.fromJson(Map<String, Object?>.from(value));
+        if (intent.intentId.isEmpty) continue;
+        if (await read(intent.intentId) == null) {
+          final wrote = await _store.setString(recordKey(intent.intentId), jsonEncode(intent.toJson()));
+          if (!wrote || await read(intent.intentId) == null) {
+            throw TransferIntentPersistenceException(
+              'Stored transfer records could not be moved. The previous record was kept.',
+            );
+          }
+        }
+      }
+      if (!await preferences.remove(storageKey)) {
+        throw TransferIntentPersistenceException(
+          'Stored transfer records were copied but the previous record is still present.',
+        );
+      }
+    }
+    for (final key in preferences.keys().where((key) => key.startsWith(recordPrefix))) {
+      final raw = preferences.getString(key);
+      if (raw == null || raw.isEmpty) continue;
+      final intent = _decodeRecord(raw);
+      if (await read(intent.intentId) == null) {
+        final wrote = await _store.setString(key, jsonEncode(intent.toJson()));
+        if (!wrote || await read(intent.intentId) == null) {
+          throw TransferIntentPersistenceException(
+            'Stored transfer records could not be moved. The previous record was kept.',
+          );
+        }
+      }
+      if (!await preferences.remove(key)) {
+        throw TransferIntentPersistenceException(
+          'Stored transfer records were copied but the previous record is still present.',
+        );
+      }
+    }
   }
 
   TransferIntent _decodeRecord(String raw) {
@@ -342,12 +502,16 @@ class SolanaChainObservation {
     this.confirmationStatus,
     this.err,
     this.currentBlockHeight,
+    this.historyComplete = false,
   });
 
   final bool found;
   final String? confirmationStatus;
   final Object? err;
   final int? currentBlockHeight;
+
+  /// True only after a historical lookup was actually completed.
+  final bool historyComplete;
 }
 
 /// Does not build or send a replacement transaction.
@@ -363,6 +527,14 @@ TransferIntent reconcileSolanaIntent({
   }
   if (observation == null) return intent;
   final reference = intent.chainReference ?? '';
+  final neverSubmitted = reference.isEmpty || reference.startsWith('unknown:');
+  if (!observation.found && observation.historyComplete && neverSubmitted) {
+    final height = observation.currentBlockHeight;
+    final expiry = intent.lastValidBlockHeight;
+    if (height != null && expiry != null && height > expiry) {
+      return intent.copyWith(state: TransferIntentState.expired, updatedAt: DateTime.now());
+    }
+  }
   if (reference.isEmpty || reference.startsWith('preview:') || reference.startsWith('unknown:')) {
     return intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now());
   }
@@ -377,9 +549,15 @@ TransferIntent reconcileSolanaIntent({
     return intent.copyWith(state: TransferIntentState.pending, updatedAt: DateTime.now());
   }
   if (!observation.found) {
+    final reference = intent.chainReference ?? '';
+    final neverSubmitted = reference.isEmpty || reference.startsWith('unknown:');
     final height = observation.currentBlockHeight;
     final expiry = intent.lastValidBlockHeight;
-    if (height != null && expiry != null && height > expiry) {
+    if (observation.historyComplete &&
+        neverSubmitted &&
+        height != null &&
+        expiry != null &&
+        height > expiry) {
       return intent.copyWith(state: TransferIntentState.expired, updatedAt: DateTime.now());
     }
     return intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now());

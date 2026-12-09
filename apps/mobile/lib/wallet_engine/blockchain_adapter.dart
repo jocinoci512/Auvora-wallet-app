@@ -27,6 +27,7 @@ abstract class BlockchainAdapter {
     required WalletAddressRecord from,
     required String assetSymbol,
     required double amount,
+    String? toAddress,
   });
 
   Future<TransactionDraft> buildTransaction({
@@ -148,6 +149,7 @@ class PreviewBlockchainAdapter implements BlockchainAdapter {
     required WalletAddressRecord from,
     required String assetSymbol,
     required double amount,
+    String? toAddress,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 70));
     return switch (chain) {

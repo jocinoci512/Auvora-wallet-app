@@ -236,7 +236,9 @@ class _AuvoraAppState extends State<AuvoraApp> {
             networkManager: context.read<NetworkManager>(),
             portfolio: context.read<PortfolioController>(),
             preferences: context.read<PreferencesController>(),
-            reconcileIntents: reconcileOpenSolanaIntents,
+            reconcileIntents: () => reconcileOpenSolanaIntents(
+              onIntents: context.read<PortfolioController>().mergeIntentActivity,
+            ),
           ),
           update: (_, syncEngine, networkManager, portfolio, preferences,
               coordinator) {
@@ -245,7 +247,9 @@ class _AuvoraAppState extends State<AuvoraApp> {
               networkManager: networkManager,
               portfolio: portfolio,
               preferences: preferences,
-              reconcileIntents: reconcileOpenSolanaIntents,
+              reconcileIntents: () => reconcileOpenSolanaIntents(
+                onIntents: portfolio.mergeIntentActivity,
+              ),
             );
             coordinator.attachPreferences(preferences);
             return coordinator;

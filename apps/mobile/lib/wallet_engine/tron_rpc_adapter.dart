@@ -108,6 +108,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     required WalletAddressRecord from,
     required String assetSymbol,
     required double amount,
+    String? toAddress,
   }) async {
     final feeTrx = TronLocalSigner.estimateTrxFee(hasBandwidth: false);
     return TransactionFeeEstimate(
