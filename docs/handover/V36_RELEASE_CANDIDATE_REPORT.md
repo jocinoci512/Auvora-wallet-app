@@ -122,7 +122,7 @@ Recovery, backup, and key storage were not modified. Review backup, Show my reco
 
 ## GitHub synchronization
 
-`origin/development/v36` was `7807f45` when the APK was built. `75288ec` and this report start as local commits. A push of `development/v36` is done only when the tip commit does not change `apps/web`, `apps/admin`, `apps/docs`, `packages/`, `pnpm-lock.yaml`, `package.json`, or `turbo.json`. `main` is not pushed. No tag is created. No force-push is used.
+`development/v36` on GitHub includes the version commit `75288ec` and this report. The push of `f6c8916` changed handover documents only. Vercel created six non-production records for that commit. The web record `dpl_DxCMzBWL9L2YasWTZoNb27iTCdxW` and the admin record `dpl_GDHq7xwkQ17eMjS1eRmbHM1DXjfJ` were canceled at the ignored-build step. The four staging records for the same commit are also canceled. Production web is still `dpl_WTDQhHo5vmCMx6AtZmLZd3K5n2dw` (`8c7bc2b`). Production admin is still `dpl_3TpAfmvFUXAZFrffJ8iWPRVoUydK` (`8fc2be7`). `main` was not pushed. No tag was created. No force-push was used. GitHub Actions did not run for this branch. A later push is safe only when its tip does not change `apps/web`, `apps/admin`, `apps/docs`, `packages/`, `pnpm-lock.yaml`, `package.json`, or `turbo.json`.
 
 Older bundles on the same E: drive were left in place. A bundle is not protection against loss of that drive.
 
