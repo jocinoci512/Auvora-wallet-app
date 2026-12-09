@@ -115,7 +115,7 @@ Vercel created six preview records for the tip `16e9734`. Every record has no pr
 
 The version commit and the pairing-copy commit had no deployment records of their own. Production web and admin were not replaced by this push. GitHub still reports 115 Dependabot alerts on the default branch (7 critical, 52 high, 52 moderate, 4 low).
 
-A new git bundle is `E:\AuvoraPortable\Release\GitBackups\auvora-v37-rc-2026-12-09.bundle` (8,114,488 bytes). It contains `development/v36` at `16e9734`, the hotfix at `5de0c43`, the Zod branch at `de193fc`, and `main` at `8c7bc2b`. `git bundle verify` said the history is complete. It is on the same E: drive as the checkout, so it does not protect against loss of that drive. Older bundles were kept.
+A git bundle is `E:\AuvoraPortable\Release\GitBackups\auvora-v37-rc-2026-12-09.bundle`. It was verified with `git bundle verify` and contains `development/v36`, the hotfix at `5de0c43`, the Zod branch at `de193fc`, and `main` at `8c7bc2b`. It is on the same E: drive as the checkout, so it does not protect against loss of that drive. Older bundles were kept.
 
 ## Play blockers
 
