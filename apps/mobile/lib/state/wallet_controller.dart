@@ -554,7 +554,10 @@ class WalletController extends ChangeNotifier {
         localizedReason: 'Unlock Auvora',
         options: const AuthenticationOptions(
           biometricOnly: true,
-          stickyAuth: true,
+          // Samsung pauses the activity while its prompt is open. Sticky auth
+          // ignores that cancellation and can start a second prompt that
+          // succeeds without a new confirmation. A cancelled unlock must fail.
+          stickyAuth: false,
           useErrorDialogs: true,
         ),
       );
