@@ -4,7 +4,7 @@ services:
     container_name: auvora-postgres
     restart: unless-stopped
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     environment:
       POSTGRES_USER: auvora
       POSTGRES_PASSWORD: auvora
@@ -22,7 +22,7 @@ services:
     container_name: auvora-redis
     restart: unless-stopped
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     command: ['redis-server', '--save', '60', '1', '--loglevel', 'warning']
     volumes:
       - auvora-redis-data:/data
@@ -90,8 +90,8 @@ services:
     container_name: auvora-mailpit
     restart: unless-stopped
     ports:
-      - '1025:1025'
-      - '8025:8025'
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
 
   # Isolated Auvora Local EVM QA (Anvil). Never mainnet / never public Sepolia.
   # Usage: docker compose --profile qa-evm up -d
@@ -122,7 +122,7 @@ services:
         '30',
       ]
     ports:
-      - '8545:8545'
+      - '127.0.0.1:8545:8545'
     volumes:
       - auvora-anvil-data:/data
     healthcheck:
@@ -156,9 +156,9 @@ services:
           --faucet-sol 1000000 \
           --quiet
     ports:
-      - '8899:8899'
-      - '8900:8900'
-      - '9900:9900'
+      - '127.0.0.1:8899:8899'
+      - '127.0.0.1:8900:8900'
+      - '127.0.0.1:9900:9900'
     volumes:
       - auvora-solana-data:/data
     healthcheck:
