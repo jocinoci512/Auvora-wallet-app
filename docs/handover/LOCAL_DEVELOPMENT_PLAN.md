@@ -3,6 +3,14 @@
 **Date:** 2026-12-08  
 **Status:** Proposal below. The 2026-12-09 remeasure is the current result. The local lifecycle was not run.
 
+## Local stack after Stage A
+
+Docker Engine 29.10.1 was running, with Postgres 16 and Redis 7 images already cached. No image was downloaded. Anvil, the Solana validator, and Mailpit were stopped because they were published on every interface. Postgres and Redis were recreated on `127.0.0.1` only. The existing `auvora_wallet` database still has 9 user rows, which were not read. Migrations were applied to a new database, `auvora_phase3_local`.
+
+Auth and gateway then ran on `127.0.0.1` with console mail. The synthetic lifecycle results are in `TRANSACTION_SAFETY_STAGE_A.md`. Those processes were stopped afterward, and the acceptance runner key was removed. The signed v37 APK was not changed.
+
+The containers originally came from `D:\auvora-wallet\docker-compose.yml`. This checkout's `docker-compose.yml` now publishes local ports on `127.0.0.1`. A future `docker compose up` from `D:\auvora-wallet` can still publish `0.0.0.0` until that copy is updated.
+
 ## Remeasure on 2026-12-09
 
 | Resource | Value                                                                                    |

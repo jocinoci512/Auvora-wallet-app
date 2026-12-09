@@ -4,6 +4,8 @@
 **Branch:** `development/v36`  
 **Purpose:** Record the gaps and the order for a later testnet acceptance. This pass does not enable broadcast, does not change derivation or vault format, and does not use the owner's phrase or keys.
 
+**Stage A status:** implemented in source. See `TRANSACTION_SAFETY_STAGE_A.md`. Broadcast defines are still false. Stage B has not started.
+
 ## Locks that stay
 
 | Switch                                                                                                                                        | Value                                              |
@@ -28,7 +30,7 @@ Solana stores a recent blockhash and last valid block height on the draft. Signi
 
 Tron stores ref-block fields and a 60-second expiration. Resource fields are read from a receipt after a real broadcast. Signing is gated the same way as the other chains.
 
-Bitcoin `buildTransaction` has a gap that must be removed or hard-gated before any broadcast test: if the UTXO fetch returns empty, the draft is filled with a fixed placeholder outpoint (`0123…cdef`, vout 0) large enough to cover the amount. The current release does not sign that placeholder, because signing is behind the testnet gate. A testnet build that reached `signP2wpkhTransaction` with that placeholder would be signing coins the wallet does not have.
+Bitcoin `buildTransaction` used to fill an empty UTXO fetch with a fixed placeholder outpoint. That path now fails closed, and signing rejects the placeholder before the signer runs. See `TRANSACTION_SAFETY_STAGE_A.md`.
 
 There is no client idempotency key around `submitSend`. A double tap could build two previews today, and two broadcasts later. Preview hashes include the current timestamp, so they do not match chain transaction ids. History reconciliation against a chain receipt is not possible until a real testnet broadcast exists.
 
@@ -48,11 +50,7 @@ Wallets must be new disposable test wallets. Fund them only with testnet faucet 
 
 ### Stage A — close the unsafe gaps in source, still with broadcast off
 
-1. Remove the placeholder Bitcoin UTXO, or make an empty UTXO list fail the build. Add a regression test that an empty fetch does not invent an outpoint.
-2. Add an explicit insufficient-funds failure for each chain when the live balance cannot cover amount plus fee.
-3. Stop using a double for Bitcoin satoshis. Parse decimal text into integers.
-4. Add a single-flight guard so one review confirmation cannot submit twice.
-5. Keep preview results visually distinct from a chain hash. Do not write a preview hash into history as if it were broadcast.
+Done in source. Regression coverage is `test/transaction_safety_stage_a_test.dart`. The full Flutter suite passed with 385 tests. Persistent idempotency across an app restart is still open and is listed in `TRANSACTION_SAFETY_STAGE_A.md`.
 
 No derivation, vault, or signer-algorithm change belongs in this stage.
 
