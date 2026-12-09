@@ -1,9 +1,9 @@
 # Token support matrix
 
 **Date:** 2026-12-09  
-**Status:** identities recorded. Balances, prices, and transfers are not live for these tokens.
+**Status:** identities recorded. EVM metadata was read through the Alchemy CLI. Token balances and transfers are not live in the wallet.
 
-Sources used for the published identifiers: Tether's supported-protocol list (https://tether.to/en/supported-protocols/) and Circle's developer documentation (https://developers.circle.com/). The checkout did not query those contracts on-chain. Alchemy MCP sign-in stopped at `redirect_uri not allowed`, so these identities were not read back through Alchemy. Do not treat this table as proof that a balance or a transfer works. Token balances and transfers stay unavailable.
+Sources used for the published identifiers: Tether's supported-protocol list (https://tether.to/en/supported-protocols/) and Circle's developer documentation (https://developers.circle.com/). On 2026-12-09 the Alchemy CLI read metadata for the Ethereum, BNB, and Polygon rows. Those reads confirmed the decimals in this table. Alchemy named the BNB contract "Tether USD" and the bridged Polygon contract symbol `USDCE`. The BNB row stays pegged, and the bridged row stays separate from native Polygon USDC. Solana mint decimals and the Tron TRC20 contract were not read back in this pass. A spot USDT price was `0.99969`, so a stablecoin is not treated as exactly one dollar. Do not treat this table as proof that a balance or a transfer works.
 
 Binance-Peg USDT is a pegged token. It is not Tether-issued USDT. Polygon bridged USDC (`USDC.e`) is not Circle's native Polygon USDC. BSC USDT uses 18 decimals. The other listed USDT and USDC entries use 6. A stablecoin price is not assumed to be one dollar.
 
