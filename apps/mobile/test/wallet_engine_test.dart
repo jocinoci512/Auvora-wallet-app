@@ -44,6 +44,27 @@ void main() {
     expect(stale.stale, isTrue);
   });
 
+  test('a seed fallback does not count as a fresh live price', () async {
+    var calls = 0;
+    final live = _ToggleProvider(() {
+      calls += 1;
+      if (calls == 1) throw StateError('offline');
+      return 1426;
+    });
+    final service = PriceService(providers: [live, SeededMarketDataProvider()]);
+    await service.refreshQuotes(const ['ETH']);
+    expect(service.activeProviderId, 'seeded-offline');
+    expect(service.lastSuccessfulRefreshAt, isNull);
+
+    await service.quotes(const ['ETH']);
+    expect(calls, 2);
+    expect(service.activeProviderId, 'toggle-live');
+    expect(service.lastSuccessfulRefreshAt, isNotNull);
+    final quote = await service.quote('ETH');
+    expect(quote.priceUsd, 1426);
+    expect(quote.stale, isFalse);
+  });
+
   test('price service does not present seeded history as a market chart', () async {
     final service = PriceService(providers: [SeededMarketDataProvider()]);
     await service.bootstrap();
@@ -87,4 +108,31 @@ void main() {
     final viaHd = HdDerivation.deriveAddress(mnemonic: mnemonic, network: AssetNetwork.ethereum);
     expect(viaCrypto, viaHd);
   });
+}
+
+class _ToggleProvider implements MarketDataProvider {
+  _ToggleProvider(this._next);
+
+  final double Function() _next;
+
+  @override
+  String get id => 'toggle-live';
+
+  @override
+  Future<Map<String, PricePoint>> fetchQuotes(Iterable<String> symbols) async {
+    final price = _next();
+    return {
+      for (final symbol in symbols)
+        symbol: PricePoint(
+          symbol: symbol,
+          priceUsd: price,
+          change24hPct: 0,
+          sparkline7d: const [1, 1, 1, 1, 1, 1, 1],
+          updatedAt: DateTime.now(),
+        ),
+    };
+  }
+
+  @override
+  Future<List<double>> fetchHistory(String symbol, ChartRange range) async => const [];
 }

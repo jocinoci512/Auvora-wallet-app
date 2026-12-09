@@ -102,6 +102,8 @@ class PriceService {
   }
 
   bool get cacheNeedsRefresh {
+    // A seed fallback is not a live refresh. The next online sync must try again.
+    if (activeProviderId == 'seeded-offline') return true;
     if (_cache.isEmpty) return true;
     final anchor = lastSuccessfulRefreshAt ??
         _cache.values.map((p) => p.updatedAt).fold<DateTime?>(null, (best, at) {
@@ -198,11 +200,15 @@ class PriceService {
         final quotes = await provider.fetchQuotes(list);
         if (quotes.isEmpty) continue;
         activeProviderId = provider.id;
-        lastRefreshError = null;
-        lastSuccessfulRefreshAt = DateTime.now();
         // Seeded is demo-only when live providers exist and we failed over to seed.
         final seededFallback =
             provider.id == 'seeded-offline' && _providers.any((p) => p.id != 'seeded-offline');
+        if (seededFallback) {
+          lastRefreshError = 'Live price providers unavailable';
+        } else {
+          lastRefreshError = null;
+          lastSuccessfulRefreshAt = DateTime.now();
+        }
         for (final entry in quotes.entries) {
           final prior = _cache[entry.key];
           _cache[entry.key] = PricePoint(
