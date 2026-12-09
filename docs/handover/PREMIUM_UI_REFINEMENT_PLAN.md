@@ -177,7 +177,7 @@ The web record’s error link is the ignored-build step. The preview was cancele
 
 Production web remains `dpl_WTDQhHo5vmCMx6AtZmLZd3K5n2dw` (`8c7bc2b`). Production admin remains `dpl_3TpAfmvFUXAZFrffJ8iWPRVoUydK` (`8fc2be7`). Dependabot on the default branch remains 115 open alerts. The Next.js 15.5.29 hotfix and the Zod 4 branch were not merged or deployed.
 
-This document is committed after that push. Its own preview records are checked the same way, because a documentation tip must also stay off the production build path.
+The handover commit `dd2857cc07f28448e31704eccef690d9de6d7ab8` also produced six preview records, all with no production target and all `CANCELED`. The web record `dpl_8EwrsNbP3weGhfDkLfKKbnLvxNs9` points at the ignored-build step. This follow-up note is documentation only and is expected to cancel the same way.
 
 ## Remaining release blockers
 
