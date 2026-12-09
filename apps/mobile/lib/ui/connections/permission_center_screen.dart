@@ -92,10 +92,9 @@ class _PermissionCenterScreenState extends State<PermissionCenterScreen> {
                 const SizedBox(height: 8),
                 Text(
                   connections.isLiveRelay
-                      ? 'Connected dApps via Reown WalletKit (live relay). Status: ${connections.liveRelayStatus ?? "live"}.'
-                      : (connections.liveRelayStatus ??
-                          'Sessions below are preview/local unless a live Reown Project ID is compiled in.'),
-                  style: const TextStyle(color: AetherColors.muted, fontSize: 13, height: 1.4),
+                      ? 'WalletConnect is connected. Review every request before you approve it.'
+                      : 'WalletConnect is not connected in this release.',
+                  style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13, height: 1.4),
                 ),
                 const SizedBox(height: 12),
                 if (connections.activeSessions.isNotEmpty)

@@ -678,12 +678,14 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           onChanged: (v) => setState(() => _hideUnsupported = v),
         ),
         if (assets.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 32),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
             child: Text(
-              'Nothing available to send yet. Receive funds first.',
+              ReleaseConfig.allowFundingAddresses
+                  ? 'Nothing available to send yet. Receive funds first.'
+                  : 'Nothing is available to send. Receiving is not available in this release.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AetherColors.muted, height: 1.45),
+              style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
             ),
           )
         else

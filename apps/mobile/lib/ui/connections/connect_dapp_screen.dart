@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../connections/connections_controller.dart';
 import '../../connections/models.dart';
+import '../../release/demo_controls.dart';
 import '../../state/wallet_controller.dart';
 import '../../theme/aether_theme.dart';
 import 'connection_approval_sheet.dart';
@@ -122,10 +123,9 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
               final live = c.isLiveRelay;
               return Text(
                 live
-                    ? 'Live Reown WalletKit — pairing uses the official relay. Review every proposal carefully.'
-                    : (c.liveRelayStatus ??
-                        'Preview pairing — sessions are stored on this device and are not a live WalletConnect relay.'),
-                style: const TextStyle(color: AetherColors.muted, height: 1.4, fontSize: 13),
+                    ? 'WalletConnect is connected. Review every request before you approve it.'
+                    : 'WalletConnect is not connected in this release.',
+                style: TextStyle(color: AetherColors.mutedFor(context), height: 1.4, fontSize: 13),
               );
             },
           ),
@@ -172,25 +172,27 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
                 : () => _submit(_pairCtrl.text, ConnectionMethod.desktopPairing),
             child: const Text('Pair with desktop'),
           ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () {
-                    _pairCtrl.text = 'AUVR-7K2M';
-                    setState(() {});
-                  },
-            child: const Text('Use sample pair code'),
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => _submit(
-                      'wc:uniswap@2?relay=preview#https://app.uniswap.org',
-                      ConnectionMethod.walletConnectUri,
-                    ),
-            child: const Text('Try sample Uniswap pairing'),
-          ),
+          if (internalDemoControlsVisible()) ...[
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () {
+                      _pairCtrl.text = 'AUVR-7K2M';
+                      setState(() {});
+                    },
+              child: const Text('Use sample pair code'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _submit(
+                        'wc:uniswap@2?relay=preview#https://app.uniswap.org',
+                        ConnectionMethod.walletConnectUri,
+                      ),
+              child: const Text('Try sample Uniswap pairing'),
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
