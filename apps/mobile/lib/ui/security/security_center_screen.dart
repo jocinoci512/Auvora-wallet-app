@@ -134,7 +134,13 @@ class _SecurityCenterScreenState extends State<SecurityCenterScreen> {
                             ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.key_rounded, color: AetherColors.lagoon),
-                              title: Text(snapshot.backupComplete ? 'Backup confirmed' : 'Backup still needs confirmation'),
+                              title: Text(
+                                snapshot.recoveryPhraseVerified
+                                    ? 'Recovery verification completed'
+                                    : snapshot.backupComplete
+                                        ? 'Recovery backup recorded'
+                                        : 'Recovery not independently verified',
+                              ),
                               subtitle: Text(
                                 snapshot.recoveryPhraseVerified
                                     ? 'Your recovery phrase was verified.'
@@ -986,7 +992,7 @@ class _DashboardCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       review == null ? 'No security review recorded yet' : 'Last reviewed ${relativeTime(review)}',
-                      style: const TextStyle(color: AetherColors.muted),
+                      style: TextStyle(color: AetherColors.mutedFor(context)),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -995,7 +1001,14 @@ class _DashboardCard extends StatelessWidget {
                       children: [
                         _MiniStat(label: 'Trusted devices', value: '${snapshot.trustedDevices.length}'),
                         _MiniStat(label: 'Biometrics', value: snapshot.biometricsEnabled ? 'On' : 'Off'),
-                        _MiniStat(label: 'Backup', value: snapshot.backupComplete ? 'Done' : 'Pending'),
+                        _MiniStat(
+                          label: 'Backup',
+                          value: snapshot.recoveryPhraseVerified
+                              ? 'Verified'
+                              : snapshot.backupComplete
+                                  ? 'Recorded'
+                                  : 'Not recorded',
+                        ),
                         _MiniStat(label: 'Active sessions', value: '${snapshot.activeSessions.length}'),
                         _MiniStat(label: 'Connected dApps', value: '${snapshot.connectedDapps.length}'),
                         _MiniStat(label: 'Alerts', value: '${snapshot.recentAlerts.length}'),
@@ -1030,7 +1043,7 @@ class _MiniStat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: AetherColors.muted, fontSize: 12)),
+          Text(label, style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12)),
           const SizedBox(height: 4),
           Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
         ],

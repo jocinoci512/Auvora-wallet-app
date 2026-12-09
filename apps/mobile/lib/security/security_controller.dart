@@ -213,15 +213,15 @@ class SecurityController extends ChangeNotifier {
     final pinEnabled = wallet?.hasPin == true;
     final biometricsEnabled = wallet?.biometricsEnabled == true;
     final reviewAt = preferences.lastReviewAt ?? wallet?.wallet?.lastSecurityReviewAt;
-    final score = _score(
-      backupComplete: backupComplete,
-      phraseVerified: phraseVerified,
+    final score = securityProtectionScore(
+      backupRecorded: backupComplete,
+      recoveryVerified: phraseVerified,
       pinEnabled: pinEnabled,
       biometricsEnabled: biometricsEnabled,
       trustedDeviceReview: preferences.reviewedTrustedDevices,
       dappReview: preferences.reviewedConnectedDapps,
       sessionsReview: preferences.reviewedSessions,
-      notificationPrivacy: preferences.notificationPrivacy,
+      notificationPrivacyChosen: preferences.notificationPrivacyChosen && preferences.notificationPrivacy,
       appUpdated: preferences.appUpdated,
       recentReview: reviewAt != null && DateTime.now().difference(reviewAt).inDays <= 30,
       hasUntrustedDevices: devices.any((item) => !item.trusted),
@@ -232,7 +232,9 @@ class SecurityController extends ChangeNotifier {
       SecurityCheckStep(
         id: 'backup',
         title: 'Recovery phrase backed up',
-        description: 'A written backup is the safest recovery path if you lose this device.',
+        description: backupComplete
+            ? 'A backup was recorded on this device. That record is not an independent recovery check.'
+            : 'A written backup is the safest recovery path if you lose this device.',
         done: backupComplete,
         actionLabel: backupComplete ? 'Review backup' : 'Back up phrase',
       ),
@@ -551,38 +553,6 @@ class SecurityController extends ChangeNotifier {
     );
   }
 
-  int _score({
-    required bool backupComplete,
-    required bool phraseVerified,
-    required bool pinEnabled,
-    required bool biometricsEnabled,
-    required bool trustedDeviceReview,
-    required bool dappReview,
-    required bool sessionsReview,
-    required bool notificationPrivacy,
-    required bool appUpdated,
-    required bool recentReview,
-    required bool hasUntrustedDevices,
-    required bool hasRiskyDapps,
-    required bool unknownSessions,
-  }) {
-    var score = 20;
-    if (pinEnabled) score += 15;
-    if (biometricsEnabled) score += 10;
-    if (backupComplete) score += 15;
-    if (phraseVerified) score += 15;
-    if (recentReview) score += 8;
-    if (trustedDeviceReview) score += 5;
-    if (dappReview) score += 5;
-    if (sessionsReview) score += 4;
-    if (notificationPrivacy) score += 3;
-    if (appUpdated) score += 5;
-    if (hasUntrustedDevices) score -= 10;
-    if (hasRiskyDapps) score -= 5;
-    if (unknownSessions) score -= 10;
-    return score.clamp(0, 100);
-  }
-
   List<String> _recommendations({
     required bool backupComplete,
     required bool phraseVerified,
@@ -625,6 +595,7 @@ class SecurityController extends ChangeNotifier {
       analyticsEnabled: data['analyticsEnabled'] == true,
       crashReportingEnabled: data['crashReportingEnabled'] == true,
       notificationPrivacy: data['notificationPrivacy'] != false,
+      notificationPrivacyChosen: data.containsKey('notificationPrivacy'),
       clipboardTimeoutSeconds: (data['clipboardTimeoutSeconds'] as num?)?.toInt() ?? 30,
       screenshotProtection: data['screenshotProtection'] == true,
       lastReviewAt: DateTime.tryParse((data['lastReviewAt'] as String?) ?? ''),

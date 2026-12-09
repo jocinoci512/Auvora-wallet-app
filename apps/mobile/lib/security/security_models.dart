@@ -126,6 +126,7 @@ class SecurityPreferences {
     this.analyticsEnabled = false,
     this.crashReportingEnabled = false,
     this.notificationPrivacy = true,
+    this.notificationPrivacyChosen = false,
     this.clipboardTimeoutSeconds = 30,
     this.screenshotProtection = false,
     this.lastReviewAt,
@@ -146,6 +147,9 @@ class SecurityPreferences {
   final bool analyticsEnabled;
   final bool crashReportingEnabled;
   final bool notificationPrivacy;
+
+  /// True only when the owner saved this choice. The default must not raise the score.
+  final bool notificationPrivacyChosen;
   final int clipboardTimeoutSeconds;
   final bool screenshotProtection;
   final DateTime? lastReviewAt;
@@ -166,6 +170,7 @@ class SecurityPreferences {
     bool? analyticsEnabled,
     bool? crashReportingEnabled,
     bool? notificationPrivacy,
+    bool? notificationPrivacyChosen,
     int? clipboardTimeoutSeconds,
     bool? screenshotProtection,
     DateTime? lastReviewAt,
@@ -186,6 +191,7 @@ class SecurityPreferences {
       analyticsEnabled: analyticsEnabled ?? this.analyticsEnabled,
       crashReportingEnabled: crashReportingEnabled ?? this.crashReportingEnabled,
       notificationPrivacy: notificationPrivacy ?? this.notificationPrivacy,
+      notificationPrivacyChosen: notificationPrivacyChosen ?? this.notificationPrivacyChosen,
       clipboardTimeoutSeconds: clipboardTimeoutSeconds ?? this.clipboardTimeoutSeconds,
       screenshotProtection: screenshotProtection ?? this.screenshotProtection,
       lastReviewAt: lastReviewAt ?? this.lastReviewAt,
@@ -231,6 +237,43 @@ class SecuritySnapshot {
   final SecurityPreferences preferences;
   final List<SecurityCheckStep> checkSteps;
   final List<String> recommendations;
+}
+
+/// Points come only from conditions the device can actually observe.
+/// A self-recorded backup is not the same as a completed recovery check.
+int securityProtectionScore({
+  required bool backupRecorded,
+  required bool recoveryVerified,
+  required bool pinEnabled,
+  required bool biometricsEnabled,
+  required bool trustedDeviceReview,
+  required bool dappReview,
+  required bool sessionsReview,
+  required bool notificationPrivacyChosen,
+  required bool appUpdated,
+  required bool recentReview,
+  required bool hasUntrustedDevices,
+  required bool hasRiskyDapps,
+  required bool unknownSessions,
+}) {
+  var score = 0;
+  if (pinEnabled) score += 20;
+  if (biometricsEnabled) score += 15;
+  if (recoveryVerified) {
+    score += 25;
+  } else if (backupRecorded) {
+    score += 10;
+  }
+  if (recentReview) score += 10;
+  if (trustedDeviceReview) score += 5;
+  if (dappReview) score += 5;
+  if (sessionsReview) score += 5;
+  if (notificationPrivacyChosen) score += 5;
+  if (appUpdated) score += 5;
+  if (hasUntrustedDevices) score -= 10;
+  if (hasRiskyDapps) score -= 5;
+  if (unknownSessions) score -= 10;
+  return score.clamp(0, 100);
 }
 
 SecurityStatus securityStatusForScore(int score) {

@@ -39,6 +39,44 @@ void main() {
     expect(refreshed.preferences.appUpdated, isTrue);
   });
 
+  test('score uses observed conditions and does not award a free baseline', () {
+    final recordedOnly = securityProtectionScore(
+      backupRecorded: true,
+      recoveryVerified: false,
+      pinEnabled: true,
+      biometricsEnabled: true,
+      trustedDeviceReview: false,
+      dappReview: false,
+      sessionsReview: false,
+      notificationPrivacyChosen: false,
+      appUpdated: false,
+      recentReview: false,
+      hasUntrustedDevices: false,
+      hasRiskyDapps: false,
+      unknownSessions: false,
+    );
+    expect(recordedOnly, 45);
+    expect(securityStatusForScore(recordedOnly), SecurityStatus.needsAttention);
+
+    final verified = securityProtectionScore(
+      backupRecorded: true,
+      recoveryVerified: true,
+      pinEnabled: true,
+      biometricsEnabled: true,
+      trustedDeviceReview: false,
+      dappReview: false,
+      sessionsReview: false,
+      notificationPrivacyChosen: false,
+      appUpdated: false,
+      recentReview: false,
+      hasUntrustedDevices: false,
+      hasRiskyDapps: false,
+      unknownSessions: false,
+    );
+    expect(verified, 60);
+    expect(securityStatusForScore(verified), SecurityStatus.fair);
+  });
+
   test('status buckets map correctly from score', () {
     expect(securityStatusForScore(95), SecurityStatus.excellent);
     expect(securityStatusForScore(80), SecurityStatus.good);
