@@ -105,9 +105,9 @@ class SoftBanner extends StatelessWidget {
       BannerTone.error => AetherColors.danger.withValues(alpha: 0.1),
     };
     final fg = switch (tone) {
-      BannerTone.info => AetherColors.lagoon,
-      BannerTone.warn => AetherColors.warn,
-      BannerTone.error => AetherColors.danger,
+      BannerTone.info => AetherColors.lagoonFor(context),
+      BannerTone.warn => AetherColors.warnFor(context),
+      BannerTone.error => AetherColors.dangerFor(context),
     };
     final icon = switch (tone) {
       BannerTone.info => Icons.info_outline_rounded,

@@ -27,6 +27,12 @@ void main() {
     expect(_contrast(AetherColors.successOnDark, AetherColors.surfaceDark), greaterThanOrEqualTo(4.5));
     expect(_contrast(AetherColors.danger, Colors.white), greaterThanOrEqualTo(4.5));
     expect(_contrast(AetherColors.dangerOnDark, AetherColors.surfaceDark), greaterThanOrEqualTo(4.5));
+    expect(_contrast(AetherColors.warn, Colors.white), greaterThanOrEqualTo(4.5));
+    expect(_contrast(AetherColors.warnOnDark, const Color(0xFF0F1318)), greaterThanOrEqualTo(4.5));
+    expect(_contrast(AetherColors.warnOnDark, AetherColors.surfaceDark), greaterThanOrEqualTo(4.5));
+    expect(_contrast(AetherColors.lagoonOnDark, AetherColors.surfaceDark), greaterThanOrEqualTo(4.5));
+    expect(_contrast(AetherColors.lagoonOnDark, const Color(0xFF0F1318)), greaterThanOrEqualTo(4.5));
+    expect(_contrast(Colors.white, AetherColors.lagoon), greaterThanOrEqualTo(4.5));
   });
 
   test('status bar icons follow theme brightness', () {
