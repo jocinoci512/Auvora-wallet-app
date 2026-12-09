@@ -4,7 +4,7 @@
 **Branch:** `development/v36`  
 **Purpose:** Record the gaps and the order for a later testnet acceptance. This pass does not enable broadcast, does not change derivation or vault format, and does not use the owner's phrase or keys.
 
-**Stage A status:** implemented in source. See `TRANSACTION_SAFETY_STAGE_A.md`. Broadcast defines are still false. Stage B has not started.
+**Stage A status:** implemented in source. See `TRANSACTION_SAFETY_STAGE_A.md`. Persistent intents and the QA app are in `PERSISTENT_TRANSACTION_SAFETY.md` and `QA_ANDROID_ENVIRONMENT.md`. No Solana transfer has been broadcast. Stage B has not started.
 
 ## Locks that stay
 

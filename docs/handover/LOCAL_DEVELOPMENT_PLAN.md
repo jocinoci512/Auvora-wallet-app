@@ -3,6 +3,10 @@
 **Date:** 2026-12-08  
 **Status:** Proposal below. The 2026-12-09 remeasure is the current result. The local lifecycle was not run.
 
+## QA Solana validator
+
+On 2026-12-09 the cached Solana test validator was started from this checkout on `127.0.0.1:8899` only. `getGenesisHash` was `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, not the public mainnet genesis. It was stopped after the identity check. No transfer was broadcast. Postgres and Redis stayed on `127.0.0.1`.
+
 ## Local stack after Stage A
 
 Docker Engine 29.10.1 was running, with Postgres 16 and Redis 7 images already cached. No image was downloaded. Anvil, the Solana validator, and Mailpit were stopped because they were published on every interface. Postgres and Redis were recreated on `127.0.0.1` only. The existing `auvora_wallet` database still has 9 user rows, which were not read. Migrations were applied to a new database, `auvora_phase3_local`.
