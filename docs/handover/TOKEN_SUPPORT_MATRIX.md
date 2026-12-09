@@ -20,3 +20,5 @@ Binance-Peg USDT is a pegged token. It is not Tether-issued USDT. Polygon bridge
 | USDC.e           | Polygon         | ERC20    | `0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174`   | 6        | POL       | No            | No       |
 
 Native SOL, ETH, TRX, BNB, BTC, and POL remain the only assets the send path can sign. Token sends stay closed until a separate acceptance test for that standard.
+
+On the QA build, native SOL stays on the local validator. Solana USDT and USDC are public mainnet mint reads and are labeled `mainnet read` so they are not treated as local test tokens. Tron USDT is read from `https://api.trongrid.io` for the same reason and gets the same label. Those three rows were `Not confirmed` on the previous APK and have not been rechecked on the phone since the update, because the QA app is waiting at the passcode screen. The Ethereum, BNB, and Polygon token rows that showed `0` were not moved to a different host. Stablecoin unit prices of less than $2 are formatted to six decimal places. A missing price stays unavailable. No new market-data request was added.

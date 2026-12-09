@@ -58,3 +58,19 @@ SHA-256 `813E02CAC36B7E0A1DE6174127B52F5B2A98DB58036933B2C0237819F1848495`
 It was installed with `adb install -r` on 2026-12-09. QA `firstInstallTime` stayed `2026-12-09 17:53:32` and `lastUpdateTime` became `2026-12-09 21:14:16`. Production `lastUpdateTime` stayed `2026-12-09 02:24:09`. Neither application's data was cleared.
 
 Physical check the same day, with the QA package in front and the phone unlocked: the banner read `AUVORA WALLET QA · TESTNET`, with `LOCAL QA` and `broadcast ON · mainnet OFF`. Assets lists separate rows for USDT ERC20, USDC ERC20, USDT SPL, USDC SPL, Binance-Peg USDT, USDT TRC20, Polygon USDT, Polygon USDC, and bridged USDC.e. SPL and TRC20 rows said `Not confirmed`. Several EVM rows said `0`. Hide zero kept the `Not confirmed` rows. Receive stayed locked. Screenshots of those non-sensitive screens are under `E:\AuvoraPortable\QA\DeviceTesting\qa-32de0bd`.
+
+## Corrective QA update, 2026-12-09
+
+Two APKs were built from the same authorized update. The first, `7f9e4f4`, still reached Home when the Samsung Cancel button was tapped. `2423f70` turns sticky biometric auth off for unlock. That is the APK installed on the phone.
+
+`E:\AuvoraPortable\Release\QA\Solana\qa-2423f70\auvora-wallet-qa-2423f70.apk`  
+SHA-256 `FDC7FDEF8FA4F5ABE9AA72D57DF501D2EA7A920B0A3A7BF8A614D97D000D584B`  
+89,800,087 bytes. Source commit `2423f70`. Package `com.auvora.auvora_wallet.qa`, label Auvora Wallet QA, versionName `1.0.0-alpha.7`, versionCode 37. Signer SHA-256 `4ccddc5af136206652c2e8cfeb6c9eae6d7231c5d290d79bb2efdf8e1be2da54`. Same dart-defines as the `32de0bd` QA build. Production `allowFundingAddresses` and `liveBroadcastEnabled` stay false. EVM, Bitcoin, and Tron broadcast defines stayed off.
+
+The earlier file from `7f9e4f4` was kept and is not the installed build:  
+`E:\AuvoraPortable\Release\QA\Solana\qa-7f9e4f4\auvora-wallet-qa-7f9e4f4.apk`  
+SHA-256 `51A699BBA77D80102621A9E791B09DC59143B41CB99FF710C83E890F79A47EB0`.
+
+`adb install -r` updated the QA package only. QA `firstInstallTime` stayed `2026-12-09 17:53:32`. QA `lastUpdateTime` became `2026-12-09 22:44:45`. Production `firstInstallTime` stayed `2026-12-08 21:33:29` and `lastUpdateTime` stayed `2026-12-09 02:24:09`. Neither application's data was cleared.
+
+After that install, force-stop and relaunch showed the Samsung prompt "Unlock Auvora". Tapping Cancel, including a second time after another force-stop, left the QA app on "Unlock with biometrics or enter your passcode". Home was not shown. No passcode or recovery phrase was entered. The disposable QA wallet was not opened past that screen, so local SOL, Receive test SOL, funding, recovery import, and a transfer are still waiting for the owner to unlock. The v37 app was not opened.

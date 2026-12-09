@@ -81,6 +81,8 @@ Do not mark something TESTED only because a file exists.
 - Whether the public website matches commit `8c7bc2b`
 - Whether production API is healthy
 
+**QA device check on 2026-12-09, commit `2423f70`:** Cancelling the Samsung unlock prompt stays on the passcode screen. Local SOL balance, Receive test SOL, funding, recovery import, and a local transfer are not done yet. The owner has to unlock the QA app. Production v37 was not updated.
+
 **Known product gaps (code, not guesses about crashes):**
 
 - Mainnet send is off

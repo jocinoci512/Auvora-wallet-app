@@ -36,6 +36,20 @@ Receive says receiving is unavailable. There is no deposit address, QR code, cop
 
 After a restart the app asked to unlock. Cancelling that prompt returned to Home without a passcode screen. Passcode fallback was not demonstrated. Invalid-phrase import was not run, because that would require the phrase and a second profile. The v37 wallet was not opened.
 
+## Corrections checked on 2026-12-09
+
+Native SOL was queried at `127.0.0.1:8899` together with the mainnet USDT and USDC mints. A failed local call left all three as `Not confirmed`. The QA build now keeps native SOL on the approved loopback validator and reads those two SPL mints from public Solana mainnet, labeled `mainnet read`. An empty local mint is not reported as a mainnet balance. Local test SOL is excluded from the dollar total.
+
+USDT TRC20 was queried on Nile because the QA build is in testnet mode, while the catalog contract is the mainnet contract. That call is now sent to `https://api.trongrid.io` and labeled `mainnet read`. The six EVM token rows that already showed a confirmed zero were left on their existing path so that result is not replaced by a different host.
+
+Receive can show "Receive test SOL" and copy the QA wallet's public Solana address only when the package is `com.auvora.auvora_wallet.qa`, local Solana mode is on, the endpoint is loopback port 8899, and the genesis hash is `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`. Otherwise the address stays hidden. `allowFundingAddresses` remains false. The screen says the address can also exist on mainnet. There is no QR code and no payment request.
+
+The QA banner no longer says broadcast is on. It says local-validator SOL is allowed after the safety checks, mainnet is off, other networks are off, token transfers are off, and real cryptocurrency is not part of this test. Send uses the same distinction. Production Send copy is unchanged when those QA flags are off.
+
+The validator was started again and `getGenesisHash` was still `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`. `adb reverse tcp:8899 tcp:8899` was set. No airdrop and no QA-wallet transfer were made. The phone is on the QA passcode screen, so the confirmed-zero local SOL check and the address copy are not done yet.
+
+Two full Flutter runs while the validator was up executed `solana_local_transfer_integration_test.dart`. That test uses the public abandon mnemonic, not the disposable QA wallet, and each of those runs broadcast one local transfer between those public test accounts. Runs with the validator stopped skipped the test. None of those runs is the controlled QA transfer.
+
 1. Install a QA build that contains those corrections, beside v37, without clearing either application's data.
 2. Unlock the phone.
 3. Create a disposable wallet in Auvora Wallet QA without logging or dumping the phrase.
