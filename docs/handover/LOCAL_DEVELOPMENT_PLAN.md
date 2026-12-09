@@ -1,7 +1,52 @@
 # Local development plan — no new hosting spend
 
 **Date:** 2026-12-08  
-**Status:** Proposal only. Docker was not started. No images were pulled. No system setting was changed. The signed v35 APK was not modified.
+**Status:** Proposal below. The 2026-12-09 remeasure is the current result. The local lifecycle was not run.
+
+## Remeasure on 2026-12-09
+
+| Resource | Value                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------- |
+| RAM      | 15.85 GB installed. 5.71 GB free before any local service was considered.                |
+| C: free  | about 6.7 GB. Tighter than the 8 GB noted on 2026-12-08. Do not put images or SDKs here. |
+| D: free  | about 106.8 GB.                                                                          |
+| E: free  | about 838.3 GB.                                                                          |
+
+What was already on disk:
+
+- Node 24.18.0 and pnpm 9.15.9.
+- The Windows embedded-Postgres binary in the pnpm store, about 104 MB. No `.local-data` cluster existed.
+- `redis-memory-server` without a Redis binary. On Windows its first start downloads Memurai. That download was not started.
+- Docker CLI installed. At the first check the engine pipe was down, `com.docker.service` was Stopped, and `docker-desktop` WSL was Stopped. The WSL disk file seen then was about 0.09 GB.
+
+Docker Desktop later came up on its own for a few minutes. These existing containers were already running, published on `0.0.0.0`:
+
+- `auvora-postgres` (`postgres:16-alpine`) on 5432
+- `auvora-redis` (`redis:7-alpine`) on 6379
+- `auvora-mailpit` on 1025 and 8025
+- `auvora-anvil` on 8545
+- `auvora-solana` on 8899–8900 and 9900
+
+Free RAM while they were up was about 2.67 GB. The firewall profiles were enabled with DefaultInboundAction NotConfigured. No compose file was edited and no image was pulled.
+
+`auvora_wallet` in that Postgres had 9 user rows and 24 session rows. Those rows were not read. `auvora_staging` had 0 user rows. A new empty database was not created.
+
+The engine pipe then disappeared. Auth and gateway were not started. The lifecycle harness was not executed. Docker was not started again, because the previous window had already dropped free RAM to 2.67 GB and a Nest auth plus gateway process was not going to fit beside Anvil and Solana.
+
+The signed v37 APK was not rebuilt and was not pointed at localhost.
+
+### What would make the local lifecycle practical
+
+1. Leave Anvil, Solana, and Mailpit stopped so Postgres, Redis, auth, and gateway are the only extra processes.
+2. Confirm at least 3 GB free RAM after that.
+3. Create a new empty database. Do not migrate or seed into `auvora_wallet`.
+4. Start auth and gateway with `HOST=127.0.0.1` only. `c8750d3` adds that optional bind. Unset `HOST` still uses the existing platform bind.
+5. Use `scripts/qa/prepare-local-phase3-env.mjs` and `scripts/qa/local-account-lifecycle.mjs`. They write gitignored files under `.local-data` and print status codes only.
+6. Point the acceptance runner at `@auvora-acceptance.test` accounts. Delete the Redis runner key afterward.
+7. Do not publish the ports on `0.0.0.0`. The containers that were already running did. That publish was not changed and was not left running by this pass; the engine exited.
+8. Do not build a debug APK until the owner asks. The installed release must keep `https://api.auvorawallet.com`.
+
+## Original proposal (2026-12-08)
 
 ## Machine budget (measured)
 

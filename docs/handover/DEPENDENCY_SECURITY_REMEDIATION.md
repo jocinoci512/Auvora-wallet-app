@@ -222,9 +222,30 @@ Those are audit advisories, not the 115 GitHub rows. Next, Handlebars, proxy-add
 | 85                                                                                                      | GHSA-cc9r-2j5m-2m83 |                 | medium   | nodemailer                          | 9.1.0   | runtime     | services/auth/package.json                 | Root override is already 9.1.1. No further 9.x change in this pass.               |
 | 84                                                                                                      | GHSA-8m3c-c648-2xjj |                 | medium   | nodemailer                          | 9.1.1   | runtime     | services/auth/package.json                 | Root override is already 9.1.1. No further 9.x change in this pass.               |
 
-## Synchronization
+## Phase 3 review (2026-12-09)
 
-`development/v36` was not pushed. The branch tip changes `apps/web`, `apps/admin`, `apps/docs`, and `pnpm-lock.yaml`. The Vercel `ignoreCommand` skips a build only when those paths are unchanged, so a push would not be skipped. The web project already has a Git preview hostname and a non-production deployment. GitHub Actions in this repo do not run on `development/v36`. That does not stop Vercel.
+No dependency was upgraded in this pass. A lockfile change would make a push of `development/v36` fail the Vercel ignore check, and the owner asked not to start deployments. Production web and admin are still Next.js 15.5.24. `hotfix/next-15.5.29` remains `5de0c43` and is not deployed. `research/zod-4-assessment` remains unmerged. Zod in this branch is still 3.25.76.
+
+The internet-facing issue is still the live Next.js version. Temporary mitigation that does not add a charge or a user-facing change: do not deploy, do not push `main`, and do not retag the GHCR images. There is no application-level workaround in this repo that closes the Next.js advisories while 15.5.24 stays in production.
+
+Highest remaining items, unchanged from the table above and still not dismissed:
+
+| Area                           | Package                                             | Why it stays open                                                                                                              |
+| ------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Internet-facing site and admin | next 15.5.24 in production                          | Patched on the hotfix branch only. Not deployed.                                                                               |
+| Gateway proxy                  | http-proxy-middleware 3.0.7                         | Listed fix 3.0.11. The gateway is the public API edge. Left for a focused lockfile change, which was not made here.            |
+| Auth mail                      | nodemailer, override 9.1.1                          | Several fixes are 10.x. Auth declares 9.0.5. Not upgraded. Console mail is the local adapter and does not remove the advisory. |
+| Auth and service env parsing   | zod 3.25.76                                         | The listed fix is Zod 4.6.6. The research branch is isolated.                                                                  |
+| Request parsing                | multer 2.3.0, body-parser 1.20.6 and 2.3.0          | Overrides or transitive majors are still below the listed fixes. Financial DTOs use class-validator.                           |
+| Supply chain / local tooling   | tar 7.5.24, with further tar alerts requiring tar 8 | `redis-memory-server` accepts tar 7 only. Not a production request path.                                                       |
+
+Flutter analyze for the mobile corrections reported 35 infos and no warnings. The future Kotlin Gradle plugin warning is unchanged and was not fixed by upgrading Flutter. `mobile_scanner` 6.0.11, `package_info_plus` 9.0.1, and `share_plus` 10.1.4 still apply the Kotlin Gradle plugin. The v37 release build completed with that warning. A later Flutter toolchain can fail the Android build until those plugins move to the built-in Kotlin plugin. Do not upgrade the Flutter SDK for this warning alone.
+
+GitHub Dependabot on `main` was last counted at 115 alerts (7 critical, 52 high, 52 moderate, 4 low). That count was not refreshed in this pass. `main` is still `8c7bc2b`, so those alerts stay open.
+
+## Synchronization as of the dependency pass
+
+`development/v36` was not pushed in that pass. Later mobile and docs commits were pushed through `08a1b9e`. The Phase 3 commits are recorded in `CORE_FUNCTIONALITY_READINESS.md`. The branch tip changes `apps/web`, `apps/admin`, `apps/docs`, and `pnpm-lock.yaml`. The Vercel `ignoreCommand` skips a build only when those paths are unchanged, so a push would not be skipped. The web project already has a Git preview hostname and a non-production deployment. GitHub Actions in this repo do not run on `development/v36`. That does not stop Vercel.
 
 `main` was not pushed. No tag was created. No integration was disconnected.
 

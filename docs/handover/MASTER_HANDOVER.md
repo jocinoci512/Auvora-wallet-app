@@ -18,6 +18,7 @@
 - The owner reports Railway trial expired, invoice unpaid, and production services including Postgres and Redis **offline**. Do not pay, redeploy, or mark the production API as up.
 - Immediate work is local development and device testing at no extra cost. Details: `NEW_PHONE_DEVICE_DIAGNOSTICS.md`, `RAILWAY_OUTAGE_STATUS.md`, `LOCAL_DEVELOPMENT_PLAN.md`.  
   **Scope as of the private v37 candidate:** one signed APK was built from `919895f` and installed in place over v36. Signing keys were not rotated. Nothing was deployed. Funding addresses stay locked and mainnet broadcast stays off. Production web and admin remain on Next.js 15.5.24.
+- Phase 3 source corrections are on `development/v36` after `08a1b9e`: account-outage wording `9fee1ea`, WalletConnect controls `481093b`, security score `b3847c4`, price recovery `430dc11`, dark contrast `05f97da`, and optional auth `HOST` bind `c8750d3`. No v38 APK was built. The installed APK is still versionCode 37 from `919895f`. Flutter tests: 379 passed. The local account lifecycle was not run because Docker did not stay up with enough free RAM. Details: `CORE_FUNCTIONALITY_READINESS.md`, `LOCAL_DEVELOPMENT_PLAN.md`, `TRANSACTION_TESTNET_ROADMAP.md`.
 
 Read this file first. The shorter notes in this same folder are preserved and still valid:
 
@@ -594,7 +595,9 @@ Organization verification (owner), counsel documents, Data Safety and financial 
 
 ## 11. Single next task
 
-The private v36 candidate is installed. Read `docs/handover/V36_RELEASE_CANDIDATE_REPORT.md`. Do not upload it, do not build an AAB, and do not deploy the Next.js hotfix. Production web and admin are still on Next.js 15.5.24. A `main` push would retag every GHCR image, and the Vercel account is a paid Pro plan without a verified zero-dollar spend cap. Do not push `main`. Zod 4 stays on `research/zod-4-assessment` and is not merged.
+The installed app is the private v37 candidate, versionCode 37, source `919895f`. Do not build v38, an AAB, or another APK until the owner asks. Do not upload to Play. Do not enable funding addresses or mainnet broadcast. Do not deploy the Next.js hotfix. Production web and admin are still on Next.js 15.5.24. A `main` push would retag every GHCR image, and the Vercel account is a paid Pro plan without a verified zero-dollar spend cap. Do not push `main`. Zod 4 stays on `research/zod-4-assessment` and is not merged.
+
+The next functionality milestone is the isolated local account lifecycle in `LOCAL_DEVELOPMENT_PLAN.md`: stop Anvil and Solana first, confirm free RAM, create an empty database that is not `auvora_wallet`, bind auth and gateway to `127.0.0.1`, and run `scripts/qa/local-account-lifecycle.mjs`. After that, Stage A of `TRANSACTION_TESTNET_ROADMAP.md` removes the placeholder Bitcoin UTXO before any testnet broadcast build.
 
 ---
 
