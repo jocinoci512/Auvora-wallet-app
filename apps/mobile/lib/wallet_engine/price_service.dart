@@ -32,6 +32,7 @@ class PriceService {
   final Duration refreshInterval;
   Map<String, PricePoint> _cache = {};
   String? activeProviderId;
+  bool lastHistoryFromSeed = false;
   DateTime? lastSuccessfulRefreshAt;
   String? lastRefreshError;
   DateTime? _lastRefreshAttemptAt;
@@ -275,22 +276,27 @@ class PriceService {
 
   Future<List<double>> history(String symbol, ChartRange range) async {
     final cached = _history[symbol]?[range];
-    if (cached != null && cached.isNotEmpty) return cached;
+    if (cached != null && cached.isNotEmpty) {
+      lastHistoryFromSeed = false;
+      return cached;
+    }
 
     for (final provider in _providers) {
+      if (provider.id == 'seeded-offline') continue;
       try {
         final series = await provider.fetchHistory(symbol, range);
         if (series.isEmpty) continue;
         (_history[symbol] ??= {})[range] = series;
         activeProviderId = provider.id;
+        lastHistoryFromSeed = false;
         return series;
       } catch (_) {
         // failover
       }
     }
-    final fallback = await SeededMarketDataProvider().fetchHistory(symbol, range);
-    (_history[symbol] ??= {})[range] = fallback;
-    return fallback;
+    // The seed table is not market history. Callers must show an unavailable chart.
+    lastHistoryFromSeed = true;
+    return const [];
   }
 
   Future<void> markOfflineFallback() async {

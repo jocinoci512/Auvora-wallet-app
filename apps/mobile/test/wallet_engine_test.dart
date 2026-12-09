@@ -44,11 +44,12 @@ void main() {
     expect(stale.stale, isTrue);
   });
 
-  test('price service history returns series for chart ranges', () async {
+  test('price service does not present seeded history as a market chart', () async {
     final service = PriceService(providers: [SeededMarketDataProvider()]);
     await service.bootstrap();
     final series = await service.history('BTC', ChartRange.d30);
-    expect(series.length, greaterThanOrEqualTo(7));
+    expect(series, isEmpty);
+    expect(service.lastHistoryFromSeed, isTrue);
   });
 
   test('HD derivation produces chain-shaped addresses for all Prompt 2 networks', () {

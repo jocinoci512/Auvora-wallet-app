@@ -220,8 +220,15 @@ void main() {
     final live = await sync.loadPortfolio();
     expect(live.assets, isNotEmpty);
     expect(live.failedChains, contains('solana'));
-    expect(live.syncDelayed, isTrue);
+    // One struggling chain must not mark Home delayed. Two or more do.
+    expect(live.syncDelayed, isFalse);
     expect(live.fromCache, isFalse);
+    final sol = live.assets.where((asset) => asset.ticker == 'SOL');
+    expect(sol, isNotEmpty);
+    expect(sol.every((asset) => asset.balanceUnavailable), isTrue);
+    final eth = live.assets.where((asset) => asset.ticker == 'ETH');
+    expect(eth, isNotEmpty);
+    expect(eth.every((asset) => asset.balanceUnavailable), isFalse);
     expect(sync.diagnostics.lastSyncDurationMs, isNotNull);
 
     final cached = await sync.cachedPortfolio();
@@ -247,6 +254,119 @@ void main() {
     expect(diag['privacy'], 'no_keys_seeds_pins');
     expect(diag.containsKey('walletDiagnostics'), isTrue);
   });
+
+  test('SyncEngine marks delay only after two chain failures', () async {
+    final layer = BlockchainLayer(
+      adapters: [
+        PreviewBlockchainAdapter(
+          chain: ChainId.ethereum,
+          providerCode: 'eth-sim',
+          explorerBaseUrl: 'https://etherscan.io/tx/',
+        ),
+        _FailingAdapter(
+          PreviewBlockchainAdapter(
+            chain: ChainId.solana,
+            providerCode: 'sol-sim',
+            explorerBaseUrl: 'https://solscan.io/tx/',
+          ),
+        ),
+        _FailingAdapter(
+          PreviewBlockchainAdapter(
+            chain: ChainId.bitcoin,
+            providerCode: 'btc-sim',
+            explorerBaseUrl: 'https://mempool.space/tx/',
+          ),
+        ),
+      ],
+    );
+    final sync = await _startedSync(layer);
+    final live = await sync.loadPortfolio();
+    expect(live.failedChains, containsAll(['solana', 'bitcoin']));
+    expect(live.syncDelayed, isTrue);
+    expect(live.assets.where((asset) => asset.ticker == 'ETH').every((asset) => !asset.balanceUnavailable), isTrue);
+    expect(live.assets.where((asset) => asset.ticker == 'SOL').every((asset) => asset.balanceUnavailable), isTrue);
+  });
+
+  test('SyncEngine marks every adapter failure and keeps zeros unconfirmed', () async {
+    final layer = BlockchainLayer(
+      adapters: [
+        _FailingAdapter(
+          PreviewBlockchainAdapter(
+            chain: ChainId.ethereum,
+            providerCode: 'eth-sim',
+            explorerBaseUrl: 'https://etherscan.io/tx/',
+          ),
+        ),
+        _FailingAdapter(
+          PreviewBlockchainAdapter(
+            chain: ChainId.solana,
+            providerCode: 'sol-sim',
+            explorerBaseUrl: 'https://solscan.io/tx/',
+          ),
+        ),
+      ],
+    );
+    final sync = await _startedSync(layer);
+    final live = await sync.loadPortfolio();
+    expect(live.failedChains, containsAll(['ethereum', 'solana']));
+    expect(live.syncDelayed, isTrue);
+    expect(live.assets, isNotEmpty);
+    expect(live.assets.every((asset) => asset.balanceUnavailable), isTrue);
+    expect(live.assets.every((asset) => asset.balance == 0), isTrue);
+  });
+
+  test('SyncEngine reports a missing cache, then a saved cache, then recovery', () async {
+    final layer = BlockchainLayer(
+      adapters: [
+        PreviewBlockchainAdapter(
+          chain: ChainId.ethereum,
+          providerCode: 'eth-sim',
+          explorerBaseUrl: 'https://etherscan.io/tx/',
+        ),
+      ],
+    );
+    final network = NetworkManager(blockchainLayer: layer, healthProbe: _OfflineProbe())..forceOffline = false;
+    final sync = await _startedSync(layer, network: network);
+    expect(await sync.cachedPortfolio(), isNull);
+
+    final live = await sync.loadPortfolio();
+    expect(live.fromCache, isFalse);
+    expect(live.assets.every((asset) => !asset.balanceUnavailable), isTrue);
+
+    final cached = await sync.cachedPortfolio();
+    expect(cached, isNotNull);
+    expect(cached!.fromCache, isTrue);
+    expect(cached.assets, isNotEmpty);
+
+    network.forceOffline = true;
+    final offline = await sync.loadPortfolio();
+    expect(offline.fromCache, isTrue);
+    expect(offline.offline, isTrue);
+    expect(offline.syncDelayed, isTrue);
+
+    network.forceOffline = false;
+    final recovered = await sync.loadPortfolio();
+    expect(recovered.fromCache, isFalse);
+    expect(recovered.offline, isFalse);
+    expect(recovered.failedChains, isEmpty);
+    expect(recovered.syncDelayed, isFalse);
+  });
+}
+
+Future<SyncEngine> _startedSync(BlockchainLayer layer, {NetworkManager? network}) async {
+  final resolved = network ??
+      (NetworkManager(blockchainLayer: layer, healthProbe: _OfflineProbe())..forceOffline = false);
+  final engine = WalletEngine(keyStore: SecureKeyStore(), blockchainLayer: layer);
+  await engine.importWallet(
+    'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+  );
+  return SyncEngine(
+    walletEngine: engine,
+    blockchainLayer: layer,
+    assetRegistry: AssetRegistry(),
+    priceService: PriceService(),
+    networkManager: resolved,
+  );
 }
 
 class _FailingAdapter implements BlockchainAdapter {

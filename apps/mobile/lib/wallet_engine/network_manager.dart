@@ -84,6 +84,10 @@ class NetworkManager extends ChangeNotifier {
     // Connectivity-only path for portfolio critical path — tip probes run via
     // SyncCoordinator periodic / resume / deferred warm-up.
     if (!probeEndpoints) {
+      // Offline refresh writes EndpointState.offline without probing. Those
+      // marks are not chain failures. Drop them once the device is online so
+      // Home does not stay "sync delayed" after balances load again.
+      _health.removeWhere((_, item) => item.state == EndpointState.offline);
       lastRefreshAt = now;
       notifyListeners();
       return;

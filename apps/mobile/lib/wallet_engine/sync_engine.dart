@@ -371,6 +371,13 @@ class SyncEngine {
         final balance = await withRetry(
           () => adapter.getBalance(address: address, assetSymbol: asset.symbol),
           maxAttempts: 2,
+          // Unsupported token paths throw before any network call. Retrying
+          // them only delays sync. Transient RPC errors still retry once.
+          retryIf: (error) {
+            final text = error.toString();
+            if (error is ArgumentError) return false;
+            return !text.contains('not available') && !text.contains('does not support');
+          },
           onRetry: (_, __) => onRetry(),
         );
         rpcRequests += 1;
