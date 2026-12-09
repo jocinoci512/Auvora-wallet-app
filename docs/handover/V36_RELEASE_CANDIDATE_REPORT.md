@@ -195,11 +195,31 @@ The archive contains descriptive copies and `SCREENSHOT_INDEX.md`. It does not c
 
 None of these justify a v37 build before this candidate is accepted.
 
+## Refinement after the installed candidate
+
+The installed APK is still the signed v36 binary from `75288ec`. No new APK was built. The phone was left on the wallet. Its window was `MainActivity`. The screen was not dumped or photographed, because the last known screen was the unlock keypad and a capture could record a passcode.
+
+The owner can unlock with the fingerprint already enrolled on the phone, or with the existing passcode, on the device. The passcode should not be sent in chat. After Home is visible, the remaining phone checks are the same empty wallet, account sign-in and registration failure, form text that stays visible, a blocked duplicate submit, truthful Send and other unavailable actions, Connections without demo signature or demo transaction controls, offline and restored network, restart, biometrics, and theme. The existing wallet must not be deleted to test first-run. Those first-run paths stay in widget tests.
+
+Source refinements after `b2577d7` are local and on `origin/development/v36`. They are not what the phone is running.
+
+| Commit                                     | Subject                                              |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `922eede72f5504996f36e98c2d5f28e42898c8a3` | One chain failure does not mark Home delayed         |
+| `748ad52f3555a44afd56d70bcfea50fcfb39a7e2` | Status-bar icons and secondary text follow the theme |
+| `e1c3c610813a45aa59e067c07884fc0d7ffbd895` | Customer balances, locks, and local asset marks      |
+
+`flutter analyze --no-fatal-infos` exited 0 with 35 infos and no warnings. The unused import that previously failed analysis was `portfolio/models.dart` in `vault_recovery_service.dart`. `network_env.dart` stays, because address comparison uses `NetworkCatalog`. Full `flutter test` in `apps/mobile`: **376 passed, 0 failed**. The previous 369-pass / 1-fail run was the installed candidate. This run includes the corrected sync cases and the contrast checks.
+
+The plan for the visual work is `docs/handover/PREMIUM_UI_REFINEMENT_PLAN.md`.
+
+A single v37 build is not justified yet. The phone still runs v36, and the remaining unlock-gated checks have not been repeated. Production web and admin were not replaced. `main` was not pushed.
+
 ## Remaining development tasks
 
-1. Leave v36 installed. Do not build v37 unless a defect in this note is accepted as worth a new APK.
-2. Unlock the phone with the existing fingerprint or passcode on the device. Do not send the passcode here. The account-form check can then be repeated without paying Railway.
+1. Leave the signed v36 APK installed. Do not build v37 until this source group is reviewed and the unlock-gated checks are repeated.
+2. Unlock the phone on the device. Do not send the passcode, a recovery phrase, or a private key.
 3. Re-test setup Back only on a disposable wallet, without recording the phrase.
 4. Keep the Next.js 15.5.29 hotfix undeployed until a `main` release is approved and the cost gate is accepted.
 5. Continue Zod 4 only on `research/zod-4-assessment`. Do not merge it on the current evidence.
-6. Build an AAB only after this candidate is accepted. Do not upload it until Play organization verification and counsel review are finished.
+6. Build an AAB only after a reviewed candidate is accepted. Do not upload it until Play organization verification and counsel review are finished.
