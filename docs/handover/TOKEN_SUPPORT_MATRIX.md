@@ -3,7 +3,7 @@
 **Date:** 2026-12-09  
 **Status:** identities recorded. Balances, prices, and transfers are not live for these tokens.
 
-Sources used for the published identifiers: Tether's supported-protocol list (https://tether.to/en/supported-protocols/) and Circle's developer documentation (https://developers.circle.com/). The checkout did not query those contracts on-chain. Do not treat this table as proof that a balance or a transfer works.
+Sources used for the published identifiers: Tether's supported-protocol list (https://tether.to/en/supported-protocols/) and Circle's developer documentation (https://developers.circle.com/). The checkout did not query those contracts on-chain. Alchemy MCP sign-in stopped at `redirect_uri not allowed`, so these identities were not read back through Alchemy. Do not treat this table as proof that a balance or a transfer works. Token balances and transfers stay unavailable.
 
 Binance-Peg USDT is a pegged token. It is not Tether-issued USDT. Polygon bridged USDC (`USDC.e`) is not Circle's native Polygon USDC. BSC USDT uses 18 decimals. The other listed USDT and USDC entries use 6. A stablecoin price is not assumed to be one dollar.
 

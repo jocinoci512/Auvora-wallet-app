@@ -80,6 +80,7 @@ temp
 .verify-logs
 .cursor/*
 !.cursor/environment.json
+!.cursor/mcp.json
 
 # Typedoc
 docs/api
