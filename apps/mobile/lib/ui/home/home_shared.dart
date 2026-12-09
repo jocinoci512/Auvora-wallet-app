@@ -33,7 +33,12 @@ Color statusColor(TxStatus s) {
     case TxStatus.failed:
       return AetherColors.danger;
     case TxStatus.cancelled:
+    case TxStatus.preview:
       return AetherColors.muted;
+    case TxStatus.unknown:
+      return const Color(0xFFB54708);
+    case TxStatus.expired:
+      return AetherColors.danger;
   }
 }
 

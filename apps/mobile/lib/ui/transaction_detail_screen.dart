@@ -232,6 +232,12 @@ class TransactionDetailScreen extends StatelessWidget {
             'This transfer did not complete. Amounts beyond any network fee already paid usually stay in your wallet. You can retry from Send.';
       case TxStatus.cancelled:
         return 'You cancelled this request before it finished on the network.';
+      case TxStatus.preview:
+        return 'This is a local preview on $network. It was not broadcast, and the reference is not a blockchain transaction.';
+      case TxStatus.unknown:
+        return 'It is unknown whether this transfer was accepted. It was not submitted again.';
+      case TxStatus.expired:
+        return 'This signed transfer expired before it could be confirmed.';
     }
   }
 

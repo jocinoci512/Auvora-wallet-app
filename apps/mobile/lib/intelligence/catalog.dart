@@ -196,6 +196,39 @@ class IntelligenceCatalog {
               'Check the fee line on this receipt. If you still need to send, start a new transfer after confirming balances. Ask Support only with the transaction ID — never your recovery phrase.',
           learnTopicId: 'confirmations',
         );
+      case TxStatus.preview:
+        return IntelligenceExplanation(
+          id: 'tx-preview',
+          kind: IntelligenceKind.transaction,
+          title: 'Preview only',
+          whatHappened:
+              'This ${tx.type.label.toLowerCase()} was prepared on this device. It was not broadcast.',
+          whyItMatters: 'A preview reference is not a blockchain transaction.',
+          whatYouCanDo: 'Network sending stays off in this release. Nothing further was submitted.',
+        );
+      case TxStatus.unknown:
+        return IntelligenceExplanation(
+          id: 'tx-unknown',
+          kind: IntelligenceKind.transaction,
+          title: 'Submission outcome unknown',
+          whatHappened:
+              'The device did not learn whether $network accepted this transfer. It was not submitted again.',
+          whyItMatters:
+              'Sending it again could create a second transfer if the first one was accepted.',
+          whatYouCanDo:
+              'Check the wallet balance and activity before starting another transfer. Do not send a replacement yet.',
+          learnTopicId: 'confirmations',
+        );
+      case TxStatus.expired:
+        return const IntelligenceExplanation(
+          id: 'tx-expired',
+          kind: IntelligenceKind.transaction,
+          title: 'This transfer expired',
+          whatHappened: 'The signed transfer was no longer valid, so it was not treated as confirmed.',
+          whyItMatters: 'An expired transfer did not settle. Funds stay where the network left them.',
+          whatYouCanDo: 'Start a new transfer if you still want to send. The old signature was not reused.',
+          learnTopicId: 'confirmations',
+        );
       case TxStatus.cancelled:
         return const IntelligenceExplanation(
           id: 'tx-cancelled',

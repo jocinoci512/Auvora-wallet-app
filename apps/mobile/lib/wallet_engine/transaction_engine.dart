@@ -2,6 +2,8 @@ import '../engine/models.dart';
 import '../engine/quote_engine.dart';
 import '../portfolio/models.dart';
 import '../release/release_config.dart';
+import '../transfer/large_transfer_policy.dart';
+import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
 import 'models.dart';
 import 'wallet_engine.dart';
@@ -15,12 +17,32 @@ class TransactionEngine {
 
   final WalletEngine _walletEngine;
   final BlockchainLayer _blockchainLayer;
+  final SubmissionGate _submissions = SubmissionGate();
 
   Future<({PortfolioTx tx, TransactionSubmissionResult submission})> submitSend({
     required AssetHolding asset,
     required String to,
     required double amount,
     String? memo,
+    String? amountText,
+    TransactionFeeEstimate? confirmedFeeQuote,
+  }) {
+    return _submissions.run(() => _submitSend(
+          asset: asset,
+          to: to,
+          amount: amount,
+          memo: memo,
+          amountText: amountText,
+          confirmedFeeQuote: confirmedFeeQuote,
+        ));
+  }
+
+  Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _submitSend({
+    required AssetHolding asset,
+    required String to,
+    required double amount,
+    String? memo,
+    String? amountText,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) async {
     final mnemonic = await _walletEngine.mnemonic();
@@ -28,6 +50,29 @@ class TransactionEngine {
     final fromAddress = _walletEngine.addressForNetwork(asset.network);
     if (fromAddress == null || fromAddress.isEmpty) {
       throw QuoteException('This network address is not ready yet. Try again after sync.');
+    }
+    final decimals = LargeTransferPolicy.nativeDecimals(asset.ticker);
+    final amountMinor = AssetAmount.parseDecimal(
+      amountText ?? amount.toString(),
+      decimals: decimals,
+      maxMinor: _maxMinor(asset.ticker),
+    );
+    if (asset.balanceUnavailable) {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    final BigInt balanceMinor;
+    try {
+      balanceMinor = AssetAmount.parseDoubleExact(
+        asset.balance,
+        decimals: decimals,
+        requirePositive: false,
+        maxMinor: _maxMinor(asset.ticker),
+      );
+    } on AssetAmountException {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    if (amountMinor > balanceMinor) {
+      throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
     }
     final chain = ChainIdMeta.fromAssetNetwork(asset.network);
     final adapter = _blockchainLayer.adapterFor(chain);
@@ -42,7 +87,22 @@ class TransactionEngine {
       assetSymbol: asset.ticker,
       amount: amount,
       memo: memo,
+      amountText: amountText,
     );
+    if (ReleaseConfig.canBroadcastTestnet && !draft.estimatedFee.isLive) {
+      throw QuoteException('A live network fee is not available. Nothing was signed.');
+    }
+    if (draft.estimatedFee.isLive && _feeUsesSameAsset(draft.estimatedFee.networkFeeAsset, asset.ticker)) {
+      final feeMinor = AssetAmount.parseDoubleExact(
+        draft.estimatedFee.networkFee,
+        decimals: decimals,
+        requirePositive: false,
+        maxMinor: _maxMinor(asset.ticker),
+      );
+      if (amountMinor + feeMinor > balanceMinor) {
+        throw QuoteException('This amount plus the network fee exceeds the verified balance. Nothing was signed.');
+      }
+    }
     // Prefer the customer-confirmed live quote so signed gas matches the Ready screen.
     if (confirmedFeeQuote != null &&
         confirmedFeeQuote.isLive &&
@@ -56,6 +116,7 @@ class TransactionEngine {
         memo: draft.memo,
         estimatedFee: confirmedFeeQuote,
         unsignedPayload: draft.unsignedPayload,
+        amountMinor: draft.amountMinor,
       );
     }
     final signed = await adapter.signTransaction(draft: draft, mnemonic: mnemonic);
@@ -75,12 +136,19 @@ class TransactionEngine {
       hash: submission.hash,
       fee: draft.estimatedFee.networkFee,
       feeAsset: draft.estimatedFee.networkFeeAsset,
-      note: submission.preview ? 'Preview · built through the multi-chain engine' : 'Sent from Auvora',
+      note: _historyNote(submission),
     );
     return (tx: tx, submission: submission);
   }
 
   Future<TransactionSubmissionResult> submitEngineQuote({
+    required AssetQuote quote,
+    required String walletAddress,
+  }) {
+    return _submissions.run(() => _submitEngineQuote(quote: quote, walletAddress: walletAddress));
+  }
+
+  Future<TransactionSubmissionResult> _submitEngineQuote({
     required AssetQuote quote,
     required String walletAddress,
   }) async {
@@ -106,8 +174,8 @@ class TransactionEngine {
             );
       return TransactionSubmissionResult(
         id: 'preview-${DateTime.now().millisecondsSinceEpoch}',
-        hash: '0xpreview${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}',
-        status: TxStatus.pending,
+        hash: previewReference('quote-${quote.op.name}-${quote.fromAmount}'),
+        status: TxStatus.preview,
         explorerUrl: fee.explorerBaseUrl ?? '',
         submittedAt: DateTime.now(),
         preview: true,
@@ -145,5 +213,30 @@ class TransactionEngine {
         'Live broadcast is disabled (kill switch). Transfer was not submitted to the network.',
       );
     }
+  }
+
+  static BigInt? _maxMinor(String ticker) {
+    return switch (ticker.toUpperCase()) {
+      'BTC' => AssetAmount.maxBitcoinSats,
+      'SOL' || 'TRX' => AssetAmount.maxInt64,
+      _ => AssetAmount.maxUint256,
+    };
+  }
+
+  static bool _feeUsesSameAsset(String feeAsset, String ticker) {
+    final fee = feeAsset.toUpperCase().replaceAll('QA ', '').replaceAll(' ', '');
+    final asset = ticker.toUpperCase();
+    return fee == asset || fee == 'T$asset' || fee.endsWith(asset);
+  }
+
+  static String _historyNote(TransactionSubmissionResult submission) {
+    return switch (submission.status) {
+      TxStatus.preview => 'Preview only. This reference is not a blockchain transaction.',
+      TxStatus.unknown =>
+        'The network did not confirm whether this transfer was accepted. It was not submitted again.',
+      TxStatus.expired => 'This signed transfer expired before it was accepted.',
+      TxStatus.failed => 'This transfer was not accepted.',
+      _ => 'Sent from Auvora',
+    };
   }
 }

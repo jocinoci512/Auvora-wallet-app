@@ -37,7 +37,13 @@ enum TxStatus {
   confirming,
   completed,
   failed,
-  cancelled;
+  cancelled,
+  /// Local review only. Not a blockchain transaction.
+  preview,
+  /// The device does not know whether a previous submission was accepted.
+  unknown,
+  /// A signed transaction expired before it was accepted.
+  expired;
 
   String get label {
     switch (this) {
@@ -51,6 +57,12 @@ enum TxStatus {
         return 'Failed';
       case TxStatus.cancelled:
         return 'Cancelled';
+      case TxStatus.preview:
+        return 'Preview';
+      case TxStatus.unknown:
+        return 'Unknown';
+      case TxStatus.expired:
+        return 'Expired';
     }
   }
 
@@ -58,6 +70,9 @@ enum TxStatus {
   bool matchesActivityFilter(TxStatus filter) {
     if (filter == TxStatus.pending) {
       return this == TxStatus.pending || this == TxStatus.confirming;
+    }
+    if (filter == TxStatus.preview) {
+      return this == TxStatus.preview;
     }
     return this == filter;
   }

@@ -1659,6 +1659,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         asset: asset,
         to: _toCtrl.text.trim(),
         amount: amount,
+        amountText: _amountDecimalString(asset),
         memo: 'Sent from Auvora',
         confirmedFeeQuote: _confirmedFeeQuote(),
       );

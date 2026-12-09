@@ -138,8 +138,16 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
     required double amount,
     String? memo,
+    String? amountText,
   }) async {
+    final minor = EvmAmountCodec.weiFromDecimal(amountText ?? amount.toString());
+    if (minor <= BigInt.zero) {
+      throw ArgumentError('Enter an amount greater than zero.');
+    }
     final fee = await estimateFee(from: from, assetSymbol: assetSymbol, amount: amount);
+    if (EvmTestnetBroadcast.enabledNow && !fee.isLive) {
+      throw ArgumentError('A live network fee is not available. Nothing was signed.');
+    }
     return TransactionDraft(
       chain: chain,
       fromAddress: from.address,
@@ -148,7 +156,8 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
       amount: amount,
       memo: memo,
       estimatedFee: fee,
-      unsignedPayload: 'evm:${chain.key}:${from.address}:$toAddress:$assetSymbol:$amount',
+      unsignedPayload: 'evm:${chain.key}:${from.address}:$toAddress:$assetSymbol:$minor',
+      amountMinor: minor,
     );
   }
 
@@ -173,7 +182,10 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     // Prefer the same gas quote the customer confirmed; refresh only if missing.
     final gasPrice = draft.estimatedFee.gasPriceWei ?? await _rpc.ethGasPrice(rpcUrl);
     final gasLimit = draft.estimatedFee.gasLimit ?? EvmLiveFeeQuote.nativeTransferGasLimit;
-    final valueWei = EvmAmountCodec.ethToWei(draft.amount);
+    final valueWei = draft.amountMinor ?? EvmAmountCodec.weiFromDecimal(draft.amount.toString());
+    if (valueWei <= BigInt.zero) {
+      throw ArgumentError('Enter an amount greater than zero.');
+    }
     final signed = const EvmLocalSigner().signLegacyNativeTransfer(
       mnemonic: mnemonic,
       to: draft.toAddress,
@@ -192,14 +204,11 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     required String signedPayload,
   }) async {
     if (!EvmTestnetBroadcast.enabledNow) {
-      final hash = WalletCrypto.shortHash(
-        '${draft.unsignedPayload}:$signedPayload:${DateTime.now().microsecondsSinceEpoch}',
-      );
       return TransactionSubmissionResult(
-        id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
-        hash: hash,
-        status: TxStatus.pending,
-        explorerUrl: '$explorerBaseUrl$hash',
+        id: 'preview-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+        hash: previewReference('${draft.unsignedPayload}:$signedPayload'),
+        status: TxStatus.preview,
+        explorerUrl: '',
         submittedAt: DateTime.now(),
         preview: true,
       );

@@ -6,6 +6,7 @@ import '../portfolio/models.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import '../release/release_config.dart';
+import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
@@ -80,7 +81,7 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
         fromAddress: from.address,
         toAddress: AuvoraQaLocalSolana.controlledRecipient,
         recentBlockhash: latest.blockhash,
-        lamports: _solToLamports(amount),
+        lamports: _lamports(amountText: null, amount: amount),
       );
       final feeLamports =
           await _rpc.getFeeForMessage(_rpcUrl, base64Encode(message));
@@ -111,15 +112,20 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
     required double amount,
     String? memo,
+    String? amountText,
   }) async {
+    final lamports = _lamports(amountText: amountText, amount: amount);
     final fee =
         await estimateFee(from: from, assetSymbol: assetSymbol, amount: amount);
+    if (SolanaTestnetBroadcast.enabledNow && !fee.isLive) {
+      throw ArgumentError('A live Solana fee is not available. Nothing was signed.');
+    }
     final latest = await _rpc.getLatestBlockhash(_rpcUrl);
     final payload = jsonEncode({
       'type': 'solana-system-transfer',
       'from': from.address,
       'to': toAddress,
-      'lamports': _solToLamports(amount),
+      'lamports': lamports,
       'recentBlockhash': latest.blockhash,
       'lastValidBlockHeight': latest.lastValidBlockHeight,
     });
@@ -132,6 +138,7 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
       memo: memo,
       estimatedFee: fee,
       unsignedPayload: payload,
+      amountMinor: BigInt.from(lamports),
     );
   }
 
@@ -165,14 +172,11 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     required String signedPayload,
   }) async {
     if (!SolanaTestnetBroadcast.enabledNow) {
-      final hash = WalletCrypto.shortHash(
-        '${draft.unsignedPayload}:$signedPayload:${DateTime.now().microsecondsSinceEpoch}',
-      );
       return TransactionSubmissionResult(
-        id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
-        hash: hash,
-        status: TxStatus.pending,
-        explorerUrl: '$explorerBaseUrl$hash',
+        id: 'preview-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+        hash: previewReference('${draft.unsignedPayload}:$signedPayload'),
+        status: TxStatus.preview,
+        explorerUrl: '',
         submittedAt: DateTime.now(),
         preview: true,
       );
@@ -231,11 +235,13 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     return urls.first;
   }
 
-  static int _solToLamports(double amount) {
-    if (!amount.isFinite || amount <= 0) {
-      throw ArgumentError.value(amount, 'amount');
-    }
-    return (amount * 1000000000).round();
+  static int _lamports({required String? amountText, required double amount}) {
+    final minor = AssetAmount.parseDecimal(
+      amountText ?? amount.toString(),
+      decimals: AssetAmount.solDecimals,
+      maxMinor: AssetAmount.maxInt64,
+    );
+    return AssetAmount.toInt64(minor);
   }
 
   static ({int lamports, String blockhash}) _payload(TransactionDraft draft) {

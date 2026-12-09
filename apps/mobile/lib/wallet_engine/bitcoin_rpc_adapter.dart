@@ -7,10 +7,19 @@ import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
 import '../release/network_env.dart';
 import '../release/release_config.dart';
+import 'asset_amount.dart';
 import 'bitcoin_testnet_broadcast.dart';
 import 'blockchain_adapter.dart';
+import 'evm_json_rpc.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
+
+/// The outpoint previously invented when a UTXO lookup returned nothing.
+const String kPlaceholderBitcoinTxid =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+bool isPlaceholderBitcoinTxid(String txid) =>
+    txid.trim().toLowerCase() == kPlaceholderBitcoinTxid;
 
 class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
   BitcoinRpcBlockchainAdapter({
@@ -70,21 +79,35 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
     try {
       final uri = Uri.parse('$_baseUrl/api/address/${address.address}');
       final response = await _http.get(uri).timeout(const Duration(seconds: 8));
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final chainStats = data['chain_stats'] as Map<String, dynamic>? ?? {};
-        final mempoolStats = data['mempool_stats'] as Map<String, dynamic>? ?? {};
-        final funded = (chainStats['funded_txo_sum'] as num?)?.toInt() ?? 0;
-        final spent = (chainStats['spent_txo_sum'] as num?)?.toInt() ?? 0;
-        final mempoolFunded = (mempoolStats['funded_txo_sum'] as num?)?.toInt() ?? 0;
-        final mempoolSpent = (mempoolStats['spent_txo_sum'] as num?)?.toInt() ?? 0;
-        final balanceSat = (funded - spent) + (mempoolFunded - mempoolSpent);
-        return balanceSat / 100000000;
+      if (response.statusCode != 200) {
+        throw RpcBalanceException('Bitcoin balance is unavailable.', endpoint: _baseUrl);
       }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw RpcBalanceException('Bitcoin balance response was invalid.', endpoint: _baseUrl);
+      }
+      final data = Map<String, dynamic>.from(decoded);
+      final chainStats = data['chain_stats'];
+      final mempoolStats = data['mempool_stats'];
+      if (chainStats is! Map) {
+        throw RpcBalanceException('Bitcoin balance response was invalid.', endpoint: _baseUrl);
+      }
+      final chainMap = Map<String, dynamic>.from(chainStats);
+      final mempoolMap = mempoolStats is Map ? Map<String, dynamic>.from(mempoolStats) : const <String, dynamic>{};
+      final funded = chainMap['funded_txo_sum'];
+      final spent = chainMap['spent_txo_sum'];
+      if (funded is! num || spent is! num) {
+        throw RpcBalanceException('Bitcoin balance response was invalid.', endpoint: _baseUrl);
+      }
+      final mempoolFunded = (mempoolMap['funded_txo_sum'] as num?)?.toInt() ?? 0;
+      final mempoolSpent = (mempoolMap['spent_txo_sum'] as num?)?.toInt() ?? 0;
+      final balanceSat = (funded.toInt() - spent.toInt()) + (mempoolFunded - mempoolSpent);
+      return balanceSat / 100000000;
+    } on RpcBalanceException {
+      rethrow;
     } catch (_) {
-      // Fallback
+      throw RpcBalanceException('Bitcoin balance is unavailable.', endpoint: _baseUrl);
     }
-    return 0.0;
   }
 
   @override
@@ -104,16 +127,11 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
       numInputs: 1,
       numOutputs: 2,
     );
-    var satPerVb = BitcoinLocalSigner.defaultFeeRateSatPerVb;
-
-    try {
-      final uri = Uri.parse('$_baseUrl/api/v1/fees/recommended');
-      final response = await _http.get(uri).timeout(const Duration(seconds: 5));
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        satPerVb = (data['halfHourFee'] as num?)?.toInt() ?? satPerVb;
-      }
-    } catch (_) {}
+    final quoted = await _quotedFeeRate();
+    final satPerVb = quoted ?? BitcoinLocalSigner.defaultFeeRateSatPerVb;
+    if (BitcoinTestnetBroadcast.enabledNow && quoted == null) {
+      throw ArgumentError('A live Bitcoin fee is not available. Nothing was signed.');
+    }
 
     final feeSat = vsize * satPerVb;
     final feeBtc = feeSat / 100000000;
@@ -124,24 +142,58 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
       networkFeeUsd: 0,
       arrivalLabel: 'About 10–40 minutes',
       explorerBaseUrl: explorerBaseUrl,
-      isLive: BitcoinTestnetBroadcast.enabledNow,
+      isLive: quoted != null,
     );
   }
 
-  /// Discover UTXOs for an address.
-  Future<List<BitcoinUtxo>> fetchUtxos(String address) async {
+  Future<int?> _quotedFeeRate() async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/v1/fees/recommended');
+      final response = await _http.get(uri).timeout(const Duration(seconds: 5));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return null;
+      final rate = decoded['halfHourFee'];
+      if (rate is! num || rate <= 0) return null;
+      return rate.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Discover UTXOs for an address. Errors are not reported as an empty wallet.
+  Future<BitcoinUtxoLookup> lookupUtxos(String address) async {
     try {
       final uri = Uri.parse('$_baseUrl/api/address/$address/utxo');
       final response = await _http.get(uri).timeout(const Duration(seconds: 8));
-      if (response.statusCode == 200) {
-        final list = jsonDecode(response.body) as List<dynamic>;
-        return list
-            .map((e) => BitcoinUtxo.fromJson(e as Map<String, dynamic>))
-            .where((u) => u.valueSatoshis > 0)
-            .toList();
+      if (response.statusCode != 200) {
+        return const BitcoinUtxoLookup.unavailable();
       }
-    } catch (_) {}
-    return const [];
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) {
+        return const BitcoinUtxoLookup.invalid();
+      }
+      final utxos = <BitcoinUtxo>[];
+      for (final item in decoded) {
+        if (item is! Map) return const BitcoinUtxoLookup.invalid();
+        final map = Map<String, dynamic>.from(item);
+        final txid = map['txid'];
+        final value = map['value'] ?? map['valueSatoshis'];
+        if (txid is! String || value is! num || value <= 0) {
+          return const BitcoinUtxoLookup.invalid();
+        }
+        if (!RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(txid) || isPlaceholderBitcoinTxid(txid)) {
+          return const BitcoinUtxoLookup.invalid();
+        }
+        utxos.add(BitcoinUtxo.fromJson(map));
+      }
+      if (utxos.isEmpty) return const BitcoinUtxoLookup.empty();
+      return BitcoinUtxoLookup.ready(utxos);
+    } on FormatException {
+      return const BitcoinUtxoLookup.invalid();
+    } catch (_) {
+      return const BitcoinUtxoLookup.unavailable();
+    }
   }
 
   @override
@@ -151,31 +203,51 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
     required double amount,
     String? memo,
+    String? amountText,
   }) async {
-    final targetSat = (amount * 100000000).round();
+    final targetMinor = AssetAmount.parseDecimal(
+      amountText ?? amount.toString(),
+      decimals: AssetAmount.btcDecimals,
+      maxMinor: AssetAmount.maxBitcoinSats,
+    );
+    final targetSat = AssetAmount.toInt64(targetMinor);
     if (targetSat < BitcoinLocalSigner.dustThresholdSatoshis) {
       throw ArgumentError(
         'Transfer amount is below the Bitcoin dust threshold (546 satoshis / 0.00000546 BTC).',
       );
     }
 
-    final utxos = await fetchUtxos(from.address);
+    final quoted = await _quotedFeeRate();
+    if (BitcoinTestnetBroadcast.enabledNow && quoted == null) {
+      throw ArgumentError('A live Bitcoin fee is not available. Nothing was signed.');
+    }
+    final satPerVb = quoted ?? BitcoinLocalSigner.defaultFeeRateSatPerVb;
 
-    // If live UTXOs are empty in testnet/QA, allow deterministic fallback UTXO if configured
-    final spendableUtxos = utxos.isNotEmpty
-        ? utxos
-        : [
-            BitcoinUtxo(
-              txid: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-              vout: 0,
-              valueSatoshis: targetSat + 50000,
-            ),
-          ];
+    final lookup = await lookupUtxos(from.address);
+    switch (lookup.kind) {
+      case BitcoinUtxoLookupKind.empty:
+        throw ArgumentError('No spendable Bitcoin inputs were found.');
+      case BitcoinUtxoLookupKind.unavailable:
+        throw RpcBalanceException('Bitcoin inputs are unavailable. Nothing was signed.');
+      case BitcoinUtxoLookupKind.invalid:
+        throw ArgumentError('The Bitcoin network returned an unusable input list. Nothing was signed.');
+      case BitcoinUtxoLookupKind.ready:
+        break;
+    }
 
-    final selection = BitcoinLocalSigner.selectCoins(
-      utxos: spendableUtxos,
-      targetSatoshis: targetSat,
-    );
+    final BitcoinCoinSelection selection;
+    try {
+      selection = BitcoinLocalSigner.selectCoins(
+        utxos: lookup.utxos,
+        targetSatoshis: targetSat,
+        satPerVb: satPerVb,
+      );
+    } on InsufficientBitcoinBalanceException {
+      throw ArgumentError('This amount plus the network fee exceeds the spendable Bitcoin balance.');
+    }
+    if (selection.inputs.any((input) => isPlaceholderBitcoinTxid(input.txid))) {
+      throw ArgumentError('Bitcoin refused an unusable input. Nothing was signed.');
+    }
 
     final feeEstimate = TransactionFeeEstimate(
       networkFee: selection.feeSatoshis / 100000000,
@@ -183,7 +255,7 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
       networkFeeUsd: 0,
       arrivalLabel: 'About 10–40 minutes',
       explorerBaseUrl: explorerBaseUrl,
-      isLive: BitcoinTestnetBroadcast.enabledNow,
+      isLive: quoted != null,
     );
 
     final payload = jsonEncode({
@@ -205,6 +277,7 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
       memo: memo,
       estimatedFee: feeEstimate,
       unsignedPayload: payload,
+      amountMinor: targetMinor,
     );
   }
 
@@ -213,6 +286,7 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
     required TransactionDraft draft,
     required String mnemonic,
   }) async {
+    _rejectUnsignedInputs(draft.unsignedPayload);
     if (!BitcoinTestnetBroadcast.enabledNow) {
       return 'signed:${WalletCrypto.shortHash('${draft.fromAddress}:${draft.unsignedPayload}')}:local';
     }
@@ -263,14 +337,11 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
     required String signedPayload,
   }) async {
     if (!BitcoinTestnetBroadcast.enabledNow) {
-      final hash = WalletCrypto.shortHash(
-        '${draft.unsignedPayload}:$signedPayload:${DateTime.now().microsecondsSinceEpoch}',
-      );
       return TransactionSubmissionResult(
-        id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
-        hash: hash,
-        status: TxStatus.pending,
-        explorerUrl: '$explorerBaseUrl$hash',
+        id: 'preview-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+        hash: previewReference('${draft.unsignedPayload}:$signedPayload'),
+        status: TxStatus.preview,
+        explorerUrl: '',
         submittedAt: DateTime.now(),
         preview: true,
       );
@@ -295,28 +366,58 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
         body: rawTxHex,
       ).timeout(const Duration(seconds: 15));
 
-      final txid = response.statusCode == 200
-          ? response.body.trim()
-          : expectedTxid;
+      final body = response.body.trim();
+      if (response.statusCode != 200 || !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(body)) {
+        return TransactionSubmissionResult(
+          id: 'unknown-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+          hash: 'unknown:${WalletCrypto.shortHash(expectedTxid)}',
+          status: TxStatus.unknown,
+          explorerUrl: '',
+          submittedAt: DateTime.now(),
+          preview: false,
+        );
+      }
 
       return TransactionSubmissionResult(
         id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
-        hash: txid,
+        hash: body,
         status: TxStatus.pending,
-        explorerUrl: '$explorerBaseUrl$txid',
+        explorerUrl: '$explorerBaseUrl$body',
         submittedAt: DateTime.now(),
         preview: false,
       );
     } catch (_) {
-      // In isolated/offline testnet QA or when endpoint rejects, return local broadcast record
+      // The request may have reached the network. Do not submit a replacement.
       return TransactionSubmissionResult(
-        id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
-        hash: expectedTxid,
-        status: TxStatus.pending,
-        explorerUrl: '$explorerBaseUrl$expectedTxid',
+        id: 'unknown-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+        hash: 'unknown:${WalletCrypto.shortHash(expectedTxid)}',
+        status: TxStatus.unknown,
+        explorerUrl: '',
         submittedAt: DateTime.now(),
         preview: false,
       );
+    }
+  }
+
+  void _rejectUnsignedInputs(String payload) {
+    final decoded = jsonDecode(payload);
+    if (decoded is! Map) {
+      throw ArgumentError('Bitcoin transaction data is unusable. Nothing was signed.');
+    }
+    final inputs = decoded['inputs'];
+    if (inputs is! List || inputs.isEmpty) {
+      throw ArgumentError('Bitcoin transaction has no spendable inputs. Nothing was signed.');
+    }
+    for (final item in inputs) {
+      if (item is! Map) {
+        throw ArgumentError('Bitcoin transaction data is unusable. Nothing was signed.');
+      }
+      final txid = item['txid'];
+      if (txid is! String ||
+          !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(txid) ||
+          isPlaceholderBitcoinTxid(txid)) {
+        throw ArgumentError('Bitcoin refused an unusable input. Nothing was signed.');
+      }
     }
   }
 
@@ -331,4 +432,18 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
       failoverCount: 0,
     );
   }
+}
+
+enum BitcoinUtxoLookupKind { ready, empty, unavailable, invalid }
+
+class BitcoinUtxoLookup {
+  const BitcoinUtxoLookup._(this.kind, this.utxos);
+
+  const BitcoinUtxoLookup.ready(List<BitcoinUtxo> utxos) : this._(BitcoinUtxoLookupKind.ready, utxos);
+  const BitcoinUtxoLookup.empty() : this._(BitcoinUtxoLookupKind.empty, const <BitcoinUtxo>[]);
+  const BitcoinUtxoLookup.unavailable() : this._(BitcoinUtxoLookupKind.unavailable, const <BitcoinUtxo>[]);
+  const BitcoinUtxoLookup.invalid() : this._(BitcoinUtxoLookupKind.invalid, const <BitcoinUtxo>[]);
+
+  final BitcoinUtxoLookupKind kind;
+  final List<BitcoinUtxo> utxos;
 }

@@ -412,6 +412,7 @@ class _FailingAdapter implements BlockchainAdapter {
     required String assetSymbol,
     required double amount,
     String? memo,
+    String? amountText,
   }) =>
       _inner.buildTransaction(
         from: from,
@@ -419,6 +420,7 @@ class _FailingAdapter implements BlockchainAdapter {
         assetSymbol: assetSymbol,
         amount: amount,
         memo: memo,
+        amountText: amountText,
       );
 
   @override

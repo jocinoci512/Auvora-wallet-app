@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import '../release/network_env.dart';
+import 'asset_amount.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
 
@@ -35,9 +35,19 @@ abstract final class EvmAmountCodec {
     return double.parse('$whole.$fracStr');
   }
 
+  /// Exact wei from a decimal double whose text fits in 18 places.
+  /// Prefer [weiFromDecimal] when the customer typed the amount.
   static BigInt ethToWei(double eth) {
-    final scaled = eth * math.pow(10, 18);
-    return BigInt.from(scaled.round());
+    return weiFromDecimal(eth.toString());
+  }
+
+  static BigInt weiFromDecimal(String text) {
+    return AssetAmount.parseDecimal(
+      text,
+      decimals: AssetAmount.evmNativeDecimals,
+      requirePositive: false,
+      maxMinor: AssetAmount.maxUint256,
+    );
   }
 }
 

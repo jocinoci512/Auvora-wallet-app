@@ -459,6 +459,7 @@ class TransactionDraft {
     required this.memo,
     required this.estimatedFee,
     required this.unsignedPayload,
+    this.amountMinor,
   });
 
   final ChainId chain;
@@ -469,6 +470,9 @@ class TransactionDraft {
   final String? memo;
   final TransactionFeeEstimate estimatedFee;
   final String unsignedPayload;
+
+  /// Exact smallest units when the amount was parsed from decimal text.
+  final BigInt? amountMinor;
 }
 
 @immutable

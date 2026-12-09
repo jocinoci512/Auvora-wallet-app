@@ -7,7 +7,9 @@ import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
 import '../release/network_env.dart';
 import '../release/release_config.dart';
+import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
+import 'evm_json_rpc.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
 import 'tron_testnet_broadcast.dart';
@@ -73,13 +75,25 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
         body: jsonEncode({'address': address.address}),
       ).timeout(const Duration(seconds: 8));
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final sun = (data['balance'] as num?)?.toInt() ?? 0;
-        return sun / TronLocalSigner.sunPerTrx;
+      if (response.statusCode != 200) {
+        throw RpcBalanceException('Tron balance is unavailable.', endpoint: _baseUrl);
       }
-    } catch (_) {}
-    return 0.0;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw RpcBalanceException('Tron balance response was invalid.', endpoint: _baseUrl);
+      }
+      final data = Map<String, dynamic>.from(decoded);
+      final balance = data['balance'];
+      final sun = balance == null ? 0 : (balance is num ? balance.toInt() : null);
+      if (sun == null) {
+        throw RpcBalanceException('Tron balance response was invalid.', endpoint: _baseUrl);
+      }
+      return sun / TronLocalSigner.sunPerTrx;
+    } on RpcBalanceException {
+      rethrow;
+    } catch (_) {
+      throw RpcBalanceException('Tron balance is unavailable.', endpoint: _baseUrl);
+    }
   }
 
   @override
@@ -102,7 +116,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
       networkFeeUsd: 0,
       arrivalLabel: 'Usually under a minute',
       explorerBaseUrl: explorerBaseUrl,
-      isLive: TronTestnetBroadcast.enabledNow,
+      isLive: false,
     );
   }
 
@@ -113,47 +127,29 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
     required double amount,
     String? memo,
+    String? amountText,
   }) async {
-    final amountSun = (amount * TronLocalSigner.sunPerTrx).round();
-    if (amountSun <= 0) {
-      throw ArgumentError.value(amount, 'amount', 'Amount must be greater than 0');
-    }
+    final amountMinor = AssetAmount.parseDecimal(
+      amountText ?? amount.toString(),
+      decimals: AssetAmount.trxDecimals,
+      maxMinor: AssetAmount.maxInt64,
+    );
+    final amountSun = AssetAmount.toInt64(amountMinor);
 
     final ownerHex = TronLocalSigner.addressToHex(from.address);
     final toHex = TronLocalSigner.addressToHex(toAddress);
 
-    // Fetch latest block header for ref_block_bytes and ref_block_hash
-    String refBlockBytes = '1234';
-    String refBlockHash = '1234567890abcdef';
-
-    try {
-      final uri = Uri.parse('$_baseUrl/wallet/getnowblock');
-      final response = await _http.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: '{}',
-      ).timeout(const Duration(seconds: 6));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final blockId = data['blockID'] as String? ?? '';
-        final header = data['block_header'] as Map<String, dynamic>? ?? {};
-        final rawData = header['raw_data'] as Map<String, dynamic>? ?? {};
-        final number = (rawData['number'] as num?)?.toInt() ?? 0;
-
-        if (blockId.length >= 16) {
-          refBlockHash = blockId.substring(16, 32);
-        }
-        if (number > 0) {
-          refBlockBytes = (number & 0xffff).toRadixString(16).padLeft(4, '0');
-        }
-      }
-    } catch (_) {}
+    final header = await _latestBlockHeader();
+    final refBlockBytes = header.refBlockBytes;
+    final refBlockHash = header.refBlockHash;
 
     final now = DateTime.now().millisecondsSinceEpoch;
     final expiration = now + 60000; // 60s expiration
 
     final fee = await estimateFee(from: from, assetSymbol: assetSymbol, amount: amount);
+    if (TronTestnetBroadcast.enabledNow && !fee.isLive) {
+      throw ArgumentError('A live Tron fee is not available. Nothing was signed.');
+    }
 
     final payload = jsonEncode({
       'type': 'tron-trx-transfer',
@@ -175,7 +171,50 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
       memo: memo,
       estimatedFee: fee,
       unsignedPayload: payload,
+      amountMinor: amountMinor,
     );
+  }
+
+  Future<({String refBlockBytes, String refBlockHash})> _latestBlockHeader() async {
+    try {
+      final uri = Uri.parse('$_baseUrl/wallet/getnowblock');
+      final response = await _http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: '{}',
+      ).timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) {
+        throw RpcBalanceException('Tron block data is unavailable. Nothing was signed.');
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw ArgumentError('Tron block data was unusable. Nothing was signed.');
+      }
+      final data = Map<String, dynamic>.from(decoded);
+      final blockId = data['blockID'];
+      final header = data['block_header'];
+      if (blockId is! String || blockId.length < 32 || header is! Map) {
+        throw ArgumentError('Tron block data was unusable. Nothing was signed.');
+      }
+      final rawData = header['raw_data'];
+      if (rawData is! Map) {
+        throw ArgumentError('Tron block data was unusable. Nothing was signed.');
+      }
+      final number = rawData['number'];
+      if (number is! num || number <= 0) {
+        throw ArgumentError('Tron block data was unusable. Nothing was signed.');
+      }
+      return (
+        refBlockBytes: (number.toInt() & 0xffff).toRadixString(16).padLeft(4, '0'),
+        refBlockHash: blockId.substring(16, 32),
+      );
+    } on RpcBalanceException {
+      rethrow;
+    } on ArgumentError {
+      rethrow;
+    } catch (_) {
+      throw RpcBalanceException('Tron block data is unavailable. Nothing was signed.');
+    }
   }
 
   @override
@@ -220,14 +259,11 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     required String signedPayload,
   }) async {
     if (!TronTestnetBroadcast.enabledNow) {
-      final hash = WalletCrypto.shortHash(
-        '${draft.unsignedPayload}:$signedPayload:${DateTime.now().microsecondsSinceEpoch}',
-      );
       return TransactionSubmissionResult(
-        id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
-        hash: hash,
-        status: TxStatus.pending,
-        explorerUrl: '$explorerBaseUrl$hash',
+        id: 'preview-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+        hash: previewReference('${draft.unsignedPayload}:$signedPayload'),
+        status: TxStatus.preview,
+        explorerUrl: '',
         submittedAt: DateTime.now(),
         preview: true,
       );
@@ -251,13 +287,26 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
         body: signedPayload,
       ).timeout(const Duration(seconds: 15));
 
-      if (response.statusCode == 200) {
-        final resData = jsonDecode(response.body) as Map<String, dynamic>;
-        final ok = resData['result'] as bool? ?? false;
-        if (!ok) {
-          final message = resData['message'] as String? ?? 'Broadcast rejected by Tron node';
-          throw StateError(message);
-        }
+      if (response.statusCode != 200) {
+        return TransactionSubmissionResult(
+          id: 'unknown-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+          hash: 'unknown:${WalletCrypto.shortHash(txId)}',
+          status: TxStatus.unknown,
+          explorerUrl: '',
+          submittedAt: DateTime.now(),
+          preview: false,
+        );
+      }
+      final resData = jsonDecode(response.body);
+      if (resData is! Map || resData['result'] != true) {
+        return TransactionSubmissionResult(
+          id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+          hash: txId,
+          status: TxStatus.failed,
+          explorerUrl: '',
+          submittedAt: DateTime.now(),
+          preview: false,
+        );
       }
 
       return TransactionSubmissionResult(
@@ -269,12 +318,12 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
         preview: false,
       );
     } catch (_) {
-      // In isolated/offline testnet QA or endpoint timeout, record submission with calculated txID
+      // The request may have reached the network. Do not submit a replacement.
       return TransactionSubmissionResult(
-        id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
-        hash: txId,
-        status: TxStatus.pending,
-        explorerUrl: '$explorerBaseUrl$txId',
+        id: 'unknown-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+        hash: 'unknown:${WalletCrypto.shortHash(txId)}',
+        status: TxStatus.unknown,
+        explorerUrl: '',
         submittedAt: DateTime.now(),
         preview: false,
       );

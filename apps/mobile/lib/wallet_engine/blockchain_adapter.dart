@@ -2,6 +2,9 @@ import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
 import 'models.dart';
 
+/// A local reference. It is not a blockchain transaction id.
+String previewReference(String material) => 'preview:${WalletCrypto.shortHash(material)}';
+
 abstract class BlockchainAdapter {
   ChainId get chain;
   String get providerCode;
@@ -32,6 +35,7 @@ abstract class BlockchainAdapter {
     required String assetSymbol,
     required double amount,
     String? memo,
+    String? amountText,
   });
 
   Future<String> signTransaction({
@@ -199,6 +203,7 @@ class PreviewBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
     required double amount,
     String? memo,
+    String? amountText,
   }) async {
     final fee = await estimateFee(from: from, assetSymbol: assetSymbol, amount: amount);
     return TransactionDraft(
@@ -227,12 +232,12 @@ class PreviewBlockchainAdapter implements BlockchainAdapter {
     required TransactionDraft draft,
     required String signedPayload,
   }) async {
-    final hash = WalletCrypto.shortHash('${draft.unsignedPayload}:$signedPayload:${DateTime.now().microsecondsSinceEpoch}');
+    final hash = previewReference('${draft.unsignedPayload}:$signedPayload');
     return TransactionSubmissionResult(
-      id: '${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
+      id: 'preview-${chain.key}-${DateTime.now().millisecondsSinceEpoch}',
       hash: hash,
-      status: TxStatus.pending,
-      explorerUrl: '$explorerBaseUrl$hash',
+      status: TxStatus.preview,
+      explorerUrl: '',
       submittedAt: DateTime.now(),
       preview: true,
     );
