@@ -47,7 +47,7 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["appLabel"] = when {
             isStagingBuild -> "Auvora Staging"
-            isQaBuild -> "Auvora QA"
+            isQaBuild -> "Auvora Wallet QA"
             else -> "Auvora Wallet"
         }
         // Fail the build if a "production" configuration somehow resolves to QA/staging.
@@ -81,8 +81,10 @@ android {
 
     buildTypes {
         release {
-            // Enforce upload release signing for Google Play compliance — no debug fallback.
-            signingConfig = if (hasReleaseKeystore) {
+            // QA and staging use the debug key so they cannot be signed as the Play upload.
+            signingConfig = if (isQaBuild || isStagingBuild) {
+                signingConfigs.getByName("debug")
+            } else if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
                 throw GradleException("Release builds require android/key.properties and upload-keystore.jks for Google Play compliance.")
