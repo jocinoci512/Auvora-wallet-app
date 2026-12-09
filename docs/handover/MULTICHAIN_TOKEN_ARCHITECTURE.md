@@ -7,20 +7,20 @@ Native assets that the wallet already derives are Bitcoin (BTC), Ethereum (ETH),
 
 Token identity is the network plus the contract or mint. A ticker is not an identity. USDT on Tron and USDT on Ethereum are different assets. The catalog is `apps/mobile/lib/wallet_engine/verified_token_catalog.dart`. Every entry has `transferReady == false`.
 
-The older asset registry still contains `preview-usdc`, `preview-usdt`, and `preview-avax`. Those strings are not contracts. `TransactionEngine` now refuses a send when the ticker is not the native asset of the selected network, so those preview rows cannot be signed as if they were BTC, ETH, TRX, BNB, SOL, or POL.
+`preview-usdc` and `preview-usdt` are no longer customer assets. The Avalanche preview entry stays out of sync. `TransactionEngine` still refuses a send when the ticker is not the native asset of the selected network.
 
-No ERC20, TRC20, BEP20, or SPL transfer encoder was added. Token balances are not read from the chain. A name in the catalog is not a working transfer.
+Read-only balances exist for ERC20, BEP20, TRC20 USDT, and SPL USDT and USDC. A failed read stays unavailable. No token transfer encoder was added. A future SPL test transfer still needs mint checks, recipient token-account creation, exact token units, a separate SOL fee check, the same journal, and history reconciliation. That broadcast is not enabled.
 
 ## Standards that are prepared, not enabled
 
 | Standard         | Network                | Fee asset                 | Status                                                              |
 | ---------------- | ---------------------- | ------------------------- | ------------------------------------------------------------------- |
 | Native           | The six networks above | The same asset            | Solana local broadcast exists only in the QA lane. It was not used. |
-| ERC20            | Ethereum               | ETH                       | Not implemented.                                                    |
-| TRC20            | Tron                   | TRX, bandwidth, or energy | Not implemented.                                                    |
-| BEP20            | BNB Smart Chain        | BNB                       | Not implemented.                                                    |
-| SPL              | Solana                 | SOL                       | Not implemented. Token-2022 is not claimed.                         |
-| ERC20-compatible | Polygon                | POL                       | Not implemented.                                                    |
+| ERC20            | Ethereum               | ETH                       | Balance only. Transfer is not enabled.                              |
+| TRC20            | Tron                   | TRX, bandwidth, or energy | USDT balance only. Transfer is not enabled.                         |
+| BEP20            | BNB Smart Chain        | BNB                       | Balance only. Binance-Peg USDT uses 18 decimals.                    |
+| SPL              | Solana                 | SOL                       | USDT and USDC balance only. Token-2022 is not claimed.              |
+| ERC20-compatible | Polygon                | POL                       | USDT, native USDC, and bridged USDC.e balances only.                |
 
 An address that looks like an Ethereum address does not choose among Ethereum, BNB Smart Chain, and Polygon. The selected network has to match.
 

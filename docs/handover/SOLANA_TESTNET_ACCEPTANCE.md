@@ -28,7 +28,7 @@ Biometric cancellation and passcode fallback were not exercised on the QA app.
 
 ## Still required before a Solana send
 
-The source now has a file journal, a genesis-hash gate, and an exact-message fee check. Those corrections are not in the installed QA APK. That APK was not replaced. The local validator was not running, so the integration test was skipped rather than passed. No transaction was broadcast.
+The QA APK from `32de0bd` is installed beside v37. It contains the file journal, the genesis-hash gate, the exact-message fee check, and the read-only token balance code. The local validator was not started. No disposable wallet was created in this pass, and no transaction was broadcast. If the validator's genesis hash is not `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, the runtime gate will refuse to sign. A new hash needs a separate approval.
 
 1. Install a QA build that contains those corrections, beside v37, without clearing either application's data.
 2. Unlock the phone.

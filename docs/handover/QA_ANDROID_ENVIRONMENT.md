@@ -49,4 +49,10 @@ The phone lock screen was up, so the QA welcome screen was not captured. No reco
 SHA-256 `FF536063DEBC76B59BB0C5501135DF22AC3CC8AB8CE73F1432ECE820CBFD4A98`  
 85.2 MB. The v35, v36, and v37 APKs were not overwritten.
 
-The later transaction-safety source changes are not in this APK. A replacement QA APK was not built in that pass, and this file was not overwritten.
+A later QA APK was built from `32de0bd` and saved separately. The original file above was not overwritten.
+
+`E:\AuvoraPortable\Release\QA\Solana\qa-32de0bd\auvora-wallet-qa-32de0bd.apk`  
+SHA-256 `813E02CAC36B7E0A1DE6174127B52F5B2A98DB58036933B2C0237819F1848495`  
+89,783,703 bytes. Package `com.auvora.auvora_wallet.qa`, label Auvora Wallet QA, versionName `1.0.0-alpha.7`, versionCode 37. Signer SHA-256 `4ccddc5af136206652c2e8cfeb6c9eae6d7231c5d290d79bb2efdf8e1be2da54`, the same debug certificate as the previous QA APK. The build used `-PauvoraQa=true`, testnet, local Solana, and testnet broadcast enabled. EVM, Bitcoin, and Tron broadcast defines stayed off.
+
+It was installed with `adb install -r` on 2026-12-09. QA `firstInstallTime` stayed `2026-12-09 17:53:32` and `lastUpdateTime` became `2026-12-09 21:14:16`. Production `lastUpdateTime` stayed `2026-12-09 02:24:09`. Neither application's data was cleared.
