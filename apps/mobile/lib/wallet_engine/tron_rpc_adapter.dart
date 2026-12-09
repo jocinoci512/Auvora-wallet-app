@@ -12,7 +12,9 @@ import 'blockchain_adapter.dart';
 import 'evm_json_rpc.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
+import 'token_balance.dart';
 import 'tron_testnet_broadcast.dart';
+import 'verified_token_catalog.dart';
 
 class TronRpcBlockchainAdapter implements BlockchainAdapter {
   TronRpcBlockchainAdapter({
@@ -64,7 +66,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
   }) async {
     if (assetSymbol.toUpperCase() != 'TRX') {
-      throw ArgumentError('Tron adapter does not support $assetSymbol');
+      return _tokenBalance(address.address, assetSymbol);
     }
 
     try {
@@ -94,6 +96,44 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     } catch (_) {
       throw RpcBalanceException('Tron balance is unavailable.', endpoint: _baseUrl);
     }
+  }
+
+  Future<double> _tokenBalance(String owner, String symbol) async {
+    final token = VerifiedTokenCatalog.tokens.where(
+      (item) => item.network == 'tron' && item.symbol.toUpperCase() == symbol.toUpperCase() && item.standard == 'TRC20',
+    );
+    if (token.length != 1) {
+      throw RpcBalanceException('Token balance is not available for $symbol on Tron.');
+    }
+    final parameter = tronBalanceOfParameter(owner);
+    final response = await _http.post(
+      Uri.parse('$_baseUrl/wallet/triggerconstantcontract'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'owner_address': owner,
+        'contract_address': token.single.contractOrMint,
+        'function_selector': 'balanceOf(address)',
+        'parameter': parameter,
+        'visible': true,
+      }),
+    ).timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      throw RpcBalanceException('Tron token balance is unavailable.');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw RpcBalanceException('Tron token balance response was invalid.');
+    }
+    final result = decoded['result'];
+    if (result is Map && result['result'] == false) {
+      throw RpcBalanceException('Tron token balance response was invalid.');
+    }
+    final constant = decoded['constant_result'];
+    if (constant is! List || constant.isEmpty || constant.first is! String) {
+      throw RpcBalanceException('Tron token balance response was invalid.');
+    }
+    final minor = decodeUint256(constant.first as String);
+    return double.parse(formatTokenUnits(minor, token.single.decimals));
   }
 
   @override

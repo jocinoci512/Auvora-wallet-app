@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -207,10 +208,41 @@ class FileIntentKeyValue implements IntentKeyValue {
   String? getString(String key) {
     final file = _file(key);
     final backup = File('${file.path}.bak');
-    if (file.existsSync()) return file.readAsStringSync();
-    if (backup.existsSync()) return backup.readAsStringSync();
+    if (file.existsSync()) return _openSealed(file.readAsStringSync());
+    if (backup.existsSync()) return _openSealed(backup.readAsStringSync());
     return null;
   }
+
+  static String _seal(String body) {
+    final checksum = sha256.convert(utf8.encode(body)).toString();
+    return jsonEncode({'checksum': checksum, 'body': body});
+  }
+
+  static String _openSealed(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['checksum'] is String && decoded['body'] is String) {
+        final body = decoded['body'] as String;
+        final checksum = sha256.convert(utf8.encode(body)).toString();
+        if (checksum != decoded['checksum']) {
+          throw TransferIntentPersistenceException(
+            'A stored transfer record is unreadable. It was not deleted or replaced.',
+          );
+        }
+        return body;
+      }
+    } on TransferIntentPersistenceException {
+      rethrow;
+    } catch (_) {
+      throw TransferIntentPersistenceException(
+        'A stored transfer record is unreadable. It was not deleted or replaced.',
+      );
+    }
+    return raw;
+  }
+
+  /// Test hook. When set, the temporary file is flushed and the replacement is not performed.
+  bool stopAfterFlush = false;
 
   @override
   Future<bool> setString(String key, String value) async {
@@ -218,18 +250,32 @@ class FileIntentKeyValue implements IntentKeyValue {
     final file = _file(key);
     final temporary = File('${file.path}.tmp');
     final backup = File('${file.path}.bak');
-    await temporary.writeAsString(value, flush: true);
-    if (file.existsSync()) {
-      if (backup.existsSync()) backup.deleteSync();
-      file.renameSync(backup.path);
+    final encoded = _seal(value);
+    try {
+      final handle = await temporary.open(mode: FileMode.write);
+      await handle.truncate(0);
+      await handle.writeFrom(utf8.encode(encoded));
+      await handle.flush();
+      await handle.close();
+    } on FileSystemException {
+      throw TransferIntentPersistenceException(
+        'The transfer record could not be saved. Nothing was signed.',
+      );
     }
-    temporary.renameSync(file.path);
-    if (backup.existsSync()) {
-      try {
-        backup.deleteSync();
-      } catch (_) {
-        // The new file is already in place.
+    if (stopAfterFlush) return false;
+    try {
+      if (file.existsSync() && Platform.isWindows) {
+        if (backup.existsSync()) backup.deleteSync();
+        file.renameSync(backup.path);
+        temporary.renameSync(file.path);
+        if (backup.existsSync()) backup.deleteSync();
+      } else {
+        temporary.renameSync(file.path);
       }
+    } on FileSystemException {
+      throw TransferIntentPersistenceException(
+        'The transfer record could not be saved. Nothing was signed.',
+      );
     }
     return file.existsSync();
   }

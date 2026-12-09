@@ -269,6 +269,24 @@ void main() {
     expect(next.state, TransferIntentState.unknown);
   });
 
+  test('a flushed journal write that is not replaced keeps the previous record', () async {
+    final directory = Directory.systemTemp.createTempSync('auvora-journal-crash');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final files = FileIntentKeyValue(directory);
+    final store = TransferIntentStore(files);
+    final saved = await store.save(sample(state: TransferIntentState.submitting, reference: 'sig'));
+    files.stopAfterFlush = true;
+    expect(
+      store.save(saved.copyWith(state: TransferIntentState.confirmed)),
+      throwsA(isA<TransferIntentPersistenceException>()),
+    );
+    expect((await store.read('intent-a'))?.state, TransferIntentState.submitting);
+    final record = directory.listSync().whereType<File>().singleWhere((file) => file.path.endsWith('.json'));
+    record.writeAsStringSync('{"checksum":"00","body":"{}"}');
+    expect(store.read('intent-a'), throwsA(isA<TransferIntentPersistenceException>()));
+    expect(record.existsSync(), isTrue);
+  });
+
   test('a mismatched Solana validator identity is refused', () {
     expect(
       () => SolanaQaIdentity.assertAccepted(

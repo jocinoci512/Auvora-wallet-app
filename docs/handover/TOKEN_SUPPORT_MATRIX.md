@@ -1,7 +1,7 @@
 # Token support matrix
 
 **Date:** 2026-12-09  
-**Status:** identities recorded. EVM metadata was read through the Alchemy CLI. Token balances and transfers are not live in the wallet.
+**Status:** read-only balances are implemented for the rows below. Transfers are not enabled. Tron uses `triggerconstantcontract` `balanceOf`. Solana sums SPL token accounts for one mint. EVM `balanceOf` still checks the chain id before trusting the result. An invalid response stays unavailable.
 
 Sources used for the published identifiers: Tether's supported-protocol list (https://tether.to/en/supported-protocols/) and Circle's developer documentation (https://developers.circle.com/). On 2026-12-09 the Alchemy CLI read metadata for the Ethereum, BNB, and Polygon rows. Those reads confirmed the decimals in this table. Alchemy named the BNB contract "Tether USD" and the bridged Polygon contract symbol `USDCE`. The BNB row stays pegged, and the bridged row stays separate from native Polygon USDC. Solana mint decimals and the Tron TRC20 contract were not read back in this pass. A spot USDT price was `0.99969`, so a stablecoin is not treated as exactly one dollar. Do not treat this table as proof that a balance or a transfer works.
 

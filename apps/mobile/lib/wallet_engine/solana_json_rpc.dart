@@ -46,6 +46,14 @@ class SolanaJsonRpcClient {
     return _map(result, 'getVersion');
   }
 
+  Future<Object?> getTokenAccountsByOwner(String rpcUrl, String owner, String mint) async {
+    return _call(rpcUrl, 'getTokenAccountsByOwner', [
+      owner,
+      {'mint': mint},
+      const {'encoding': 'jsonParsed', 'commitment': 'confirmed'},
+    ]);
+  }
+
   Future<int> getBalance(String rpcUrl, String address) async {
     final result = await _call(rpcUrl, 'getBalance', [
       address,

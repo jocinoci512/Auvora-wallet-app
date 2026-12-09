@@ -11,6 +11,8 @@ import 'blockchain_adapter.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
 import 'solana_json_rpc.dart';
+import 'token_balance.dart';
+import 'verified_token_catalog.dart';
 import 'solana_qa_identity.dart';
 import 'solana_testnet_broadcast.dart';
 
@@ -56,8 +58,19 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
   }) async {
     if (assetSymbol.toUpperCase() != 'SOL') {
-      throw SolanaRpcException(
-          'Token balance RPC not available for $assetSymbol.');
+      final matches = VerifiedTokenCatalog.tokens.where(
+        (token) =>
+            token.network == 'solana' &&
+            token.symbol.toUpperCase() == assetSymbol.toUpperCase() &&
+            token.standard == 'SPL',
+      );
+      if (matches.length != 1) {
+        throw SolanaRpcException('Token balance RPC not available for $assetSymbol.');
+      }
+      final token = matches.single;
+      final result = await _rpc.getTokenAccountsByOwner(_rpcUrl, address.address, token.contractOrMint);
+      final minor = splMintBalance(rpcResult: result, mint: token.contractOrMint);
+      return double.parse(formatTokenUnits(minor, token.decimals));
     }
     final lamports = await _rpc.getBalance(_rpcUrl, address.address);
     return lamports / 1000000000;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../portfolio/models.dart';
 import '../../portfolio/portfolio_controller.dart';
 import '../../theme/aether_theme.dart';
 import '../../wallet_engine/price_service.dart';
@@ -47,6 +48,20 @@ class AssetsTab extends StatelessWidget {
                       label: const Text('Hide zero'),
                       selected: p.hideZeroBalances,
                       onSelected: p.setHideZero,
+                    ),
+                    FilterChip(
+                      label: const Text('All networks'),
+                      selected: p.assetNetworkFilter == null,
+                      onSelected: (_) => p.setAssetNetworkFilter(null),
+                    ),
+                    ...AssetNetwork.values.map(
+                      (network) => FilterChip(
+                        label: Text(network.label),
+                        selected: p.assetNetworkFilter == network,
+                        onSelected: (_) => p.setAssetNetworkFilter(
+                          p.assetNetworkFilter == network ? null : network,
+                        ),
+                      ),
                     ),
                     ...AssetSort.values.map((s) {
                       final label = switch (s) {
@@ -127,7 +142,7 @@ class AssetsTab extends StatelessWidget {
                                   ],
                                 ),
                                 Text(
-                                  '${asset.ticker} · ${asset.network.label}',
+                                  '${asset.ticker} · ${asset.network.label}${asset.ticker == asset.network.short ? '' : ' · Balance only'}',
                                   style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13),
                                 ),
                               ],

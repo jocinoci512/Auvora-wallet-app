@@ -33,6 +33,7 @@ class PortfolioController extends ChangeNotifier {
   String? lastSyncError;
   bool hideBalances = false;
   bool hideZeroBalances = false;
+  AssetNetwork? assetNetworkFilter;
   bool emptyMode = false;
   Set<String> favorites = {};
   Set<String> pinned = {};
@@ -225,6 +226,11 @@ class PortfolioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAssetNetworkFilter(AssetNetwork? value) {
+    assetNetworkFilter = value;
+    notifyListeners();
+  }
+
   Future<void> setHideZero(bool value) async {
     hideZeroBalances = value;
     final prefs = await SharedPreferences.getInstance();
@@ -365,7 +371,10 @@ class PortfolioController extends ChangeNotifier {
     if (snap == null) return const [];
     var list = [...snap.assets];
     if (hideZeroBalances) {
-      list = list.where((a) => a.balance > 0).toList();
+      list = list.where((a) => a.balanceUnavailable || a.balance > 0).toList();
+    }
+    if (assetNetworkFilter != null) {
+      list = list.where((a) => a.network == assetNetworkFilter).toList();
     }
     final q = assetQuery.trim().toLowerCase();
     if (q.isNotEmpty) {

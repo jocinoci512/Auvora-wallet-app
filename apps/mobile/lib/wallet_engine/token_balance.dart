@@ -1,3 +1,4 @@
+import '../connections/tron_local_signer.dart';
 import 'verified_token_catalog.dart';
 
 /// ERC-20 `balanceOf(address)` calldata. The address is the holder, not the token.
@@ -29,6 +30,57 @@ String formatTokenUnits(BigInt minor, int decimals) {
   fraction = fraction.replaceFirst(RegExp(r'0+$'), '');
   final text = fraction.isEmpty ? '$whole' : '$whole.$fraction';
   return negative ? '-$text' : text;
+}
+
+/// ABI argument for Tron `balanceOf(address)`. The 0x41 prefix is not part of the 20-byte address word.
+String tronBalanceOfParameter(String ownerBase58) {
+  final hex21 = TronLocalSigner.addressToHex(ownerBase58);
+  if (!hex21.startsWith('41') || hex21.length != 42) {
+    throw const FormatException('Invalid Tron address');
+  }
+  return hex21.substring(2).padLeft(64, '0');
+}
+
+/// Official SPL Token program. Token-2022 accounts are not included.
+const splTokenProgramId = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5x';
+
+/// Sums raw amounts for one mint. An empty account list is a confirmed zero.
+/// A missing or invalid body is unavailable and must not be treated as zero.
+BigInt splMintBalance({
+  required Object? rpcResult,
+  required String mint,
+}) {
+  if (rpcResult is! Map) {
+    throw const FormatException('Invalid token account response');
+  }
+  final value = rpcResult['value'];
+  if (value is! List) {
+    throw const FormatException('Invalid token account response');
+  }
+  var total = BigInt.zero;
+  for (final entry in value) {
+    if (entry is! Map) throw const FormatException('Invalid token account');
+    final account = entry['account'];
+    if (account is! Map) throw const FormatException('Invalid token account');
+    if (account['owner'] != splTokenProgramId) {
+      throw const FormatException('Unexpected token program');
+    }
+    final data = account['data'];
+    if (data is! Map) throw const FormatException('Invalid token account data');
+    final parsed = data['parsed'];
+    if (parsed is! Map) throw const FormatException('Invalid token account data');
+    final info = parsed['info'];
+    if (info is! Map) throw const FormatException('Invalid token account data');
+    if (info['mint'] != mint) {
+      throw const FormatException('Token account mint does not match');
+    }
+    final amount = info['tokenAmount'];
+    if (amount is! Map || amount['amount'] is! String) {
+      throw const FormatException('Invalid token amount');
+    }
+    total += BigInt.parse(amount['amount'] as String);
+  }
+  return total;
 }
 
 VerifiedTokenIdentity? verifiedEvmToken({
