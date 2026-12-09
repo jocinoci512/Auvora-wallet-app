@@ -19,7 +19,7 @@ void main() {
     expect(ReleaseConfig.isAlpha, isTrue);
     expect(ReleaseConfig.isReleaseCandidate, isFalse);
     expect(ReleaseConfig.releaseChannel, 'alpha');
-    expect(ReleaseConfig.marketingVersion, '1.0.0-alpha.6');
+    expect(ReleaseConfig.marketingVersion, '1.0.0-alpha.7');
     expect(ReleaseConfig.buildLabel, 'Version 1.0');
     expect(ReleaseConfig.fundingBlockedMessage.toLowerCase(), contains('temporarily unavailable'));
     expect(
