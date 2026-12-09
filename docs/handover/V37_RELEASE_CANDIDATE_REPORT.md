@@ -98,6 +98,25 @@ Account, vault backup to the server, and session success remain blocked while `a
 
 Production web remains deployment `dpl_WTDQhHo5vmCMx6AtZmLZd3K5n2dw` at commit `8c7bc2b`, Next.js 15.5.24. Production admin remains `dpl_3TpAfmvFUXAZFrffJ8iWPRVoUydK` at `8fc2be7`. The isolated Next.js 15.5.29 hotfix and the Zod 4 assessment were not merged and were not deployed. Dependabot on the default branch was last counted at 115 open alerts. That count was not redone in this pass, and production was not patched.
 
+## GitHub
+
+`development/v36` was pushed from `64fcb50` to `16e973423dc2b61ce58f6d5bb04fe647f8760453`. `main` was not pushed. No tag was created. No force-push was used.
+
+The three new commits touch `apps/mobile` and `docs/handover` only. They do not touch `apps/web`, `apps/admin`, `apps/docs`, `packages/`, `pnpm-lock.yaml`, `package.json`, or `turbo.json`.
+
+Vercel created six preview records for the tip `16e9734`. Every record has no production target. At the time they were read, four were `CANCELED` and two were still `QUEUED`:
+
+- web `dpl_GvMLMo9WoMBviGyVyrNzcJ5aKE4J` (queued, target null)
+- admin staging `dpl_84xvc8qVcC6XiyRwpYCAoWR6uDXt` (queued, target null)
+- web staging `dpl_9tChwawzJ9BzhtRWFLmrghdCDaGA` (canceled)
+- `auvora-web-staging` `dpl_AAAGoEnFnUQLSsHr5o27MgGhF6eh` (canceled)
+- admin `dpl_H2HQwPNKVQwbarfqbS8dkc8HuJfx` (canceled)
+- `auvora-admin-staging` `dpl_EejjabEAYBbZfB3tYGfuSci9qnGs` (canceled)
+
+The version commit and the pairing-copy commit had no deployment records of their own. Production web and admin were not replaced by this push. GitHub still reports 115 Dependabot alerts on the default branch (7 critical, 52 high, 52 moderate, 4 low).
+
+A new git bundle is `E:\AuvoraPortable\Release\GitBackups\auvora-v37-rc-2026-12-09.bundle` (8,114,488 bytes). It contains `development/v36` at `16e9734`, the hotfix at `5de0c43`, the Zod branch at `de193fc`, and `main` at `8c7bc2b`. `git bundle verify` said the history is complete. It is on the same E: drive as the checkout, so it does not protect against loss of that drive. Older bundles were kept.
+
 ## Play blockers
 
 This candidate is not a Play submission.
