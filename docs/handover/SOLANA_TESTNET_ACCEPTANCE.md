@@ -28,7 +28,13 @@ Biometric cancellation and passcode fallback were not exercised on the QA app.
 
 ## Still required before a Solana send
 
-The QA APK from `32de0bd` is installed beside v37. It contains the file journal, the genesis-hash gate, the exact-message fee check, and the read-only token balance code. The local validator was not started. No disposable wallet was created in this pass, and no transaction was broadcast. If the validator's genesis hash is not `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, the runtime gate will refuse to sign. A new hash needs a separate approval.
+On 2026-12-09 the owner created a disposable wallet in Auvora Wallet QA and confirmed Home was visible. The phrase and passcode were not captured.
+
+The cached validator was started on `127.0.0.1:8899` only. `getVersion` was solana-core `2.3.7`. `getGenesisHash` was `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, the approved hash. `adb reverse tcp:8899 tcp:8899` was set. No airdrop was made and no transaction was broadcast.
+
+Receive says receiving is unavailable. There is no deposit address, QR code, copy, or share. The disposable Solana address was therefore not available for a local-validator airdrop. Send shows "Sending is not broadcast in this release" because `liveBroadcastEnabled` is false, including while the QA banner says local Solana broadcast is on. The transfer was not submitted.
+
+After a restart the app asked to unlock. Cancelling that prompt returned to Home without a passcode screen. Passcode fallback was not demonstrated. Invalid-phrase import was not run, because that would require the phrase and a second profile. The v37 wallet was not opened.
 
 1. Install a QA build that contains those corrections, beside v37, without clearing either application's data.
 2. Unlock the phone.
