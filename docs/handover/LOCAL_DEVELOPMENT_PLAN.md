@@ -5,7 +5,7 @@
 
 ## QA Solana validator
 
-On 2026-12-09 the cached Solana test validator was started from this checkout on `127.0.0.1:8899` only. `getGenesisHash` was `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, not the public mainnet genesis. It was stopped after the identity check. No transfer was broadcast. Postgres and Redis stayed on `127.0.0.1`. The later Alchemy and transaction-safety pass did not start the validator again and did not call Alchemy.
+On 2026-12-09 the cached Solana test validator was started from this checkout on `127.0.0.1:8899` only. `getGenesisHash` was `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, not the public mainnet genesis. It was stopped after the identity check. No transfer was broadcast. Postgres and Redis stayed on `127.0.0.1`. The later Alchemy and transaction-safety pass did not start the validator again and did not call Alchemy. The verified bundle for that pass is `E:\AuvoraPortable\Release\GitBackups\auvora-alchemy-safety-2026-12-09.bundle`. It includes `development/v36`, `hotfix/next-15.5.29`, `research/zod-4-assessment`, and `main`. A copy that exists only on E: does not protect against loss of that drive.
 
 ## Local stack after Stage A
 
