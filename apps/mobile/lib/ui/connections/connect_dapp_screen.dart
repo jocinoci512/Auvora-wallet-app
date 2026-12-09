@@ -52,6 +52,10 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
   }
 
   Future<void> _submit(String raw, ConnectionMethod method) async {
+    if (!context.read<ConnectionsController>().isLiveRelay) {
+      setState(() => _error = 'WalletConnect is not available in this release.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -88,6 +92,10 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
   }
 
   Future<void> _scanQr() async {
+    if (!context.read<ConnectionsController>().isLiveRelay) {
+      setState(() => _error = 'WalletConnect is not available in this release.');
+      return;
+    }
     final status = await Permission.camera.request();
     if (!status.isGranted) {
       setState(() => _error = 'Camera access is needed to scan a WalletConnect QR.');
@@ -113,9 +121,16 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
         children: [
           Text('Pair safely', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 6),
-          const Text(
-            'Scan a QR, paste a WalletConnect URI, or enter a desktop pairing code. Every connection still needs your approval — never auto-approved.',
-            style: TextStyle(color: AetherColors.muted, height: 1.45),
+          Consumer<ConnectionsController>(
+            builder: (context, c, _) {
+              final live = c.isLiveRelay;
+              return Text(
+                live
+                    ? 'Scan a QR, paste a WalletConnect URI, or enter a desktop pairing code. Every connection still needs your approval — never auto-approved.'
+                    : 'WalletConnect is not available in this release. Scanning, pasting a URI, and desktop pairing stay off.',
+                style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
+              );
+            },
           ),
           const SizedBox(height: 12),
           Consumer<ConnectionsController>(
@@ -130,10 +145,15 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
             },
           ),
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _busy || _scanning ? null : _scanQr,
-            icon: const Icon(Icons.qr_code_scanner_rounded),
-            label: Text(_scanning ? 'Opening camera…' : 'Scan QR code'),
+          Consumer<ConnectionsController>(
+            builder: (context, c, _) {
+              final live = c.isLiveRelay;
+              return FilledButton.icon(
+                onPressed: !live || _busy || _scanning ? null : _scanQr,
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                label: Text(_scanning ? 'Opening camera…' : 'Scan QR code'),
+              );
+            },
           ),
           const SizedBox(height: 24),
           Text('Paste connection URI', style: Theme.of(context).textTheme.titleMedium),
@@ -148,11 +168,13 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          OutlinedButton(
-            onPressed: _busy
-                ? null
-                : () => _submit(_uriCtrl.text, ConnectionMethod.walletConnectUri),
-            child: const Text('Review connection'),
+          Consumer<ConnectionsController>(
+            builder: (context, c, _) => OutlinedButton(
+              onPressed: !c.isLiveRelay || _busy
+                  ? null
+                  : () => _submit(_uriCtrl.text, ConnectionMethod.walletConnectUri),
+              child: const Text('Review connection'),
+            ),
           ),
           const SizedBox(height: 24),
           Text('Desktop pairing code', style: Theme.of(context).textTheme.titleMedium),
@@ -161,16 +183,18 @@ class _ConnectDappScreenState extends State<ConnectDappScreen> {
             controller: _pairCtrl,
             textCapitalization: TextCapitalization.characters,
             decoration: const InputDecoration(
-              hintText: 'AUVR-7K2M',
+              hintText: 'Code shown on the other device',
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 10),
-          OutlinedButton(
-            onPressed: _busy
-                ? null
-                : () => _submit(_pairCtrl.text, ConnectionMethod.desktopPairing),
-            child: const Text('Pair with desktop'),
+          Consumer<ConnectionsController>(
+            builder: (context, c, _) => OutlinedButton(
+              onPressed: !c.isLiveRelay || _busy
+                  ? null
+                  : () => _submit(_pairCtrl.text, ConnectionMethod.desktopPairing),
+              child: const Text('Pair with desktop'),
+            ),
           ),
           if (internalDemoControlsVisible()) ...[
             TextButton(
