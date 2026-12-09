@@ -51,14 +51,7 @@ Future<void> main() async {
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.transparent,
-    ),
-  );
-
+  // Status-bar icon color follows the active theme inside MaterialApp.
   // Never block first frame on Reown WalletKit (can take many seconds on
   // Android). Preview shell is instant; live upgrade runs after first paint.
   // Never log WC_PROJECT_ID value. Never inject Alchemy key here.
@@ -397,7 +390,16 @@ class _AuvoraAppState extends State<AuvoraApp> {
                 : Locale(prefs.locale.languageCode, prefs.locale.regionCode),
             builder: (context, child) {
               final media = MediaQuery.of(context);
-              return MediaQuery(
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+                  statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+                ),
+                child: MediaQuery(
                 data: media.copyWith(
                   textScaler: TextScaler.linear(
                     (media.textScaler.scale(1.0) * scale).clamp(0.85, 1.6),
@@ -418,6 +420,7 @@ class _AuvoraAppState extends State<AuvoraApp> {
                         child: child ?? const SizedBox.shrink()),
                   ),
                 ),
+              ),
               );
             },
             home: const UpdateAwareShell(),

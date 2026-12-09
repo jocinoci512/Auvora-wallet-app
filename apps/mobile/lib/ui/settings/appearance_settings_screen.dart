@@ -19,9 +19,9 @@ class AppearanceSettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          const Text(
+          Text(
             'Theme, language, and formats update on this device. Recovery-phrase words stay BIP-39 English.',
-            style: TextStyle(color: AetherColors.muted, height: 1.45),
+            style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
           ),
           const SizedBox(height: 16),
           Text(AuvoraStrings.lookup('appearance.theme'), style: Theme.of(context).textTheme.titleMedium),
@@ -46,7 +46,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             AuvoraStrings.lookup('appearance.accent_hint'),
-            style: const TextStyle(color: AetherColors.muted, fontSize: 13, height: 1.4),
+            style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -64,9 +64,9 @@ class AppearanceSettingsScreen extends StatelessWidget {
           const SizedBox(height: 20),
           Text('Language', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'App language is separate from your BIP-39 recovery phrase. Recovery words stay English so the wallet can be restored in any compatible client.',
-            style: TextStyle(color: AetherColors.muted, fontSize: 13, height: 1.4),
+            style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(

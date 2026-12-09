@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Aether Mist / Lagoon — mobile adaptation of the web design system.
 abstract final class AetherColors {
@@ -6,7 +7,8 @@ abstract final class AetherColors {
   static const mistDeep = Color(0xFFDEE8E3);
   static const ink = Color(0xFF102D32);
   static const muted = Color(0xFF49605E);
-  static const mutedOnDark = Color(0xFFB9F4D7);
+  /// Neutral secondary text. Mint stays an accent, not body copy on dark surfaces.
+  static const mutedOnDark = Color(0xFFC5D0CE);
   static const lagoon = Color(0xFF087F75);
   static const lagoonDeep = Color(0xFF102D32);
   static const lagoonSoft = Color(0xFF087F75);
@@ -14,7 +16,9 @@ abstract final class AetherColors {
   static const surface = Color(0xFFFFFFFF);
   static const surfaceDark = Color(0xFF163036);
   static const danger = Color(0xFFB42318);
+  static const dangerOnDark = Color(0xFFFFB4A8);
   static const success = Color(0xFF067647);
+  static const successOnDark = Color(0xFF8EE4B0);
   static const warn = Color(0xFFB54708);
   static const border = Color(0xFFDEE8E3);
   static const borderDark = Color(0xFF2A454A);
@@ -22,6 +26,14 @@ abstract final class AetherColors {
   /// Brightness-aware secondary text for WCAG-friendly contrast.
   static Color mutedFor(BuildContext context) {
     return mutedForBrightness(Theme.of(context).brightness);
+  }
+
+  static Color successFor(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark ? successOnDark : success;
+  }
+
+  static Color dangerFor(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark ? dangerOnDark : danger;
   }
 
   static Color mutedForBrightness(Brightness brightness) {
@@ -97,19 +109,6 @@ ThemeData buildAetherTheme({
       titleMedium: body.titleMedium?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.1),
       labelLarge: body.labelLarge?.copyWith(fontWeight: FontWeight.w600),
     ),
-    appBarTheme: AppBarTheme(
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      centerTitle: false,
-      backgroundColor: Colors.transparent,
-      foregroundColor: colorScheme.onSurface,
-      titleTextStyle: display.titleLarge?.copyWith(
-        color: colorScheme.onSurface,
-        fontWeight: FontWeight.w700,
-        fontSize: 22,
-        letterSpacing: -0.3,
-      ),
-    ),
     navigationBarTheme: NavigationBarThemeData(
       height: 68,
       elevation: 0,
@@ -170,7 +169,33 @@ ThemeData buildAetherTheme({
         vertical: largeTouchTargets ? 10 : 8,
       ),
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      backgroundColor: isDark ? const Color(0xFF232A33) : Colors.white,
+      selectedColor: primary.withValues(alpha: isDark ? 0.38 : 0.16),
+      checkmarkColor: onSurface,
+      labelStyle: TextStyle(color: onSurface, fontWeight: FontWeight.w600),
+      secondaryLabelStyle: TextStyle(color: onSurface, fontWeight: FontWeight.w700),
+      side: BorderSide(color: border),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    appBarTheme: AppBarTheme(
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      backgroundColor: Colors.transparent,
+      foregroundColor: colorScheme.onSurface,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      ),
+      titleTextStyle: display.titleLarge?.copyWith(
+        color: colorScheme.onSurface,
+        fontWeight: FontWeight.w700,
+        fontSize: 22,
+        letterSpacing: -0.3,
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
