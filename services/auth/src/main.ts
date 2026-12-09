@@ -51,10 +51,17 @@ async function bootstrap(): Promise<void> {
   }
 
   app.enableShutdownHooks();
-  await app.listen(env.PORT);
+  // Leave host unset unless HOST is provided. Railway keeps the platform bind.
+  // Local runs set HOST=127.0.0.1 so the process is not published on every interface.
+  if (env.HOST) {
+    await app.listen(env.PORT, env.HOST);
+  } else {
+    await app.listen(env.PORT);
+  }
 
   const logger = app.get(Logger);
-  logger.log(`${env.SERVICE_NAME} listening on port ${env.PORT}`, 'Bootstrap');
+  const bind = env.HOST ? `${env.HOST}:${env.PORT}` : `*:${env.PORT}`;
+  logger.log(`${env.SERVICE_NAME} listening on ${bind}`, 'Bootstrap');
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.log(`Received ${signal}, shutting down`, 'Bootstrap');

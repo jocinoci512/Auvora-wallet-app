@@ -22,6 +22,24 @@ describe('auth env schema — origin / cookie / CORS production config', () => {
     expect(env.APP_PUBLIC_URL).toBe('http://localhost:3000');
     expect(env.corsOrigins).toEqual(['http://localhost:3000', 'http://localhost:3001']);
     expect(env.COOKIE_SECURE).toBe(false);
+    expect(env.HOST).toBeUndefined();
+  });
+
+  it('binds only when HOST is set and ignores an empty HOST', () => {
+    const set = loadEnv({
+      ...base,
+      NODE_ENV: 'development',
+      APP_PUBLIC_URL: 'http://127.0.0.1:3000',
+      HOST: '127.0.0.1',
+    });
+    expect(set.HOST).toBe('127.0.0.1');
+    const empty = loadEnv({
+      ...base,
+      NODE_ENV: 'development',
+      APP_PUBLIC_URL: 'http://127.0.0.1:3000',
+      HOST: '',
+    });
+    expect(empty.HOST).toBeUndefined();
   });
 
   it('accepts production apex + www + admin allowlist with Secure cookies and host-only domain', () => {

@@ -8,6 +8,11 @@ import {
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /** Optional bind host. Leave unset on Railway so the process keeps the platform bind. */
+    HOST: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
     PORT: z.coerce.number().int().positive().default(4001),
     SERVICE_NAME: z.string().default('auth'),
     SERVICE_VERSION: z.string().default('0.1.0'),
