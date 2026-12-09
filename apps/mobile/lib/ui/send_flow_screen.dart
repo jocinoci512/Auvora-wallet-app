@@ -521,6 +521,14 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                     child: _StepDots(index: _stepIndex, total: total, animate: !reduce),
                   ),
+                  if (!ReleaseConfig.liveBroadcastEnabled)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: SoftBanner(
+                        tone: BannerTone.warn,
+                        message: 'Sending is not broadcast in this release. Nothing you prepare leaves this phone.',
+                      ),
+                    ),
                   if (_offline)
                     const Padding(
                       padding: EdgeInsets.fromLTRB(20, 0, 20, 8),

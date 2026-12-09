@@ -80,9 +80,9 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          const Text(
+          Text(
             'Developer and support only. Counters stay on this device. Keys and recovery phrases are never exported.',
-            style: TextStyle(color: AetherColors.muted, height: 1.45),
+            style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
           ),
           const SizedBox(height: 12),
           const SoftBanner(

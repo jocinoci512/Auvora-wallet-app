@@ -106,23 +106,23 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                     children: [
                 Text(
-                  fundingUnlocked ? 'Show this to the sender' : 'Receive (locked)',
+                  fundingUnlocked ? 'Show this to the sender' : 'Receiving is unavailable',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 6),
                 Text(
                   fundingUnlocked
                       ? 'Match the network exactly. A wrong network can permanently lose funds.'
-                      : 'Funding is locked for ${ReleaseConfig.buildLabel}. Addresses exist for derivation preview, but QR, copy, and share stay off.',
+                      : 'This release cannot show a deposit address, and sending is not enabled. Your keys stay on this device.',
                   style: TextStyle(color: AetherColors.mutedFor(context), height: 1.4),
                 ),
-                const SizedBox(height: 12),
-                SoftBanner(
-                  tone: fundingUnlocked ? BannerTone.warn : BannerTone.error,
-                  message: fundingUnlocked
-                      ? 'You’re receiving on $netLabel. Confirm the sender uses the same network.'
-                      : ReleaseConfig.fundingBlockedMessage,
-                ),
+                if (fundingUnlocked) ...[
+                  const SizedBox(height: 12),
+                  SoftBanner(
+                    tone: BannerTone.warn,
+                    message: 'You’re receiving on $netLabel. Confirm the sender uses the same network.',
+                  ),
+                ],
                 if (wallet.vaults.length > 1) ...[
                   const SizedBox(height: 12),
                   _kv(context, 'Wallet', walletLabel),
@@ -159,53 +159,26 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                 ),
                 const SizedBox(height: 14),
                 if (!fundingUnlocked) ...[
-                  const SoftBanner(
-                    tone: BannerTone.warn,
-                    message:
-                        'BIP32 / SLIP-0010 derivation is active. Off-device address verification is still required before funding unlocks.',
-                  ),
                   const SizedBox(height: 16),
                   Semantics(
-                    label: 'Receive funding locked. QR code and copy actions are disabled.',
+                    label: 'Receiving is locked. No deposit address, QR code, copy, or share is available.',
                     child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+                      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
                       decoration: BoxDecoration(
-                        color: AetherColors.danger.withValues(alpha: 0.06),
+                        color: AetherColors.lagoon.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AetherColors.danger.withValues(alpha: 0.35)),
+                        border: Border.all(color: AetherColors.lagoon.withValues(alpha: 0.35)),
                       ),
                       child: Column(
                         children: [
-                          Icon(Icons.lock_outline_rounded, size: 40, color: AetherColors.danger.withValues(alpha: 0.9)),
+                          Icon(Icons.lock_outline_rounded, size: 36, color: AetherColors.lagoon),
                           const SizedBox(height: 12),
-                          const Text(
-                            'Funding QR disabled',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                          ),
-                          const SizedBox(height: 8),
                           Text(
-                            'Copy and share stay off so testers cannot accidentally fund Alpha addresses.',
+                            ReleaseConfig.fundingBlockedMessage,
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: AetherColors.mutedFor(context), height: 1.4),
+                            style: const TextStyle(fontWeight: FontWeight.w700, height: 1.4),
                           ),
-                          if (address.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              'Derivation preview ($netLabel)',
-                              style: TextStyle(
-                                color: AetherColors.mutedFor(context),
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            SelectableText(
-                              ReleaseConfig.redactAddress(address),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 13, height: 1.4, fontWeight: FontWeight.w600),
-                            ),
-                          ],
                         ],
                       ),
                     ),

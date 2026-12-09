@@ -163,12 +163,10 @@ class _MobileHome extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: portfolio.isEmptyPortfolio
               ? _EmptyPortfolio(
-                  address: wallet.address ?? '',
+                  portfolio: portfolio,
+                  assets: snap?.assets ?? const [],
+                  balancesUnknown: snap?.assets.any((asset) => asset.balanceUnavailable) == true,
                   fundingUnlocked: ReleaseConfig.allowFundingAddresses,
-                  onReceive: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const ReceiveFlowScreen()),
-                  ),
-                  onBuy: () {},
                 )
               : _PortfolioHero(
                   portfolio: portfolio,
@@ -236,7 +234,7 @@ class _MobileHome extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: 20),
             child: _QuietEmpty(
               title: 'No moves yet',
-              body: 'Receive activity will appear here with a clear status.',
+              body: 'Transfers recorded on this device will show up here.',
             ),
           ),
         )
@@ -300,12 +298,12 @@ class _DesktopHome extends StatelessWidget {
         ),
         const SliverToBoxAdapter(child: VaultRecoveryApprovalBanner()),
         if (snap.isPreview)
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text(
                 'Some balances are still syncing. Dollar values are shown only when a price can be confirmed.',
-                style: TextStyle(color: AetherColors.muted, fontSize: 13),
+                style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13),
               ),
             ),
           ),
@@ -538,7 +536,7 @@ class _IntelligenceHomeStrip extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
                 line.text,
-                style: const TextStyle(height: 1.4, fontSize: 13, color: AetherColors.muted),
+                style: TextStyle(height: 1.4, fontSize: 13, color: AetherColors.mutedFor(context)),
               ),
             ),
         ],
@@ -691,7 +689,11 @@ class _PortfolioHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final up = snap.change24hPct >= 0;
-    final changeColor = up ? AetherColors.success : AetherColors.danger;
+    final changeColor = snap.totalUsd == 0
+        ? AetherColors.mutedFor(context)
+        : up
+            ? AetherColors.successFor(context)
+            : AetherColors.dangerFor(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final totalLabel = fiatUnconfirmed ? 'Unavailable' : portfolio.money(snap.totalUsd);
     return Semantics(
@@ -725,7 +727,7 @@ class _PortfolioHero extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Your money',
+                'Total balance',
                 style: TextStyle(
                   color: AetherColors.mutedFor(context),
                   fontSize: 13,
@@ -750,7 +752,9 @@ class _PortfolioHero extends StatelessWidget {
                     ? '•••• today'
                     : fiatUnconfirmed
                         ? 'Dollar value unavailable'
-                        : '${up ? '+' : ''}${snap.change24hPct.toStringAsFixed(2)}% · ${portfolio.money(snap.change24hUsd)} today',
+                        : snap.totalUsd == 0
+                            ? 'No holdings to value'
+                            : '${up ? '+' : ''}${snap.change24hPct.toStringAsFixed(2)}% · ${portfolio.money(snap.change24hUsd)} today',
                 style: TextStyle(
                   color: fiatUnconfirmed ? AetherColors.mutedFor(context) : changeColor,
                   fontWeight: FontWeight.w600,
@@ -758,13 +762,13 @@ class _PortfolioHero extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              if (!fiatUnconfirmed)
+              if (!fiatUnconfirmed && snap.totalUsd > 0)
                 ExcludeSemantics(
                   child: TrendChart(values: snap.trend7d, height: 64, color: AetherColors.lagoonSoft),
                 ),
               const SizedBox(height: 6),
               Text(
-                fiatUnconfirmed ? 'Price chart unavailable' : 'Last 7 days',
+                fiatUnconfirmed || snap.totalUsd == 0 ? 'Price chart unavailable' : 'Market, last 7 days',
                 style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
               ),
               const SizedBox(height: 16),
@@ -809,59 +813,113 @@ class _PortfolioHero extends StatelessWidget {
 
 class _EmptyPortfolio extends StatelessWidget {
   const _EmptyPortfolio({
-    required this.address,
+    required this.portfolio,
+    required this.assets,
+    required this.balancesUnknown,
     required this.fundingUnlocked,
-    required this.onReceive,
-    required this.onBuy,
   });
 
-  final String address;
+  final PortfolioController portfolio;
+  final List<AssetHolding> assets;
+  final bool balancesUnknown;
   final bool fundingUnlocked;
-  final VoidCallback onReceive;
-  final VoidCallback onBuy;
 
   @override
   Widget build(BuildContext context) {
-    final displayAddress = address.isEmpty
-        ? ''
-        : fundingUnlocked
-            ? (address.length > 14
-                ? '${address.substring(0, 8)}…${address.substring(address.length - 4)}'
-                : address)
-            : ReleaseConfig.redactAddress(address);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Your money', style: TextStyle(color: AetherColors.muted, fontSize: 13, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-        Text('\$0.00', style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 12),
-        Text(
-          fundingUnlocked ? 'Add funds to get started' : 'Your wallet is ready',
-          style: Theme.of(context).textTheme.titleMedium,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final total = portfolio.hideBalances
+        ? '••••'
+        : balancesUnknown
+            ? 'Balance unavailable'
+            : portfolio.money(0);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AetherColors.lagoon.withValues(alpha: isDark ? 0.34 : 0.16),
+            Theme.of(context).colorScheme.surface,
+          ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          fundingUnlocked
-              ? 'Your keys stay on this device. Receive crypto to fund your wallet.'
-              : 'Your keys stay on this device. Receive is temporarily unavailable.',
-          style: const TextStyle(color: AetherColors.muted, height: 1.45),
+        border: Border.all(color: AetherColors.borderFor(context)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Total balance',
+              style: TextStyle(
+                color: AetherColors.mutedFor(context),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(total, style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(
+              balancesUnknown
+                  ? 'Some balances could not be refreshed. A missing balance is not zero.'
+                  : fundingUnlocked
+                      ? 'Your wallet is ready. Receiving is available from the action below.'
+                      : 'Your wallet is ready. Receiving and sending are not available in this release.',
+              style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
+            ),
+            if (assets.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 72,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: assets.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final asset = assets[index];
+                    final quantity = asset.balanceUnavailable
+                        ? 'Not confirmed'
+                        : portfolio.hideBalances
+                            ? '••••'
+                            : portfolio.crypto(asset.balance, asset.ticker);
+                    return SizedBox(
+                      width: 108,
+                      child: Row(
+                        children: [
+                          AssetAvatar(asset: asset, size: 36),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  asset.ticker,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                Text(
+                                  quantity,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 18),
-        if (fundingUnlocked) ...[
-          FilledButton(onPressed: onReceive, child: const Text('Receive crypto')),
-        ] else ...[
-          OutlinedButton(onPressed: onReceive, child: const Text('Receive')),
-        ],
-        if (displayAddress.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Text(
-            displayAddress,
-            style: const TextStyle(color: AetherColors.muted, fontSize: 12),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -961,7 +1019,7 @@ class _QuietEmpty extends StatelessWidget {
         children: [
           Text(title, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
-          Text(body, style: const TextStyle(color: AetherColors.muted, height: 1.45)),
+          Text(body, style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45)),
         ],
       ),
     );

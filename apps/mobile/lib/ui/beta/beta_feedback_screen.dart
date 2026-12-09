@@ -112,7 +112,7 @@ class _BetaFeedbackScreenState extends State<BetaFeedbackScreen> {
         ),
       );
       if (share == true) {
-        await Share.share(report.toSharePayload(), subject: 'Auvora 1.0 Alpha feedback');
+        await Share.share(report.toSharePayload(), subject: 'Auvora wallet feedback');
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -122,7 +122,7 @@ class _BetaFeedbackScreenState extends State<BetaFeedbackScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Alpha feedback')),
+      appBar: AppBar(title: const Text('Send feedback')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [

@@ -160,7 +160,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Your money'), findsOneWidget);
+    expect(find.text('Total balance'), findsOneWidget);
 
     await _capture(
       tester,

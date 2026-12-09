@@ -24,7 +24,7 @@ class AssetDetailScreen extends StatefulWidget {
 class _AssetDetailScreenState extends State<AssetDetailScreen> {
   ChartRange _range = ChartRange.d7;
   List<double> _series = const [];
-  bool _loadingChart = false;
+  bool _loadingChart = true;
 
   @override
   void initState() {
@@ -73,7 +73,8 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     final fav = p.favorites.contains(asset.id);
     final pin = p.pinned.contains(asset.id);
     final address = wallet.addressFor(asset.network) ?? wallet.address;
-    final chart = _series.isNotEmpty ? _series : asset.sparkline;
+    final prices = context.watch<PriceService>();
+    final chart = prices.lastHistoryFromSeed ? const <double>[] : _series;
     final txs = p.filteredTransactions
         .where((t) => t.assetTicker == asset.ticker && t.network == asset.network)
         .take(8)
@@ -107,30 +108,43 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(asset.ticker, style: Theme.of(context).textTheme.headlineSmall),
-                    Text(asset.network.label, style: const TextStyle(color: AetherColors.muted)),
+                    Text(asset.network.label, style: TextStyle(color: AetherColors.mutedFor(context))),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 24),
-          const Text('Balance', style: TextStyle(color: AetherColors.muted)),
-          const SizedBox(height: 4),
-          Text(p.crypto(asset.balance, asset.ticker, digits: 6), style: Theme.of(context).textTheme.displaySmall),
+          Text('Balance', style: TextStyle(color: AetherColors.mutedFor(context))),
           const SizedBox(height: 4),
           Text(
-            fiatUnconfirmed ? 'Dollar value unavailable' : p.money(asset.fiatValue),
-            style: const TextStyle(fontSize: 18, color: AetherColors.muted),
+            asset.balanceUnavailable ? 'Not confirmed' : p.crypto(asset.balance, asset.ticker, digits: 6),
+            style: Theme.of(context).textTheme.displaySmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            asset.balanceUnavailable
+                ? 'Value unavailable'
+                : fiatUnconfirmed
+                    ? 'Dollar value unavailable'
+                    : p.money(asset.fiatValue),
+            style: TextStyle(fontSize: 18, color: AetherColors.mutedFor(context)),
           ),
           const SizedBox(height: 12),
           Text(
-            p.hideBalances
-                ? '•••• 24h'
-                : fiatUnconfirmed
-                    ? 'Live price unavailable'
-                    : '${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}% · ${p.money(asset.priceUsd)} per ${asset.ticker}',
+            asset.balanceUnavailable
+                ? 'Balance not confirmed'
+                : p.hideBalances
+                    ? '••••'
+                    : fiatUnconfirmed
+                        ? 'Live price unavailable'
+                        : '${p.money(asset.priceUsd)} each · 24h market ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
             style: TextStyle(
-              color: up ? const Color(0xFF067647) : AetherColors.danger,
+              color: asset.balanceUnavailable || fiatUnconfirmed || p.hideBalances || asset.balance == 0
+                  ? AetherColors.mutedFor(context)
+                  : up
+                      ? AetherColors.successFor(context)
+                      : AetherColors.dangerFor(context),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -150,10 +164,12 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (fiatUnconfirmed)
-            const SizedBox(
+          if (fiatUnconfirmed || prices.lastHistoryFromSeed || (!_loadingChart && chart.isEmpty))
+            SizedBox(
               height: 96,
-              child: Center(child: Text('Price chart unavailable', style: TextStyle(color: AetherColors.muted))),
+              child: Center(
+                child: Text('Price chart unavailable', style: TextStyle(color: AetherColors.mutedFor(context))),
+              ),
             )
           else if (_loadingChart)
             const SizedBox(height: 96, child: Center(child: CircularProgressIndicator()))
@@ -161,8 +177,8 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
             TrendChart(values: chart, height: 96, color: Color(asset.color)),
           const SizedBox(height: 8),
           Text(
-            fiatUnconfirmed ? 'Live price unavailable' : '${_rangeLabel(_range)} price',
-            style: const TextStyle(color: AetherColors.muted, fontSize: 12),
+            fiatUnconfirmed || chart.isEmpty ? 'Market history unavailable' : '${_rangeLabel(_range)} market price',
+            style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
           ),
           const SizedBox(height: 24),
           Text('Actions', style: Theme.of(context).textTheme.titleLarge),
@@ -199,18 +215,18 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
               OutlinedButton(
                 onPressed: () => showActionSheet(
                   context,
-                  title: 'Swap — coming later',
-                  body: 'Swap will be available in a later release.',
+                  title: 'Swap is unavailable',
+                  body: 'Swap is not enabled in this release.',
                 ),
-                child: const Text('Swap'),
+                child: const Text('Swap unavailable'),
               ),
               OutlinedButton(
                 onPressed: () => showActionSheet(
                   context,
-                  title: 'Buy — coming later',
-                  body: 'Buying crypto in-app will be available in a later release.',
+                  title: 'Buy is unavailable',
+                  body: 'Buying cryptocurrency in the app is not enabled in this release.',
                 ),
-                child: const Text('Buy'),
+                child: const Text('Buy unavailable'),
               ),
             ],
           ),
@@ -235,9 +251,9 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
           const SizedBox(height: 16),
           SoftBanner(
             tone: BannerTone.warn,
-            message: ReleaseConfig.usesHdDerivation
-                ? 'Balances use preview chain sync. Market prices refresh when CoinGecko is reachable. HD addresses are active; funding receive stays locked until Version 1.0 Alpha sign-off.'
-                : 'Balances in this build are a local preview until chain sync connects. Market prices refresh when available.',
+            message: ReleaseConfig.allowFundingAddresses
+                ? 'Match the network before you receive. Sending from this phone is not broadcast.'
+                : 'Receiving is unavailable in this release, and sending is not broadcast.',
           ),
         ],
       ),

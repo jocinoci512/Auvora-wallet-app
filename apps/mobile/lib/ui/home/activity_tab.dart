@@ -31,15 +31,15 @@ class ActivityTab extends StatelessWidget {
               children: [
                 Text('Activity', style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: 4),
-                const Text(
-                  'Search, filter, and open any transfer for status and explorer details.',
-                  style: TextStyle(color: AetherColors.muted),
+                Text(
+                  'Find a transfer and see whether it is pending, complete, or failed.',
+                  style: TextStyle(color: AetherColors.mutedFor(context)),
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   onChanged: p.setActivityQuery,
                   decoration: InputDecoration(
-                    hintText: 'Search hash, asset, address…',
+                    hintText: 'Search asset, address, or reference',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: hasFilters
                         ? IconButton(
@@ -51,46 +51,29 @@ class ActivityTab extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilterChip(
+                      label: const Text('All'),
+                      selected: p.activityStatusFilter == null,
+                      onSelected: (_) => p.setActivityStatusFilter(null),
+                    ),
+                    for (final status in [TxStatus.pending, TxStatus.completed, TxStatus.failed, TxStatus.cancelled])
                       FilterChip(
-                        label: const Text('All'),
-                        selected: p.activityStatusFilter == null,
-                        onSelected: (_) => p.setActivityStatusFilter(null),
+                        label: Text(status.label),
+                        selected: p.activityStatusFilter == status,
+                        onSelected: (selected) =>
+                            p.setActivityStatusFilter(selected ? status : null),
                       ),
-                      const SizedBox(width: 8),
-                      for (final status in [TxStatus.pending, TxStatus.completed, TxStatus.failed, TxStatus.cancelled]) ...[
-                        FilterChip(
-                          label: Text(status.label),
-                          selected: p.activityStatusFilter == status,
-                          onSelected: (selected) =>
-                              p.setActivityStatusFilter(selected ? status : null),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final type in [
-                        TxType.send,
-                        TxType.receive,
-                      ]) ...[
-                        FilterChip(
-                          label: Text(type.label),
-                          selected: p.activityTypeFilter == type,
-                          onSelected: (selected) => p.setActivityTypeFilter(selected ? type : null),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
+                    for (final type in [TxType.send, TxType.receive])
+                      FilterChip(
+                        label: Text(type.label),
+                        selected: p.activityTypeFilter == type,
+                        onSelected: (selected) => p.setActivityTypeFilter(selected ? type : null),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -114,9 +97,9 @@ class ActivityTab extends StatelessWidget {
                         ? 'Try a different search or clear filters to see your full history.'
                         : ReleaseConfig.allowFundingAddresses
                             ? 'Receive crypto to start your history. Pending, completed, failed, and cancelled states will appear here.'
-                            : 'Activity for this wallet will appear here when transfers are recorded on this device.',
+                            : 'No transfers have been recorded on this device.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AetherColors.muted, height: 1.45),
+                    style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
                   ),
                   if (hasFilters) ...[
                     const SizedBox(height: 16),
@@ -171,7 +154,7 @@ class ActivityTab extends StatelessWidget {
                                 ),
                                 Text(
                                   relativeTime(tx.timestamp),
-                                  style: const TextStyle(color: AetherColors.muted, fontSize: 12),
+                                  style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
                                 ),
                               ],
                             ),
@@ -185,12 +168,12 @@ class ActivityTab extends StatelessWidget {
                                     : '${inbound ? '+' : '−'}${p.crypto(tx.amount, tx.assetTicker)}',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  color: inbound ? const Color(0xFF067647) : null,
+                                  color: inbound ? AetherColors.successFor(context) : null,
                                 ),
                               ),
                               Text(
                                 p.money(tx.amountUsd),
-                                style: const TextStyle(color: AetherColors.muted, fontSize: 12),
+                                style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
                               ),
                             ],
                           ),

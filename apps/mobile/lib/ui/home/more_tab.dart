@@ -38,7 +38,7 @@ class MoreTab extends StatelessWidget {
       children: [
         Text('More', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 4),
-        const Text('Address, privacy, and security.', style: TextStyle(color: AetherColors.muted)),
+        Text('Address, privacy, and security.', style: TextStyle(color: AetherColors.mutedFor(context))),
         const SizedBox(height: 20),
         Text('Wallet', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
@@ -62,16 +62,6 @@ class MoreTab extends StatelessWidget {
         ),
         const SizedBox(height: 28),
         Text('Settings', style: Theme.of(context).textTheme.titleMedium),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.feedback_outlined, color: AetherColors.lagoon),
-          title: const Text('Alpha feedback'),
-          subtitle: const Text('Bug, UX, performance, security, accessibility'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const BetaFeedbackScreen()),
-          ),
-        ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.settings_outlined, color: AetherColors.lagoon),
@@ -144,8 +134,8 @@ class MoreTab extends StatelessWidget {
           title: const Text('Connect dApp'),
           subtitle: Text(
             context.watch<ConnectionsController>().isLiveRelay
-                ? 'QR, WalletConnect URI, or pairing code (Reown live)'
-                : 'QR, WalletConnect URI, or pairing code',
+                ? 'QR, WalletConnect, or a pairing code'
+                : 'WalletConnect is not connected in this release',
           ),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(
@@ -156,7 +146,11 @@ class MoreTab extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.history_rounded, color: AetherColors.lagoon),
           title: const Text('Web3 activity'),
-          subtitle: const Text('Connections, signatures, and dApp transactions'),
+          subtitle: Text(
+            context.watch<ConnectionsController>().isLiveRelay
+                ? 'Connection and signature records stored on this device'
+                : 'Records stored on this device. WalletConnect is not connected in this release.',
+          ),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const Web3ActivityScreen()),
@@ -174,11 +168,11 @@ class MoreTab extends StatelessWidget {
             MaterialPageRoute<void>(builder: (_) => const SecurityCenterScreen()),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.only(bottom: 16),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
           child: Text(
             'Privacy controls now live inside Security Center so protection settings stay in one place.',
-            style: TextStyle(color: AetherColors.muted, height: 1.4),
+            style: TextStyle(color: AetherColors.mutedFor(context), height: 1.4),
           ),
         ),
         ListTile(
@@ -209,6 +203,18 @@ class MoreTab extends StatelessWidget {
               ? TextButton(onPressed: wallet.lock, child: const Text('Lock now'))
               : null,
         ),
+        const SizedBox(height: 12),
+        Text('Help', style: Theme.of(context).textTheme.titleMedium),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.feedback_outlined, color: AetherColors.lagoon),
+          title: const Text('Send feedback'),
+          subtitle: const Text('Private notes for this test build. Do not include a recovery phrase.'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const BetaFeedbackScreen()),
+          ),
+        ),
         const SizedBox(height: 24),
         if (internalDemoControlsVisible())
         Theme(
@@ -232,6 +238,10 @@ class MoreTab extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AetherColors.danger,
+            side: const BorderSide(color: AetherColors.danger),
+          ),
           onPressed: () async {
             final ok = await showDialog<bool>(
               context: context,

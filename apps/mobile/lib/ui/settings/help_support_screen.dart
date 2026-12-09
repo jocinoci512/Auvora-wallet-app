@@ -91,7 +91,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
     ),
     (
       'How do I report an issue?',
-      'Use Send Alpha feedback or Report a bug below. Never include your recovery phrase in any report.'
+      'Use Send feedback or Report an issue below. Never include your recovery phrase in any report.'
     ),
   ];
 
@@ -191,7 +191,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
           Text('Contact', style: Theme.of(context).textTheme.titleMedium),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Send Alpha feedback'),
+            title: const Text('Send feedback'),
             subtitle: const Text('Bug, confusing UX, performance, security, accessibility'),
             onTap: () {
               Navigator.of(context).push(
@@ -206,7 +206,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
               context,
               title: 'Contact support',
               body:
-                  'Use Alpha feedback in-app for Version 1.0 Alpha. Never include seed phrases in any channel.',
+                  'Use Send feedback in the app. Nothing is uploaded until you choose to share it. Never include a recovery phrase.',
             ),
           ),
           ListTile(

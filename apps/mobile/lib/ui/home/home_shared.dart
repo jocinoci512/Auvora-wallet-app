@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -255,22 +257,141 @@ class AssetAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Color(asset.color).withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
-      child: Text(
-        asset.ticker.isEmpty ? '?' : asset.ticker[0],
-        style: TextStyle(
-          color: Color(asset.color),
-          fontWeight: FontWeight.w700,
-          fontSize: size * 0.38,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mark = _AssetMark.forHolding(asset);
+    return Semantics(
+      label: '${asset.name}, ${asset.network.label}',
+      excludeSemantics: true,
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF24363A) : Color(asset.color).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(size * 0.32),
+        ),
+        child: CustomPaint(
+          size: Size.square(size * 0.62),
+          painter: mark,
         ),
       ),
     );
   }
+}
+
+/// Local geometric marks keyed by asset id and network, not the first letter.
+class _AssetMark extends CustomPainter {
+  const _AssetMark(this.kind);
+
+  final String kind;
+
+  static _AssetMark forHolding(AssetHolding asset) {
+    final id = asset.id.split(':').first.toLowerCase();
+    final ticker = asset.ticker.toUpperCase();
+    final network = asset.network;
+    if (id.startsWith('btc') || (ticker == 'BTC' && network == AssetNetwork.bitcoin)) {
+      return const _AssetMark('btc');
+    }
+    if (id.startsWith('eth') || (ticker == 'ETH' && network == AssetNetwork.ethereum)) {
+      return const _AssetMark('eth');
+    }
+    if (id.startsWith('sol') || (ticker == 'SOL' && network == AssetNetwork.solana)) {
+      return const _AssetMark('sol');
+    }
+    if (id.startsWith('bnb') || (ticker == 'BNB' && network == AssetNetwork.bnbSmartChain)) {
+      return const _AssetMark('bnb');
+    }
+    if (id.startsWith('pol') || (ticker == 'POL' && network == AssetNetwork.polygon)) {
+      return const _AssetMark('pol');
+    }
+    if (id.startsWith('trx') || (ticker == 'TRX' && network == AssetNetwork.tron)) {
+      return const _AssetMark('trx');
+    }
+    return const _AssetMark('unknown');
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..style = PaintingStyle.fill;
+    final w = size.width;
+    final h = size.height;
+    switch (kind) {
+      case 'btc':
+        paint.color = const Color(0xFFF7931A);
+        canvas.drawCircle(Offset(w / 2, h / 2), w / 2, paint);
+        final text = TextPainter(
+          text: TextSpan(
+            text: 'B',
+            style: TextStyle(color: Colors.white, fontSize: w * 0.62, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        text.paint(canvas, Offset((w - text.width) / 2, (h - text.height) / 2));
+      case 'eth':
+        paint.color = const Color(0xFF627EEA);
+        final diamond = Path()
+          ..moveTo(w / 2, 0)
+          ..lineTo(w, h * 0.5)
+          ..lineTo(w / 2, h)
+          ..lineTo(0, h * 0.5)
+          ..close();
+        canvas.drawPath(diamond, paint);
+      case 'sol':
+        paint.color = const Color(0xFF14F195);
+        for (var i = 0; i < 3; i++) {
+          final top = h * (0.08 + i * 0.32);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(0, top, w, h * 0.16),
+              const Radius.circular(2),
+            ),
+            paint,
+          );
+        }
+      case 'bnb':
+        paint.color = const Color(0xFFF3BA2F);
+        final gem = Path()
+          ..moveTo(w / 2, 0)
+          ..lineTo(w, h / 2)
+          ..lineTo(w / 2, h)
+          ..lineTo(0, h / 2)
+          ..close();
+        canvas.drawPath(gem, paint);
+        paint.color = const Color(0xFF1E2329);
+        canvas.drawCircle(Offset(w / 2, h / 2), w * 0.16, paint);
+      case 'pol':
+        paint.color = const Color(0xFF8247E5);
+        final hex = Path();
+        for (var i = 0; i < 6; i++) {
+          final angle = (math.pi / 3) * i - math.pi / 2;
+          final point = Offset(w / 2 + (w / 2) * math.cos(angle), h / 2 + (h / 2) * math.sin(angle));
+          if (i == 0) {
+            hex.moveTo(point.dx, point.dy);
+          } else {
+            hex.lineTo(point.dx, point.dy);
+          }
+        }
+        hex.close();
+        canvas.drawPath(hex, paint);
+      case 'trx':
+        paint.color = const Color(0xFFFF0013);
+        final triangle = Path()
+          ..moveTo(w / 2, 0)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+        canvas.drawPath(triangle, paint);
+      default:
+        paint
+          ..color = const Color(0xFF49605E)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6;
+        canvas.drawCircle(Offset(w / 2, h / 2), w / 2 - 1, paint);
+        paint.style = PaintingStyle.fill;
+        canvas.drawCircle(Offset(w / 2, h / 2), w * 0.16, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AssetMark oldDelegate) => oldDelegate.kind != kind;
 }

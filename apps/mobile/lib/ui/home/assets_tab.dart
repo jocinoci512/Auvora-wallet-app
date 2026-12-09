@@ -26,7 +26,10 @@ class AssetsTab extends StatelessWidget {
               children: [
                 Text('Assets', style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: 4),
-                const Text('Search, pin favorites, and hide empty balances.', style: TextStyle(color: AetherColors.muted)),
+                Text(
+                  'Search, pin favorites, and hide empty balances.',
+                  style: TextStyle(color: AetherColors.mutedFor(context)),
+                ),
                 const SizedBox(height: 16),
                 TextField(
                   onChanged: p.setAssetQuery,
@@ -36,34 +39,29 @@ class AssetsTab extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      FilterChip(
-                        label: const Text('Hide zero'),
-                        selected: p.hideZeroBalances,
-                        onSelected: p.setHideZero,
-                      ),
-                      const SizedBox(width: 8),
-                      ...AssetSort.values.map((s) {
-                        final label = switch (s) {
-                          AssetSort.valueDesc => 'Value',
-                          AssetSort.nameAsc => 'Name',
-                          AssetSort.changeDesc => '24h',
-                          AssetSort.balanceDesc => 'Balance',
-                        };
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(label),
-                            selected: p.sort == s,
-                            onSelected: (_) => p.setSort(s),
-                          ),
-                        );
-                      }),
-                    ],
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilterChip(
+                      label: const Text('Hide zero'),
+                      selected: p.hideZeroBalances,
+                      onSelected: p.setHideZero,
+                    ),
+                    ...AssetSort.values.map((s) {
+                      final label = switch (s) {
+                        AssetSort.valueDesc => 'Value',
+                        AssetSort.nameAsc => 'Name',
+                        AssetSort.changeDesc => '24h market',
+                        AssetSort.balanceDesc => 'Balance',
+                      };
+                      return ChoiceChip(
+                        label: Text(label),
+                        selected: p.sort == s,
+                        onSelected: (_) => p.setSort(s),
+                      );
+                    }),
+                  ],
                 ),
               ],
             ),
@@ -79,10 +77,10 @@ class AssetsTab extends StatelessWidget {
                 children: [
                   Text('No assets match', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Try another search, or turn off “Hide zero” to see the full supported list.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AetherColors.muted, height: 1.45),
+                    style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
                   ),
                 ],
               ),
@@ -130,7 +128,7 @@ class AssetsTab extends StatelessWidget {
                                 ),
                                 Text(
                                   '${asset.ticker} · ${asset.network.label}',
-                                  style: const TextStyle(color: AetherColors.muted, fontSize: 13),
+                                  style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13),
                                 ),
                               ],
                             ),
@@ -138,23 +136,41 @@ class AssetsTab extends StatelessWidget {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text(p.crypto(asset.balance, asset.ticker), style: const TextStyle(fontWeight: FontWeight.w600)),
                               Text(
-                                fiatUnconfirmed ? 'Unavailable' : p.money(asset.fiatValue),
-                                style: const TextStyle(color: AetherColors.muted, fontSize: 13),
+                                asset.balanceUnavailable
+                                    ? 'Not confirmed'
+                                    : p.crypto(asset.balance, asset.ticker),
+                                style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
+                              Text(
+                                asset.balanceUnavailable
+                                    ? 'Value unavailable'
+                                    : fiatUnconfirmed
+                                        ? 'Price unavailable'
+                                        : p.money(asset.fiatValue),
+                                style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13),
+                              ),
+                              if (!asset.balanceUnavailable && !p.hideBalances)
+                                Text(
+                                  fiatUnconfirmed
+                                      ? 'Unit price unavailable'
+                                      : '${p.money(asset.priceUsd)} each',
+                                  style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 11),
+                                ),
                               Text(
                                 p.hideBalances
                                     ? '••'
-                                    : fiatUnconfirmed
-                                        ? 'Price unavailable'
-                                        : '${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
+                                    : fiatUnconfirmed || asset.balanceUnavailable
+                                        ? '24h market unavailable'
+                                        : '24h market ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
                                 style: TextStyle(
-                                  color: fiatUnconfirmed
-                                      ? AetherColors.muted
+                                  color: fiatUnconfirmed ||
+                                          asset.balanceUnavailable ||
+                                          asset.balance == 0
+                                      ? AetherColors.mutedFor(context)
                                       : up
-                                          ? const Color(0xFF067647)
-                                          : AetherColors.danger,
+                                          ? AetherColors.successFor(context)
+                                          : AetherColors.dangerFor(context),
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),

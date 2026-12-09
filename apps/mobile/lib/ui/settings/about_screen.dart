@@ -40,7 +40,7 @@ class AboutScreen extends StatelessWidget {
           const SizedBox(height: 20),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Send Alpha feedback'),
+            title: const Text('Send feedback'),
             subtitle: const Text('Bugs, UX, performance, security, accessibility'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const BetaFeedbackScreen()),
