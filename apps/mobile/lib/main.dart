@@ -35,6 +35,7 @@ import 'wallet_engine/evm_rpc_adapter.dart';
 import 'wallet_engine/key_store.dart';
 import 'wallet_engine/network_manager.dart';
 import 'wallet_engine/price_service.dart';
+import 'wallet_engine/solana_intent_reconciliation.dart';
 import 'wallet_engine/sync_coordinator.dart';
 import 'wallet_engine/sync_engine.dart';
 import 'wallet_engine/transaction_engine.dart';
@@ -235,6 +236,7 @@ class _AuvoraAppState extends State<AuvoraApp> {
             networkManager: context.read<NetworkManager>(),
             portfolio: context.read<PortfolioController>(),
             preferences: context.read<PreferencesController>(),
+            reconcileIntents: reconcileOpenSolanaIntents,
           ),
           update: (_, syncEngine, networkManager, portfolio, preferences,
               coordinator) {
@@ -243,6 +245,7 @@ class _AuvoraAppState extends State<AuvoraApp> {
               networkManager: networkManager,
               portfolio: portfolio,
               preferences: preferences,
+              reconcileIntents: reconcileOpenSolanaIntents,
             );
             coordinator.attachPreferences(preferences);
             return coordinator;

@@ -432,6 +432,7 @@ class TransactionFeeEstimate {
     this.explorerBaseUrl,
     this.gasPriceWei,
     this.gasLimit,
+    this.feeMinorUnits,
     this.isLive = false,
   });
 
@@ -445,6 +446,9 @@ class TransactionFeeEstimate {
   /// When set, the signer must use these gas fields (same quote as UI).
   final BigInt? gasPriceWei;
   final int? gasLimit;
+
+  /// Exact fee in the chain's minor unit, when the quote came from the network.
+  final String? feeMinorUnits;
   final bool isLive;
 }
 

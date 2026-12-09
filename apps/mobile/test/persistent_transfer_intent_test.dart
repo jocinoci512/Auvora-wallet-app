@@ -3,7 +3,10 @@ import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/release/qa_app_identity.dart';
 import 'package:auvora_wallet/release/release_config.dart';
 import 'package:auvora_wallet/wallet_engine/asset_amount.dart';
+import 'package:auvora_wallet/wallet_engine/solana_intent_reconciliation.dart';
+import 'package:auvora_wallet/wallet_engine/solana_json_rpc.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
+import 'package:auvora_wallet/wallet_engine/verified_token_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -131,5 +134,103 @@ void main() {
     expect(ReleaseConfig.canBroadcastTestnet, isFalse);
     expect(QaAppIdentity.isQaApp, isFalse);
     expect(QaAppIdentity.solanaLocalBroadcastAllowed, isFalse);
+  });
+
+  test('a failed fee lookup is not a live Solana fee', () {
+    expect(solanaFeeIsLive(null), isFalse);
+    expect(solanaFeeIsLive(-1), isFalse);
+    expect(solanaFeeIsLive(5000), isTrue);
+    expect(SolanaJsonRpcClient.simpleTransferFallbackFeeLamports, 5000);
+  });
+
+  test('one unreadable record is kept and does not wipe the others', () async {
+    final memory = MemoryIntentKeyValue();
+    final store = TransferIntentStore(memory);
+    await store.save(sample(id: 'good'));
+    memory.values['${TransferIntentStore.recordPrefix}bad'] = '{';
+    expect(store.all(), throwsA(isA<TransferIntentPersistenceException>()));
+    expect(memory.values.containsKey('${TransferIntentStore.recordPrefix}good'), isTrue);
+    expect(memory.values.containsKey('${TransferIntentStore.recordPrefix}bad'), isTrue);
+  });
+
+  test('the previous single-document store is copied and then removed', () async {
+    final memory = MemoryIntentKeyValue();
+    memory.values[TransferIntentStore.storageKey] = '{"legacy":{"intentId":"legacy","walletAddress":"wallet-a","network":"solana","asset":"SOL","destination":"dest","amountMinor":"1","feeLive":false,"state":"unknown","updatedAt":"2026-12-09T00:00:00.000Z","preview":false}}';
+    final store = TransferIntentStore(memory);
+    final loaded = await store.read('legacy');
+    expect(loaded?.state, TransferIntentState.unknown);
+    expect(memory.values.containsKey(TransferIntentStore.storageKey), isFalse);
+    expect(memory.values.containsKey('${TransferIntentStore.recordPrefix}legacy'), isTrue);
+  });
+
+  test('a corrupt previous store is not replaced with an empty one', () async {
+    final memory = MemoryIntentKeyValue();
+    memory.values[TransferIntentStore.storageKey] = '{';
+    final store = TransferIntentStore(memory);
+    expect(store.all(), throwsA(isA<TransferIntentPersistenceException>()));
+    expect(memory.values[TransferIntentStore.storageKey], '{');
+  });
+
+  test('a confirmed transfer is not downgraded when a later lookup fails', () {
+    final confirmed = sample(state: TransferIntentState.confirmed, reference: 'sig');
+    final kept = reconcileSolanaIntent(intent: confirmed, observation: null);
+    expect(kept.state, TransferIntentState.confirmed);
+    final stillConfirmed = reconcileSolanaIntent(
+      intent: confirmed,
+      observation: const SolanaChainObservation(found: false, currentBlockHeight: 999),
+    );
+    expect(stillConfirmed.state, TransferIntentState.confirmed);
+  });
+
+  test('reconciliation records a chain result and leaves the record when lookup fails', () async {
+    final memory = MemoryIntentKeyValue();
+    final store = TransferIntentStore(memory);
+    await store.save(sample(state: TransferIntentState.unknown, reference: 'sig'));
+    final client = SolanaJsonRpcClient(
+      caller: (url, method, params) async {
+        if (method == 'getSignatureStatuses') {
+          return {
+            'value': [
+              {'confirmationStatus': 'confirmed', 'err': null},
+            ],
+          };
+        }
+        throw StateError(method);
+      },
+    );
+    await reconcileOpenSolanaIntents(
+      client: client,
+      store: store,
+      rpcUrl: 'http://127.0.0.1:8899',
+    );
+    expect((await store.read('intent-a'))?.state, TransferIntentState.confirmed);
+
+    await store.save(sample(id: 'other', state: TransferIntentState.pending, reference: 'sig2'));
+    final failing = SolanaJsonRpcClient(
+      caller: (url, method, params) async => throw const SolanaRpcException('down'),
+    );
+    await reconcileOpenSolanaIntents(
+      client: failing,
+      store: store,
+      rpcUrl: 'http://127.0.0.1:8899',
+    );
+    expect((await store.read('other'))?.state, TransferIntentState.pending);
+    expect((await store.read('intent-a'))?.state, TransferIntentState.confirmed);
+  });
+
+  test('stablecoin identities are separate and not sendable', () {
+    final ids = VerifiedTokenCatalog.tokens.map((token) => token.id).toSet();
+    expect(ids.length, VerifiedTokenCatalog.tokens.length);
+    final contracts = VerifiedTokenCatalog.tokens.map((token) => '${token.network}:${token.contractOrMint}').toSet();
+    expect(contracts.length, VerifiedTokenCatalog.tokens.length);
+    expect(VerifiedTokenCatalog.tokens.every((token) => !token.transferReady), isTrue);
+    expect(VerifiedTokenCatalog.tokens.every((token) => !token.contractOrMint.startsWith('preview-')), isTrue);
+    final bsc = VerifiedTokenCatalog.tokens.singleWhere((token) => token.id == 'usdt-bsc');
+    expect(bsc.decimals, 18);
+    expect(bsc.peggedOrBridged, isTrue);
+    expect(bsc.issuerNative, isFalse);
+    final eth = VerifiedTokenCatalog.tokens.singleWhere((token) => token.id == 'usdt-ethereum');
+    final tron = VerifiedTokenCatalog.tokens.singleWhere((token) => token.id == 'usdt-tron');
+    expect(eth.contractOrMint, isNot(tron.contractOrMint));
   });
 }

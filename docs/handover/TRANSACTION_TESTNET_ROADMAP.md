@@ -26,7 +26,7 @@ Amount checks exist in the send flow, including insufficient balance when the fe
 
 EVM signing, when the testnet gate is on, loads the nonce, uses the confirmed gas quote when present, and signs a legacy native transfer. When the gate is off, `signTransaction` returns a local hash marker and `broadcast` returns `preview: true`. The unsigned payload in the current release is a descriptive string, not a raw transaction.
 
-Solana stores a recent blockhash and last valid block height on the draft. Signing and broadcast of a real system transfer run only when `SolanaTestnetBroadcast.enabledNow` is true. The receipt confirmer understands confirmed and finalized.
+Solana stores a recent blockhash and last valid block height on the draft, and the send engine now copies both onto the persistent intent before broadcast, together with the locally derived signature. Signing and broadcast of a real system transfer run only when `SolanaTestnetBroadcast.enabledNow` is true. A failed `getFeeForMessage` is not a live fee. The receipt confirmer understands confirmed and finalized. No Solana transfer has been broadcast. Token transfers are not enabled. The later order remains local SOL, then a labeled local SPL test token, then the other networks one at a time.
 
 Tron stores ref-block fields and a 60-second expiration. Resource fields are read from a receipt after a real broadcast. Signing is gated the same way as the other chains.
 

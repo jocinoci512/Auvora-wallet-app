@@ -85,3 +85,7 @@ Unchanged: `allowFundingAddresses = false`, `liveBroadcastEnabled = false`, all 
 - Organization verification, counsel review, and Data Safety are still owner and counsel work.
 - Screenshots for the store must come from the exact binary that would be uploaded. The v37 private screenshots are not that submission set.
 - Production web and admin are still Next.js 15.5.24. The hotfix branch is not deployed.
+
+## Alchemy and token pass
+
+Alchemy was inspected from source. Six networks are wired. No dashboard session existed, and no live Alchemy request was made. Stablecoin identifiers are recorded in `TOKEN_SUPPORT_MATRIX.md` and are not sendable. Transaction records are now one SharedPreferences key per intent. Solana reconciliation is called after an online refresh. A failed Solana fee lookup is not marked live. No Solana transfer was broadcast, and no new APK was installed. See `ALCHEMY_INTEGRATION_AUDIT.md` and `PERSISTENT_TRANSACTION_SAFETY.md`.

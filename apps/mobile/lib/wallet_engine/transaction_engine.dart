@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../engine/models.dart';
 import '../engine/quote_engine.dart';
 import '../portfolio/models.dart';
@@ -5,8 +7,12 @@ import '../release/release_config.dart';
 import '../transfer/large_transfer_policy.dart';
 import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
+import 'bitcoin_testnet_broadcast.dart';
+import 'evm_testnet_broadcast.dart';
 import 'models.dart';
+import 'solana_testnet_broadcast.dart';
 import 'transfer_intent_store.dart';
+import 'tron_testnet_broadcast.dart';
 import 'wallet_engine.dart';
 
 class TransactionEngine {
@@ -85,6 +91,17 @@ class TransactionEngine {
       throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
     }
     final chain = ChainIdMeta.fromAssetNetwork(asset.network);
+    final nativeTicker = switch (asset.network) {
+      AssetNetwork.bitcoin => 'BTC',
+      AssetNetwork.ethereum => 'ETH',
+      AssetNetwork.solana => 'SOL',
+      AssetNetwork.bnbSmartChain => 'BNB',
+      AssetNetwork.tron => 'TRX',
+      AssetNetwork.polygon => 'POL',
+    };
+    if (asset.ticker != nativeTicker) {
+      throw QuoteException('Token transfers are not enabled. Nothing was signed.');
+    }
     final adapter = _blockchainLayer.adapterFor(chain);
     final fromRecord = WalletAddressRecord(
       chain: chain,
@@ -101,6 +118,11 @@ class TransactionEngine {
     );
     if (ReleaseConfig.canBroadcastTestnet && !draft.estimatedFee.isLive) {
       throw QuoteException('A live network fee is not available. Nothing was signed.');
+    }
+    final approvedFee = confirmedFeeQuote?.feeMinorUnits;
+    final currentFee = draft.estimatedFee.feeMinorUnits;
+    if (approvedFee != null && currentFee != null && approvedFee != currentFee) {
+      throw QuoteException('The network fee changed. Review the new fee before sending. Nothing was signed.');
     }
     if (draft.estimatedFee.isLive && _feeUsesSameAsset(draft.estimatedFee.networkFeeAsset, asset.ticker)) {
       final feeMinor = AssetAmount.parseDoubleExact(
@@ -135,7 +157,22 @@ class TransactionEngine {
     if (existing != null && existing.blocksAnotherBroadcast) {
       throw QuoteException('This transfer is already recorded. It was not submitted again.');
     }
+    final rows = await store.all();
+    final otherUnresolved = rows.where(
+      (row) =>
+          row.unresolved &&
+          row.intentId != id &&
+          row.walletAddress == fromAddress &&
+          row.network == asset.network.name &&
+          row.asset == asset.ticker,
+    );
+    if (otherUnresolved.isNotEmpty) {
+      throw QuoteException(
+        'An earlier transfer of this asset is still unresolved. It was not replaced or submitted again.',
+      );
+    }
     final previewOnly = !ReleaseConfig.canBroadcastTestnet;
+    final solanaDraft = _solanaDraftFields(draft.unsignedPayload);
     final prepared = TransferIntent(
       intentId: id,
       walletAddress: fromAddress,
@@ -143,10 +180,13 @@ class TransactionEngine {
       asset: asset.ticker,
       destination: to,
       amountMinor: amountMinor.toString(),
-      feeMinor: draft.estimatedFee.isLive ? draft.estimatedFee.networkFee.toString() : null,
+      feeMinor: draft.estimatedFee.feeMinorUnits ??
+          (draft.estimatedFee.isLive ? draft.estimatedFee.networkFee.toString() : null),
       feeLive: draft.estimatedFee.isLive,
       state: previewOnly ? TransferIntentState.preview : TransferIntentState.signed,
       updatedAt: DateTime.now(),
+      lastValidBlockHeight: solanaDraft.$1,
+      recentBlockhash: solanaDraft.$2,
       preview: previewOnly,
     );
     await _saveIntent(store, prepared);
@@ -216,6 +256,14 @@ class TransactionEngine {
     required AssetQuote quote,
     required String walletAddress,
   }) async {
+    if (SolanaTestnetBroadcast.enabledNow ||
+        EvmTestnetBroadcast.enabledNow ||
+        BitcoinTestnetBroadcast.enabledNow ||
+        TronTestnetBroadcast.enabledNow) {
+      throw QuoteException(
+        'Buy, sell, swap, and other products stay preview-only. Nothing was submitted.',
+      );
+    }
     final mnemonic = await _walletEngine.mnemonic();
     final chain = ChainIdMeta.fromAssetNetwork(quote.sourceNetwork);
     final adapter = _blockchainLayer.adapterFor(chain);
@@ -280,6 +328,21 @@ class TransactionEngine {
   }
 
   Future<TransferIntentStore> _intentStore() async => _intents ??= await _openIntents();
+
+  (int?, String?) _solanaDraftFields(String payload) {
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is! Map) return (null, null);
+      final height = decoded['lastValidBlockHeight'];
+      final blockhash = decoded['recentBlockhash'];
+      return (
+        height is num ? height.toInt() : null,
+        blockhash is String && blockhash.isNotEmpty ? blockhash : null,
+      );
+    } catch (_) {
+      return (null, null);
+    }
+  }
 
   Future<void> _saveIntent(TransferIntentStore store, TransferIntent intent) async {
     try {

@@ -14,6 +14,8 @@
 - Sign-in to production replaced the form with an unlabeled spinner, then returned an empty form with no error. That is a mobile defect. On 2026-12-08 `https://api.auvorawallet.com` returned HTTP 404 from Railway’s edge. `https://auvorawallet.com` and the admin host are serving from Vercel. Details: `VERCEL_DEPLOYMENT_STATUS.md`.
 - `main` matches `origin/main` at `8c7bc2b`. Do not push handover commits to `main`, because that starts production CD. The installed v37 app has `allowFundingAddresses = false` and `liveBroadcastEnabled = false`. The replaced v35 binary had funding addresses enabled.
 
+On 2026-12-09 the Alchemy configuration was audited from source. Six networks are wired, and no seventh network was found in the repository. Token identifiers were recorded and left non-sendable. Transaction intents moved to one preference key per record. No Solana transfer was broadcast. The installed v37 and QA APKs were not replaced.
+
 The September 2026 table below is unchanged history.
 
 Do not mark something TESTED only because a file exists.

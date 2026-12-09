@@ -85,13 +85,18 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
       );
       final feeLamports =
           await _rpc.getFeeForMessage(_rpcUrl, base64Encode(message));
+      final live = solanaFeeIsLive(feeLamports);
       return TransactionFeeEstimate(
-        networkFee: feeLamports / 1000000000,
+        networkFee: (live
+                ? feeLamports!
+                : SolanaJsonRpcClient.simpleTransferFallbackFeeLamports) /
+            1000000000,
         networkFeeAsset: AuvoraQaLocalSolana.feeAssetLabel,
         networkFeeUsd: 0,
         arrivalLabel: 'Usually under a minute',
         explorerBaseUrl: explorerBaseUrl,
-        isLive: true,
+        feeMinorUnits: live ? '${feeLamports!}' : null,
+        isLive: live,
       );
     }
     return TransactionFeeEstimate(

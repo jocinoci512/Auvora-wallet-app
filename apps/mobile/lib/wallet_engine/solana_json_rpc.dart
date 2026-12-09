@@ -19,6 +19,9 @@ typedef SolanaJsonRpcCaller = Future<Object?> Function(
   List<Object?> params,
 );
 
+/// A fallback estimate is never live. Only a finite, non-negative RPC fee is.
+bool solanaFeeIsLive(int? lamports) => lamports != null && lamports >= 0;
+
 class SolanaJsonRpcClient {
   SolanaJsonRpcClient({
     HttpClient? httpClient,
@@ -71,16 +74,29 @@ class SolanaJsonRpcClient {
     return (blockhash: blockhash, lastValidBlockHeight: height.toInt());
   }
 
-  Future<int> getFeeForMessage(String rpcUrl, String base64Message) async {
+  Future<int> getBlockHeight(String rpcUrl) async {
+    final result = await _call(rpcUrl, 'getBlockHeight', [
+      const {'commitment': 'confirmed'},
+    ]);
+    if (result is! num) {
+      throw const SolanaRpcException('getBlockHeight returned invalid value.');
+    }
+    return result.toInt();
+  }
+
+  /// Null means the network did not return a usable fee. Callers must not
+  /// label the 5,000 lamport fallback as a live quote.
+  Future<int?> getFeeForMessage(String rpcUrl, String base64Message) async {
     try {
       final result = await _call(rpcUrl, 'getFeeForMessage', [
         base64Message,
         const {'commitment': 'confirmed'},
       ]);
       final value = _map(result, 'getFeeForMessage')['value'];
-      return value is num ? value.toInt() : simpleTransferFallbackFeeLamports;
+      if (value is! num || value < 0 || !value.isFinite) return null;
+      return value.toInt();
     } catch (_) {
-      return simpleTransferFallbackFeeLamports;
+      return null;
     }
   }
 

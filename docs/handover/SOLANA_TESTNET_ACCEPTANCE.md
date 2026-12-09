@@ -28,9 +28,13 @@ Biometric cancellation and passcode fallback were not exercised on the QA app.
 
 ## Still required before a Solana send
 
-1. Unlock the phone.
-2. Create a disposable wallet in Auvora Wallet QA without logging or dumping the phrase.
-3. Fund it from the local validator only.
-4. Confirm a live fee and a verified balance.
-5. Broadcast one transfer, then reconcile it through the persistent intent record.
-6. Leave mainnet flags false.
+The source corrections for durable intent records, reconciliation, Solana blockhash persistence, and the live-fee check are not in the installed QA APK. That APK was not replaced in this pass. No second transaction was sent to force a success.
+
+1. Install a QA build that contains those corrections, beside v37, without clearing either application's data.
+2. Unlock the phone.
+3. Create a disposable wallet in Auvora Wallet QA without logging or dumping the phrase.
+4. Start the local validator and read its genesis hash immediately before signing. The earlier hash was `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`. A reset changes it. A hostname or port is not enough.
+5. Fund the disposable wallet from the local validator only.
+6. Confirm a live fee and a verified balance.
+7. Broadcast one transfer, then reconcile it through the persistent intent record.
+8. Leave mainnet flags false. EVM, Bitcoin, and Tron broadcast stay off.

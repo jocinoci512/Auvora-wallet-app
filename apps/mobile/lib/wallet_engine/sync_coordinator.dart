@@ -20,6 +20,7 @@ class SyncCoordinator extends ChangeNotifier with WidgetsBindingObserver {
     required PortfolioController portfolio,
     PreferencesController? preferences,
     OfflineActionQueue? offlineQueue,
+    this.reconcileIntents,
   })  : _syncEngine = syncEngine,
         _networkManager = networkManager,
         _portfolio = portfolio,
@@ -31,6 +32,7 @@ class SyncCoordinator extends ChangeNotifier with WidgetsBindingObserver {
   final PortfolioController _portfolio;
   PreferencesController? _preferences;
   final OfflineActionQueue _offlineQueue;
+  final Future<void> Function()? reconcileIntents;
 
   Timer? _debounce;
   Timer? _healthTimer;
@@ -138,6 +140,11 @@ class SyncCoordinator extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (!_networkManager.offline) {
         offlineQueueDrained += await _offlineQueue.drain(_handleQueuedAction);
+        try {
+          await reconcileIntents?.call();
+        } catch (_) {
+          // Reconciliation must not fail the portfolio refresh.
+        }
       }
     } finally {
       _inFlight = null;

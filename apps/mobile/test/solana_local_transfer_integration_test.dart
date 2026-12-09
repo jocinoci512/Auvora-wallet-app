@@ -69,7 +69,8 @@ void main() {
       lamports: lamports,
     );
     final fee = await rpcClient.getFeeForMessage(rpc, base64Encode(message));
-    expect(fee, greaterThan(0));
+    expect(fee, isNotNull);
+    expect(fee!, greaterThan(0));
 
     final signed = signer.signSystemTransfer(
       mnemonic: mnemonic,

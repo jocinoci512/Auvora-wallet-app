@@ -48,3 +48,5 @@ The phone lock screen was up, so the QA welcome screen was not captured. No reco
 `E:\AuvoraPortable\Release\QA\Solana\auvora-wallet-qa.apk`  
 SHA-256 `FF536063DEBC76B59BB0C5501135DF22AC3CC8AB8CE73F1432ECE820CBFD4A98`  
 85.2 MB. The v35, v36, and v37 APKs were not overwritten.
+
+The later transaction-safety source changes are not in this APK. A replacement QA APK was not built in that pass, and this file was not overwritten.
