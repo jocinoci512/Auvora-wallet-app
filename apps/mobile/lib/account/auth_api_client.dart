@@ -23,6 +23,14 @@ enum AuthErrorKind {
 /// Never carries raw server payloads — only a safe category + friendly message.
 class AuthException implements Exception {
   const AuthException(this.kind, this.message);
+
+  /// Railway's edge answers HTTP 404 when the account service itself is down.
+  /// A real missing record from our API uses the JSON error envelope instead.
+  static const accountServiceUnavailable =
+      'Account services are temporarily unavailable. You can continue using your local wallet. Please try again later.';
+
+  static const resourceNotFound = 'That resource was not found. Please try again.';
+
   final AuthErrorKind kind;
   final String message;
   @override
@@ -176,6 +184,18 @@ class AuthApiClient {
     return const [];
   }
 
+  /// Our API wraps a missing record as `{ error: { message | code } }`.
+  /// An empty body, HTML, or a gateway payload is the service being absent.
+  bool _isApplicationNotFound(Map<String, dynamic>? body) {
+    final err = body?['error'];
+    if (err is! Map) return false;
+    final message = err['message'];
+    final code = err['code'];
+    final hasMessage = message is String && message.trim().isNotEmpty;
+    final hasCode = code is String && code.trim().isNotEmpty;
+    return hasMessage || hasCode;
+  }
+
   AuthException _mapError(int status, [Map<String, dynamic>? body]) {
     final serverMessage = () {
       final err = body?['error'];
@@ -208,7 +228,10 @@ class AuthApiClient {
       case 423:
         return const AuthException(AuthErrorKind.forbidden, 'Account temporarily locked. Try again later.');
       case 404:
-        return const AuthException(AuthErrorKind.unknown, 'That resource was not found. Please try again.');
+        if (_isApplicationNotFound(body)) {
+          return const AuthException(AuthErrorKind.unknown, AuthException.resourceNotFound);
+        }
+        return const AuthException(AuthErrorKind.server, AuthException.accountServiceUnavailable);
       case 429:
         return const AuthException(AuthErrorKind.rateLimited, 'Too many attempts. Please wait and try again.');
       default:

@@ -96,12 +96,27 @@ void main() {
       );
     });
 
-    test('maps 404 to unknown without leaking server text', () async {
-      final client = clientReturning(404, {'error': {'message': 'stack'}});
+    test('maps an application 404 to a missing resource without leaking server text', () async {
+      final client = clientReturning(404, {'error': {'message': 'stack', 'code': 'NOT_FOUND'}});
       expect(
         () => client.login(email: 'a@b.com', password: 'x', deviceFingerprint: 'and-fp-12345678'),
-        throwsA(isA<AuthException>().having((e) => e.kind, 'kind', AuthErrorKind.unknown)),
+        throwsA(isA<AuthException>()
+            .having((e) => e.kind, 'kind', AuthErrorKind.unknown)
+            .having((e) => e.message, 'message', AuthException.resourceNotFound)
+            .having((e) => e.message, 'message', isNot(contains('stack')))),
       );
+    });
+
+    test('maps a gateway 404 to an unavailable account service', () async {
+      for (final body in <Map<String, dynamic>>[{}, {'status': 'error', 'message': 'Application not found'}]) {
+        final client = clientReturning(404, body);
+        expect(
+          () => client.login(email: 'a@b.com', password: 'x', deviceFingerprint: 'and-fp-12345678'),
+          throwsA(isA<AuthException>()
+              .having((e) => e.kind, 'kind', AuthErrorKind.server)
+              .having((e) => e.message, 'message', AuthException.accountServiceUnavailable)),
+        );
+      }
     });
 
     test('maps 502 and 503 to server error', () async {
