@@ -80,3 +80,9 @@ After that install, force-stop and relaunch showed the Samsung prompt "Unlock Au
 The installed `2423f70` build still called `POST /api/v1/wallets/transfers/prepare` before signing. That account review gate needs a signed-in customer, an access token, and the Nest wallet service. It does not estimate Solana fees or sign. With `127.0.0.1:4000` down, the 0.1 SOL attempt stopped before signing.
 
 A corrective QA APK is required so native local SOL on the QA package can prepare on device after the approved genesis check. Account prepare stays for other assets. Production broadcast and receiving locks stay false. Previous QA APKs are kept under `E:\AuvoraPortable\Release\QA\Solana`.
+
+`E:\AuvoraPortable\Release\QA\Solana\qa-908b010\auvora-wallet-qa-908b010.apk`  
+SHA-256 `1B439327B98DF256F6043FCF7087AA252EC1A064142484C54976BFF8A2A50705`  
+89,800,087 bytes. Source commit `908b010`. Package `com.auvora.auvora_wallet.qa`, label Auvora Wallet QA, versionName `1.0.0-alpha.7`, versionCode 37. Signer SHA-256 `4ccddc5af136206652c2e8cfeb6c9eae6d7231c5d290d79bb2efdf8e1be2da54`. Same dart-defines as the earlier QA builds.
+
+`adb install -r` updated the QA package only. QA `firstInstallTime` stayed `2026-12-09 17:53:32`. QA `lastUpdateTime` became `2026-12-10 19:31:51`. Production `lastUpdateTime` stayed `2026-12-09 02:24:09`. Neither application's data was cleared.
