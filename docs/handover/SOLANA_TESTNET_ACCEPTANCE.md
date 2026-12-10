@@ -50,6 +50,16 @@ The validator was started again and `getGenesisHash` was still `Gi75iB28c6zmXRB7
 
 Two full Flutter runs while the validator was up executed `solana_local_transfer_integration_test.dart`. That test uses the public abandon mnemonic, not the disposable QA wallet, and each of those runs broadcast one local transfer between those public test accounts. Runs with the validator stopped skipped the test. None of those runs is the controlled QA transfer.
 
+## Transaction preparation, 2026-12-10
+
+`POST /api/v1/wallets/transfers/prepare` is a Nest wallet-service large-transfer review gate. It requires a signed-in Auvora account, an access token, asset and amount validation, USD notional or QA notional, and may create a large-transfer review or require KYC. It does not estimate Solana fees, does not simulate the transfer message, and does not sign. The unavailable service at `127.0.0.1:4000` stopped the previous 0.1 SOL attempt before signing. Sender and recipient balances were unchanged, Activity stayed empty, and no unresolved intent was left on screen.
+
+For the QA app in local Solana mode, native SOL preparation now continues on device after the package and approved genesis checks. Account prepare remains for other assets. An unavailable review service is reported as a pre-sign failure. No fabricated preparation response is returned.
+
+`solana-test-validator` already enables RPC transaction history. The earlier missing receipts came from the default `--limit-ledger-size` of 10,000 shreds. The compose service now uses `--limit-ledger-size 1000000`. After a recreate without `--reset`, genesis stayed `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, the QA sender stayed at `1,000,000,000` lamports, and a new public-account transfer returned a readable `getTransaction` receipt with fee `5,000`. Older pruned history was not restored. The public-account probe moved the controlled recipient to `1,999,784,000` lamports.
+
+Independent recovery import into a second profile is still required before the next owner-authorized transfer.
+
 1. Install a QA build that contains those corrections, beside v37, without clearing either application's data.
 2. Unlock the phone.
 3. Create a disposable wallet in Auvora Wallet QA without logging or dumping the phrase.

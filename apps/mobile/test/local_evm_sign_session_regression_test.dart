@@ -1,3 +1,4 @@
+import 'package:auvora_wallet/account/auth_api_client.dart';
 import 'package:auvora_wallet/connections/evm_local_signer.dart';
 import 'package:auvora_wallet/crypto/wallet_crypto.dart';
 import 'package:auvora_wallet/engine/quote_engine.dart';
@@ -51,6 +52,14 @@ void main() {
     expect(msg.toLowerCase(), contains('could not be signed'));
     expect(msg.toLowerCase(), contains('nothing was sent'));
     expect(msg.toLowerCase(), isNot(contains('mnemonic')));
+  });
+
+  test('an unavailable review service is a pre-sign failure', () {
+    final msg = SendFlowScreen.customerSendFailureMessageForTest(
+      const AuthException(AuthErrorKind.network, 'offline'),
+    );
+    expect(msg, 'The transaction review service is unavailable. Nothing was signed.');
+    expect(msg.toLowerCase(), isNot(contains('signature')));
   });
 
   test('customer copy maps RPC failure without raw payload', () {

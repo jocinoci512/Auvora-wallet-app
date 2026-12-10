@@ -308,6 +308,45 @@ void main() {
     );
   });
 
+  test('local native SOL preparation stays on the QA app and native SOL only', () {
+    expect(
+      SolanaQaIdentity.localNativeSolOnDevicePrepare(
+        qaApp: true,
+        localSolanaActive: true,
+        networkName: 'solana',
+        ticker: 'SOL',
+      ),
+      isTrue,
+    );
+    expect(
+      SolanaQaIdentity.localNativeSolOnDevicePrepare(
+        qaApp: false,
+        localSolanaActive: true,
+        networkName: 'solana',
+        ticker: 'SOL',
+      ),
+      isFalse,
+    );
+    expect(
+      SolanaQaIdentity.localNativeSolOnDevicePrepare(
+        qaApp: true,
+        localSolanaActive: true,
+        networkName: 'solana',
+        ticker: 'USDT',
+      ),
+      isFalse,
+    );
+    expect(
+      SolanaQaIdentity.localNativeSolOnDevicePrepare(
+        qaApp: true,
+        localSolanaActive: false,
+        networkName: 'solana',
+        ticker: 'SOL',
+      ),
+      isFalse,
+    );
+  });
+
   test('test SOL receive fails closed without QA identity or the approved genesis', () {
     const url = 'http://127.0.0.1:8899';
     expect(

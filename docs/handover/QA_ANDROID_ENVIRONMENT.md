@@ -74,3 +74,9 @@ SHA-256 `51A699BBA77D80102621A9E791B09DC59143B41CB99FF710C83E890F79A47EB0`.
 `adb install -r` updated the QA package only. QA `firstInstallTime` stayed `2026-12-09 17:53:32`. QA `lastUpdateTime` became `2026-12-09 22:44:45`. Production `firstInstallTime` stayed `2026-12-08 21:33:29` and `lastUpdateTime` stayed `2026-12-09 02:24:09`. Neither application's data was cleared.
 
 After that install, force-stop and relaunch showed the Samsung prompt "Unlock Auvora". Tapping Cancel, including a second time after another force-stop, left the QA app on "Unlock with biometrics or enter your passcode". Home was not shown. No passcode or recovery phrase was entered. The disposable QA wallet was not opened past that screen, so local SOL, Receive test SOL, funding, recovery import, and a transfer are still waiting for the owner to unlock. The v37 app was not opened.
+
+## On-device local SOL prepare update
+
+The installed `2423f70` build still called `POST /api/v1/wallets/transfers/prepare` before signing. That account review gate needs a signed-in customer, an access token, and the Nest wallet service. It does not estimate Solana fees or sign. With `127.0.0.1:4000` down, the 0.1 SOL attempt stopped before signing.
+
+A corrective QA APK is required so native local SOL on the QA package can prepare on device after the approved genesis check. Account prepare stays for other assets. Production broadcast and receiving locks stay false. Previous QA APKs are kept under `E:\AuvoraPortable\Release\QA\Solana`.

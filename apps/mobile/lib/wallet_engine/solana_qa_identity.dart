@@ -30,6 +30,19 @@ abstract final class SolanaQaIdentity {
     }
   }
 
+  /// Native local SOL on the QA app. This is not a production or token send.
+  static bool localNativeSolOnDevicePrepare({
+    required bool qaApp,
+    required bool localSolanaActive,
+    required String networkName,
+    required String ticker,
+  }) {
+    return qaApp &&
+        localSolanaActive &&
+        networkName == 'solana' &&
+        ticker.toUpperCase() == 'SOL';
+  }
+
   /// Pure fail-closed check. A missing package or genesis hash denies the address.
   static bool testSolReceiveChecks({
     required bool qaLocalActive,

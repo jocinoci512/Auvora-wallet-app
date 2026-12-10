@@ -19,6 +19,7 @@ import '../portfolio/portfolio_controller.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
+import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
 import '../wallet_engine/transfer_intent_store.dart';
 import '../state/wallet_controller.dart';
@@ -37,6 +38,7 @@ import '../wallet_engine/bitcoin_receipt_confirmer.dart';
 import '../wallet_engine/evm_json_rpc.dart';
 import '../wallet_engine/evm_live_fee_quote.dart';
 import '../wallet_engine/evm_receipt_confirmer.dart';
+import '../wallet_engine/solana_qa_identity.dart';
 import '../wallet_engine/solana_receipt_confirmer.dart';
 import '../wallet_engine/tron_receipt_confirmer.dart';
 import '../wallet_engine/evm_testnet_broadcast.dart';
@@ -87,9 +89,14 @@ class SendFlowScreen extends StatefulWidget {
     if (error is RpcBalanceException) {
       return 'Network temporarily unavailable. Nothing was broadcast.';
     }
+    if (error is AuthException &&
+        (error.kind == AuthErrorKind.network || error.kind == AuthErrorKind.timeout)) {
+      return 'The transaction review service is unavailable. Nothing was signed.';
+    }
     if (error is StateError || error is ArgumentError) {
       final detail = error.toString().replaceFirst(RegExp(r'^(Bad state|Invalid argument):\s*'), '');
       if (safe(detail)) {
+        if (detail.contains('Nothing was signed')) return detail;
         return 'Could not complete send: $detail. Nothing was broadcast.';
       }
     }
@@ -146,6 +153,13 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
 
   bool get _qaValuationEnabled =>
       AuvoraApiConfig.allowLocalApi && AuvoraNetworkEnv.isTestnet;
+
+  bool _localNativeSol(AssetHolding asset) => SolanaQaIdentity.localNativeSolOnDevicePrepare(
+        qaApp: QaAppIdentity.isQaApp,
+        localSolanaActive: AuvoraQaLocalSolana.isActive,
+        networkName: asset.network.name,
+        ticker: asset.ticker,
+      );
 
   String _networkLabelFor(AssetHolding asset) => AuvoraNetworkEnv.displayName(asset.network);
 
@@ -1043,7 +1057,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                 : 'That amount is more than your available balance.',
           ),
         ],
-        if (_qaValuationEnabled && !AuvoraQaLocalEvm.isActive) ...[
+        if (_qaValuationEnabled && !AuvoraQaLocalEvm.isActive && !_localNativeSol(asset)) ...[
           const SizedBox(height: 10),
           const SoftBanner(
             tone: BannerTone.warn,
@@ -1409,6 +1423,29 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       return;
     }
     if (!mounted) return;
+    final reviewAsset = _asset;
+    if (reviewAsset != null && _localNativeSol(reviewAsset)) {
+      setState(() => _submitting = true);
+      final ready = await SolanaQaIdentity.testSolReceiveAllowed();
+      if (!mounted) return;
+      if (!ready) {
+        setState(() => _submitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The local Solana validator identity was not verified. Nothing was signed.',
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _submitting = false;
+        _pendingReviewId = null;
+        _step = _SendStep.ready;
+      });
+      return;
+    }
     final account = context.read<AccountController>();
     if (!account.isConfigured || !account.isSignedIn) {
       if (mounted) {
@@ -1590,65 +1627,75 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     try {
       final asset = _asset!;
       final amount = _parsedAmount(asset);
-      _prepareIdempotencyKey ??= const Uuid().v4();
-      if (!account.isConfigured) {
-        throw StateError(
-          'Review request could not be created. This build is not connected to the Auvora account API.',
-        );
-      }
-      if (!account.isSignedIn) {
-        throw StateError(
-          'Sign in to your Auvora account is required before large transfers can be reviewed. Nothing was signed.',
-        );
-      }
-      final token = await account.ensureAccessToken();
-      if (token == null || token.isEmpty) {
-        throw StateError('Sign in is required before this transfer can be prepared.');
-      }
-      TransferPrepareResult prepared;
-      try {
-        prepared = await _prepareClient.prepare(
-          accessToken: token,
-          assetCode: asset.ticker,
-          destinationAddress: _toCtrl.text.trim(),
-          amount: _amountDecimalString(asset),
-          idempotencyKey: _prepareIdempotencyKey!,
-          fromAddress: _wallet.addressFor(asset.network) ?? _wallet.address,
-          qaNotionalUsdCents: _qaNotionalUsdCents(asset),
-        );
-      } on AuthException catch (e) {
-        throw StateError(
-          e.kind == AuthErrorKind.notConfigured
-              ? 'Review request could not be created. Account API is not configured.'
-              : 'Review request could not be created. ${e.message}',
-        );
-      }
-      if (!prepared.allowed) {
-        if (prepared.status == 'kyc_required') {
+      final localSol = _localNativeSol(asset);
+      if (localSol) {
+        final ready = await SolanaQaIdentity.testSolReceiveAllowed();
+        if (!ready) {
           throw StateError(
-            'Identity verification required. Complete verification in Auvora Account before this transfer can continue. Nothing was signed.',
+            'The local Solana validator identity was not verified. Nothing was signed.',
           );
         }
-        final reviewId = prepared.reviewId?.trim();
-        if (reviewId == null || reviewId.isEmpty) {
-          // Fail closed: never claim Admin is waiting without a persisted review.
+      } else {
+        _prepareIdempotencyKey ??= const Uuid().v4();
+        if (!account.isConfigured) {
           throw StateError(
-            'Review request could not be created. Please try again.',
+            'Review request could not be created. This build is not connected to the Auvora account API.',
           );
         }
-        if (!mounted) return;
-        setState(() {
-          _pendingReviewId = reviewId;
-          _pendingReviewStatus = prepared.reviewStatus;
-          _pendingReviewAt = prepared.requestedAt;
-          _pendingReviewMessage = prepared.message;
-          _submitting = false;
-          _doubleTapGuard = false;
-          _step = _SendStep.done;
-        });
-        return;
+        if (!account.isSignedIn) {
+          throw StateError(
+            'Sign in to your Auvora account is required before large transfers can be reviewed. Nothing was signed.',
+          );
+        }
+        final token = await account.ensureAccessToken();
+        if (token == null || token.isEmpty) {
+          throw StateError('Sign in is required before this transfer can be prepared.');
+        }
+        TransferPrepareResult prepared;
+        try {
+          prepared = await _prepareClient.prepare(
+            accessToken: token,
+            assetCode: asset.ticker,
+            destinationAddress: _toCtrl.text.trim(),
+            amount: _amountDecimalString(asset),
+            idempotencyKey: _prepareIdempotencyKey!,
+            fromAddress: _wallet.addressFor(asset.network) ?? _wallet.address,
+            qaNotionalUsdCents: _qaNotionalUsdCents(asset),
+          );
+        } on AuthException catch (e) {
+          throw StateError(
+            e.kind == AuthErrorKind.notConfigured
+                ? 'Review request could not be created. Account API is not configured.'
+                : 'Review request could not be created. ${e.message}',
+          );
+        }
+        if (!prepared.allowed) {
+          if (prepared.status == 'kyc_required') {
+            throw StateError(
+              'Identity verification required. Complete verification in Auvora Account before this transfer can continue. Nothing was signed.',
+            );
+          }
+          final reviewId = prepared.reviewId?.trim();
+          if (reviewId == null || reviewId.isEmpty) {
+            // Fail closed: never claim Admin is waiting without a persisted review.
+            throw StateError(
+              'Review request could not be created. Please try again.',
+            );
+          }
+          if (!mounted) return;
+          setState(() {
+            _pendingReviewId = reviewId;
+            _pendingReviewStatus = prepared.reviewStatus;
+            _pendingReviewAt = prepared.requestedAt;
+            _pendingReviewMessage = prepared.message;
+            _submitting = false;
+            _doubleTapGuard = false;
+            _step = _SendStep.done;
+          });
+          return;
+        }
       }
-      // Below threshold (or already approved path) — continue to local sign/preview.
+      // Account review passed, or this is local native SOL. Continue on device.
       final pause = reduce ? Duration.zero : const Duration(milliseconds: 420);
 
       await Future<void>.delayed(pause);

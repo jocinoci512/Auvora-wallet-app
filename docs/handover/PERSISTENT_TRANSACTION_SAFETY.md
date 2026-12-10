@@ -26,8 +26,8 @@ Preview records stay `preview` even if a later observation says finalized.
 
 ## Tests
 
-`flutter test` after commit `2423f70`, with the local validator running: 409 passed, 0 skipped, 0 failed. That run executed the local Solana integration test. The test uses the public abandon mnemonic, not the disposable QA wallet, and it broadcast one local transfer between those public test accounts. An earlier run the same day did the same thing once. With the validator stopped, the same suite was 408 passed and 1 skipped. Neither run is the controlled QA-wallet transfer.  
-`flutter analyze --no-fatal-infos` before `2423f70`: 35 infos, 0 warnings, 0 errors.
+`flutter test` after the on-device local SOL prepare path, with the local validator running: 411 passed, 0 skipped, 0 failed. That run executed the local Solana integration test against the public abandon mnemonic. It is not the disposable QA wallet transfer.  
+`flutter analyze --no-fatal-infos` after the prepare-path change: 35 infos, 0 warnings, 0 errors.
 
 `persistent_transfer_intent_test.dart` covers repeated taps, a failed save, restart of the same intent, unknown versus confirmed, failed, expired, and still-unknown, separate intents with the same amount, wallet isolation, preview records, a corrupt record, migration of the old document, a confirmed record that a later lookup must not downgrade, reconciliation, and separate non-sendable stablecoin identities.
 

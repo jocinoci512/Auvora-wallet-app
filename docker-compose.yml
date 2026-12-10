@@ -154,6 +154,7 @@ services:
           --bind-address 0.0.0.0 \
           --rpc-port 8899 \
           --faucet-sol 1000000 \
+          --limit-ledger-size 1000000 \
           --quiet
     ports:
       - '127.0.0.1:8899:8899'
