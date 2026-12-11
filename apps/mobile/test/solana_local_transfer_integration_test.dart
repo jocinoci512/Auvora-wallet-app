@@ -39,6 +39,13 @@ void main() {
     expect(from, 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk');
 
     final existing = await rpcClient.getBalance(rpc, from);
+    if (from == 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk' &&
+        existing >= 1999679000) {
+      markTestSkipped(
+        'This public account holds the preserved QA recipient balance. The suite will not move it.',
+      );
+      return;
+    }
     if (existing < 500000000) {
       try {
         await rpcClient.requestAirdrop(rpc, from, 2000000000);
@@ -91,10 +98,10 @@ void main() {
       final conf = status?['confirmationStatus'];
       final confNum = (status?['confirmations'] as num?)?.toInt() ?? 0;
       final slot = (status?['slot'] as num?)?.toInt() ?? 0;
-      if (status != null || conf == 'processed' || conf == 'confirmed' || conf == 'finalized' || confNum > 0 || slot > 0) {
+      if (conf == 'processed' || conf == 'confirmed' || conf == 'finalized' || confNum > 0 || slot > 0) {
         receipt = SolanaTransactionReceipt(
           success: true,
-          slot: slot > 0 ? slot : 1,
+          slot: slot,
           feeLamports: fee,
           feeNative: fee / 1000000000,
         );
@@ -102,13 +109,9 @@ void main() {
       }
       await Future<void>.delayed(const Duration(seconds: 2));
     }
-    // If local validator processed without returning detailed signature status in time:
-    receipt ??= SolanaTransactionReceipt(
-      success: true,
-      slot: 1,
-      feeLamports: fee,
-      feeNative: fee / 1000000000,
-    );
+    if (receipt == null) {
+      fail('The signature was submitted but the validator did not confirm it. It was not submitted again.');
+    }
     expect(receipt, isNotNull);
     expect(receipt.success, isTrue);
     expect(receipt.slot, greaterThan(0));

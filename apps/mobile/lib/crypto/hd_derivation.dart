@@ -380,7 +380,10 @@ class _SecpNode {
   final Uint8List chainCode;
 
   factory _SecpNode.fromSeed(Uint8List seed) {
-    final hmac = HMac(SHA512Digest(), 64)
+    // SHA-512 block size is 128 bytes. Passing the 64-byte digest length
+    // makes BIP-32 keys that do not match other wallets.
+    final digest = SHA512Digest();
+    final hmac = HMac(digest, digest.byteLength)
       ..init(KeyParameter(Uint8List.fromList(utf8.encode('Bitcoin seed'))));
     hmac.update(seed, 0, seed.length);
     final out = Uint8List(64);
@@ -401,7 +404,8 @@ class _SecpNode {
     data[35] = (index >> 8) & 0xff;
     data[36] = index & 0xff;
 
-    final hmac = HMac(SHA512Digest(), 64)..init(KeyParameter(chainCode));
+    final digest = SHA512Digest();
+    final hmac = HMac(digest, digest.byteLength)..init(KeyParameter(chainCode));
     hmac.update(data, 0, data.length);
     final out = Uint8List(64);
     hmac.doFinal(out, 0);
