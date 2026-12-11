@@ -68,3 +68,33 @@ Independent recovery import into a second profile is still required before the n
 6. Confirm a live fee and a verified balance.
 7. Broadcast one transfer, then reconcile it through the persistent intent record.
 8. Leave mainnet flags false. EVM, Bitcoin, and Tron broadcast stay off.
+
+## Authorized 0.1 SOL check, 2026-12-11
+
+The owner authorized one new 0.1 SOL transfer in Auvora Wallet QA. No second transaction was submitted during verification.
+
+The local validator was crash-looping before that check. `validator.log` still recorded genesis `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, then panicked while unpacking a 0-byte snapshot archive, `snapshot-50902-G8a8EqTtk3B4aQ6imHTKF9RWF2msBBDC887db2s2ssED.tar.zst`. That empty archive and its partial unpack directory were moved to `/data/corrupt-snapshot-hold` on the existing volume. The ledger, the earlier 359 KB snapshot at slot 50802, and the volume were kept. `--reset` was not used.
+
+After restart, RPC is on `127.0.0.1:8899` only.
+
+- Genesis: `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`.
+- Sender `AVnGybWvqoQXuqYMTNo2s6y25miLnDMpmRh4a1msEFC`: `1,000,000,000` lamports at finalized commitment.
+- Recipient `HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk`: `1,999,679,000` lamports at finalized commitment.
+- `getSignaturesForAddress` for the sender returned no signatures. There is no local signature and no RPC signature to match.
+- No `getTransaction` receipt exists for this authorization. The expected post-transfer balances and the 5,000 lamport fee were not observed.
+- Activity before and after a QA restart says "No transactions yet" and "No transfers have been recorded on this device." Home recent activity says "No moves yet."
+- After restart the app reopened the same wallet without a passcode prompt. Solana refreshed to `1 SOL` and `$0.00`. Total balance stayed `$0.00`.
+
+This is a definite pre-sign failure. The journal row is created only when submit begins, and Activity has no intent row. The outcome is not Unknown, and the authorization was not retried.
+
+Solana recovery is a separate result: Receive test SOL showed the same public address, `AVnGybWvqoQXuqYMTNo2s6y25miLnDMpmRh4a1msEFC`. Bitcoin, Ethereum, Tron, BNB Smart Chain, and Polygon full addresses were not shown because deposit addresses stay locked. Six-network recovery acceptance has not passed.
+
+Production `com.auvora.auvora_wallet` `lastUpdateTime` remained `2026-12-09 02:24:09`. QA `firstInstallTime` remained `2026-12-09 17:53:32`. No v38 build, mainnet broadcast, or SPL transfer was started.
+
+Sanitized screenshots: `E:\AuvoraPortable\QA\DeviceTesting\qa-908b010-verify\home-refresh.png`, `home-top.png`, `home-restart.png`, `activity2.png`, and `activity-restart.png`.
+
+## Root cause of that pre-sign stop
+
+The installed QA APK is still source `908b010`. Its Send screen creates the durable intent only inside `TransactionEngine.submitSend`, after the validator identity check and the live-fee refresh. Both of those checks run after the owner has already authenticated. On 2026-12-11 the validator was crash-looping on a 0-byte snapshot while that authorization happened, so `readAccess` could not return the approved genesis hash. The failure was a disappearing snackbar, and the screen returned to Confirm. Activity therefore stayed empty. That is a definite pre-sign stop, not an unknown broadcast.
+
+Source now keeps that stop on a Not sent screen with a local reference id. The reference is not a signature. An uncertain broadcast stays Unknown and is not offered as a new send. A 0-byte `snapshot-*.tar.zst` is moved aside on the next validator start, without `--reset`. Applying that startup change recreated the container. The new process aborted in `SnapshotStorageRebuilder` (exit 139) and was left stopped so it would not keep rewriting the ledger. The last successful read, immediately before that recreate, was still genesis `Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn`, sender `1,000,000,000`, recipient `1,999,679,000`. Do not start it again with `--reset`. The QA settings list can show the six public addresses for comparison only when `AUVORA_QA_APP` is true. That screen is not in the installed APK until a new QA build is installed. No new transfer was authorized or broadcast.

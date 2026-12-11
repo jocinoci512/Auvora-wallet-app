@@ -149,6 +149,8 @@ services:
       - sh
       - -c
       - |
+        mkdir -p /data/corrupt-snapshot-hold
+        find /data/ledger -maxdepth 1 -name 'snapshot-*.tar.zst' -size 0 -exec mv {} /data/corrupt-snapshot-hold/ \;
         exec solana-test-validator \
           --ledger /data/ledger \
           --bind-address 0.0.0.0 \

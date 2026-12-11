@@ -47,6 +47,7 @@ import '../wallet_engine/models.dart';
 import '../wallet_engine/network_manager.dart';
 import '../wallet_engine/transaction_engine.dart';
 import 'home/home_shared.dart';
+import 'send_failure_report.dart';
 import 'intelligence/intelligence_tip.dart';
 import 'intelligence/learning_center_screen.dart';
 import 'qr_scanner_screen.dart';
@@ -55,7 +56,7 @@ import 'widgets/passcode_entry.dart';
 
 enum _TxProgressPhase { broadcasting, pending, confirming, recorded }
 
-enum _SendStep { wallet, asset, recipient, amount, review, ready, auth, status, done }
+enum _SendStep { wallet, asset, recipient, amount, review, ready, auth, status, blocked, done }
 
 /// Guided send — wallet → asset → recipient → amount → checklist → auth → status → receipt.
 class SendFlowScreen extends StatefulWidget {
@@ -71,36 +72,13 @@ class SendFlowScreen extends StatefulWidget {
 
   /// Customer-safe send failure copy used by the send flow UI.
   static String customerSendFailureMessage(Object error) {
-    bool safe(String s) =>
-        s.length < 160 &&
-        !s.toLowerCase().contains('mnemonic') &&
-        !s.toLowerCase().contains('private') &&
-        !s.toLowerCase().contains('seed') &&
-        !s.toLowerCase().contains('0x');
-
-    if (error is QuoteException) {
-      final m = error.message;
-      if (m.toLowerCase().contains('keys are unavailable')) {
-        return 'Transaction could not be signed on this device. Unlock Auvora and try again. Nothing was sent.';
-      }
-      if (safe(m)) return '$m Nothing was sent.';
-      return 'Transaction could not be signed. Nothing was sent.';
+    if (error is QuoteException && error.message.toLowerCase().contains('keys are unavailable')) {
+      return 'Transaction could not be signed on this device. Unlock Auvora and try again. Nothing was sent.';
     }
     if (error is RpcBalanceException) {
       return 'Network temporarily unavailable. Nothing was broadcast.';
     }
-    if (error is AuthException &&
-        (error.kind == AuthErrorKind.network || error.kind == AuthErrorKind.timeout)) {
-      return 'The transaction review service is unavailable. Nothing was signed.';
-    }
-    if (error is StateError || error is ArgumentError) {
-      final detail = error.toString().replaceFirst(RegExp(r'^(Bad state|Invalid argument):\s*'), '');
-      if (safe(detail)) {
-        if (detail.contains('Nothing was signed')) return detail;
-        return 'Could not complete send: $detail. Nothing was broadcast.';
-      }
-    }
-    return 'Something went wrong. Nothing was sent — try again.';
+    return SendFailureReport.classify(error).message;
   }
 
   @override
@@ -135,6 +113,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   String? _pendingReviewStatus;
   String? _pendingReviewAt;
   String? _pendingReviewMessage;
+  SendFailureReport? _failure;
   final _prepareClient = TransferPrepareClient();
   Timer? _reviewPoll;
 
@@ -591,6 +570,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         return 'Confirm';
       case _SendStep.status:
         return 'Status';
+      case _SendStep.blocked:
+        return _failure?.title ?? 'Not sent';
       case _SendStep.done:
         return _pendingReviewId != null
             ? CustomerTransferStatus.fromPrepare(
@@ -620,6 +601,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         return _authStep();
       case _SendStep.status:
         return _statusStep();
+      case _SendStep.blocked:
+        return _blockedStep();
       case _SendStep.done:
         return _doneStep();
     }
@@ -1379,11 +1362,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                   await _refreshLiveSolanaFee();
                   if (!mounted) return;
                   if (_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Live network fee could not be refreshed. Nothing was signed.',
-                        ),
+                    _showBlocked(
+                      SendFailureReport.preSign(
+                        stage: SendFailureStage.feeUnavailable,
+                        message: 'Live network fee could not be refreshed. Nothing was signed.',
                       ),
                     );
                     return;
@@ -1392,11 +1374,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                       (_liveSolanaFee == null ||
                           _liveSolanaFee!.rpcUnavailable ||
                           !_liveSolanaFee!.isLive)) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Live Local Solana fee could not be refreshed. Nothing was signed.',
-                        ),
+                    _showBlocked(
+                      SendFailureReport.preSign(
+                        stage: SendFailureStage.feeUnavailable,
+                        message: 'Live Local Solana fee could not be refreshed. Nothing was signed.',
                       ),
                     );
                     return;
@@ -1407,6 +1388,80 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           child: const Text('Sign on this device'),
         ),
         TextButton(onPressed: () => _go(_SendStep.review), child: const Text('Back')),
+      ],
+    );
+  }
+
+  void _showBlocked(SendFailureReport report) {
+    setState(() {
+      _submitting = false;
+      _doubleTapGuard = false;
+      _failure = report;
+      _step = _SendStep.blocked;
+    });
+  }
+
+  SendFailureReport _localSolFailure(SolanaQaAccess access) {
+    return switch (access) {
+      SolanaQaAccess.validatorUnavailable => SendFailureReport.preSign(
+          stage: SendFailureStage.validatorUnavailable,
+          message: 'The local Solana validator did not respond. Nothing was signed.',
+        ),
+      SolanaQaAccess.identityRejected => SendFailureReport.preSign(
+          stage: SendFailureStage.identityMismatch,
+          message: 'The local Solana validator identity was not verified. Nothing was signed.',
+        ),
+      SolanaQaAccess.packageRejected => SendFailureReport.preSign(
+          stage: SendFailureStage.identityMismatch,
+          message: 'This install is not allowed to prepare local SOL. Nothing was signed.',
+        ),
+      SolanaQaAccess.inactive || SolanaQaAccess.wrongEndpoint || SolanaQaAccess.allowed =>
+        SendFailureReport.preSign(
+          stage: SendFailureStage.preparation,
+          message: 'Local Solana preparation is not available for this transfer. Nothing was signed.',
+        ),
+    };
+  }
+
+  Widget _blockedStep() {
+    final report = _failure;
+    final uncertain = report?.outcomeUncertain ?? false;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      children: [
+        Icon(
+          uncertain ? Icons.help_outline_rounded : Icons.error_outline_rounded,
+          size: 48,
+          color: uncertain ? AetherColors.lagoon : AetherColors.danger,
+        ),
+        const SizedBox(height: 12),
+        Text(report?.title ?? 'Not sent', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text(
+          report?.message ?? 'The transfer stopped before it was signed. Nothing was broadcast.',
+          style: const TextStyle(height: 1.45),
+        ),
+        const SizedBox(height: 12),
+        SoftBanner(
+          tone: BannerTone.warn,
+          message: uncertain
+              ? 'This outcome is unknown. It was not submitted again, and it is not shown as confirmed.'
+              : 'Nothing was signed and nothing was broadcast. No receipt was created.',
+        ),
+        if (report != null) ...[
+          const SizedBox(height: 16),
+          _kv('Reference', report.reference),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: uncertain
+              ? null
+              : () => setState(() {
+                    _failure = null;
+                    _step = _SendStep.review;
+                  }),
+          child: Text(uncertain ? 'Wait for reconciliation' : 'Back to review'),
+        ),
       ],
     );
   }
@@ -1426,17 +1481,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     final reviewAsset = _asset;
     if (reviewAsset != null && _localNativeSol(reviewAsset)) {
       setState(() => _submitting = true);
-      final ready = await SolanaQaIdentity.testSolReceiveAllowed();
+      final access = await SolanaQaIdentity.readAccess();
       if (!mounted) return;
-      if (!ready) {
-        setState(() => _submitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'The local Solana validator identity was not verified. Nothing was signed.',
-            ),
-          ),
-        );
+      if (access != SolanaQaAccess.allowed) {
+        _showBlocked(_localSolFailure(access));
         return;
       }
       setState(() {
@@ -1620,8 +1668,6 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     setState(() {
       _submitting = true;
       _pinError = null;
-      _progress = _TxProgressPhase.broadcasting;
-      _step = _SendStep.status;
       _result = null;
     });
     try {
@@ -1629,11 +1675,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       final amount = _parsedAmount(asset);
       final localSol = _localNativeSol(asset);
       if (localSol) {
-        final ready = await SolanaQaIdentity.testSolReceiveAllowed();
-        if (!ready) {
-          throw StateError(
-            'The local Solana validator identity was not verified. Nothing was signed.',
-          );
+        final access = await SolanaQaIdentity.readAccess();
+        if (!mounted) return;
+        if (access != SolanaQaAccess.allowed) {
+          _showBlocked(_localSolFailure(access));
+          return;
         }
       } else {
         _prepareIdempotencyKey ??= const Uuid().v4();
@@ -1706,15 +1752,33 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       await _refreshLiveEvmFee();
       await _refreshLiveSolanaFee();
       if (!mounted) return;
+      if (!mounted) return;
       if (_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) {
-        throw StateError('Live network fee could not be refreshed. Nothing was signed.');
+        _showBlocked(
+          SendFailureReport.preSign(
+            stage: SendFailureStage.feeUnavailable,
+            message: 'Live network fee could not be refreshed. Nothing was signed.',
+          ),
+        );
+        return;
       }
       if (_usesLiveSolanaFee &&
           (_liveSolanaFee == null ||
               _liveSolanaFee!.rpcUnavailable ||
               !_liveSolanaFee!.isLive)) {
-        throw StateError('Live Local Solana fee could not be refreshed. Nothing was signed.');
+        _showBlocked(
+          SendFailureReport.preSign(
+            stage: SendFailureStage.feeUnavailable,
+            message: 'Live Local Solana fee could not be refreshed. Nothing was signed.',
+          ),
+        );
+        return;
       }
+
+      setState(() {
+        _progress = _TxProgressPhase.broadcasting;
+        _step = _SendStep.status;
+      });
 
       _transferIntentId ??= TransferIntentIds.create();
       final result = await engine.submitSend(
@@ -1779,14 +1843,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _doubleTapGuard = false;
-        _step = _SendStep.auth;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(SendFlowScreen.customerSendFailureMessage(error))),
-      );
+      _showBlocked(SendFailureReport.classify(error));
     } finally {
       _wallet.suppressAutoLock = false;
     }
@@ -1805,9 +1862,9 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     final liveTestnet = ReleaseConfig.canBroadcastTestnet;
     switch (_progress) {
       case _TxProgressPhase.broadcasting:
-        title = liveTestnet ? 'Sending' : 'Preparing preview';
+        title = liveTestnet ? 'Signing' : 'Preparing preview';
         body = liveTestnet
-            ? 'Submitting a locally signed TESTNET transfer on ${asset.network.label}. Mainnet stays off.'
+            ? 'Signing on this device. Nothing has been broadcast yet.'
             : 'Building a local preview transfer for ${asset.network.label}. Nothing is sent on-chain.';
         icon = Icons.cloud_upload_outlined;
       case _TxProgressPhase.pending:

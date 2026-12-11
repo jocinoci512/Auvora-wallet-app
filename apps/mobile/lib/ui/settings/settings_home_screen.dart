@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../preferences/preferences_controller.dart';
+import '../../release/qa_app_identity.dart';
 import '../../search/fuzzy.dart';
 import '../../theme/aether_theme.dart';
 import 'about_screen.dart';
@@ -17,6 +18,7 @@ import 'notification_center_screen.dart';
 import 'notification_settings_screen.dart';
 import 'price_alerts_screen.dart';
 import 'privacy_settings_screen.dart';
+import 'qa_recovery_address_screen.dart';
 import 'wallet_preferences_screen.dart';
 import '../security/security_center_screen.dart';
 
@@ -130,6 +132,13 @@ class _SettingsHomeScreenState extends State<SettingsHomeScreen> {
       icon: Icons.monitor_heart_outlined,
       builder: (_) => const DiagnosticsScreen(),
     ),
+    if (QaAppIdentity.isQaApp)
+      _Category(
+        title: 'Recovery address check',
+        description: 'Compare this QA wallet’s public addresses. Not a deposit screen.',
+        icon: Icons.fact_check_outlined,
+        builder: (_) => const QaRecoveryAddressScreen(),
+      ),
   ];
 
   @override

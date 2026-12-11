@@ -4,7 +4,28 @@
 **Source of “offline”:** the owner’s Railway dashboard (unpaid invoice, expired trial, insufficient funds, Postgres and Redis offline, historical failed deploys).  
 This session did **not** log into Railway, change billing, delete services, or redeploy.
 
-Production API health was **not** called. Treat production as **unavailable** until the owner says the invoice is paid and a health check succeeds.
+Production API health was **not** called on 2026-12-08. Treat that section as the outage record. The 2026-12-11 check is below.
+
+## Public check, 2026-12-11
+
+The owner reported that the existing Railway services are online. No new project was created, no deploy was started, and no billing change was made. The local Railway user token in `~/.railway/config.json` is expired, so the dashboard inventory, volumes, and environment variables were not read. The linked project name on this checkout is still `Auvora Wallet Production`.
+
+Public HTTPS checks against `https://api.auvorawallet.com`:
+
+| Request                                                         | Result                                                                                                                                          |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /`                                                         | 404. There is no site at the hostname root.                                                                                                     |
+| `GET /health`                                                   | 200. `{"status":"ok","service":"gateway","version":"1.0.0-alpha.1"}`. Uptime was about 71 minutes at 22:12 UTC. Edge `railway-hikari` / `lhr1`. |
+| `GET /ready`                                                    | 200. Gateway process ok and auth liveness ok. This ready check calls auth `/health`, not auth `/ready`.                                         |
+| `POST /api/v1/auth/login` with an empty body                    | 400. The auth route is mounted.                                                                                                                 |
+| `POST /api/v1/auth/login` with a synthetic unknown account      | 401. No customer record was printed.                                                                                                            |
+| `GET /api/v1/me`                                                | 401                                                                                                                                             |
+| `GET /api/v1/wallets`                                           | 401                                                                                                                                             |
+| `GET /api/v1/blockchain/providers/health`                       | 401                                                                                                                                             |
+| `GET /api/v1/market-data/prices`                                | 401                                                                                                                                             |
+| `https://auvorawallet.com` and `https://admin.auvorawallet.com` | 200 from Vercel                                                                                                                                 |
+
+HSTS is present. A 401 means the gateway reached a service that enforces authentication. It does not prove the original Postgres volume survived, because an empty database would also reject an unknown login. Auth `/ready` is the check that includes database and Redis, and that route is not public. No Alchemy key was read and no metered Alchemy request was made. The included allowance is still unknown.
 
 ## What the current mobile release needs
 
