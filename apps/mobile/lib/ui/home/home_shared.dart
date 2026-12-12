@@ -255,7 +255,7 @@ class AllocationBar extends StatelessWidget {
 }
 
 class AssetAvatar extends StatelessWidget {
-  const AssetAvatar({super.key, required this.asset, this.size = 40})
+  const AssetAvatar({super.key, required this.asset, this.size = 40, this.showNetworkBadge = true})
       : ticker = null,
         network = null,
         assetId = null;
@@ -266,7 +266,10 @@ class AssetAvatar extends StatelessWidget {
     required this.network,
     this.assetId,
     this.size = 40,
+    this.showNetworkBadge = true,
   }) : asset = null;
+
+  final bool showNetworkBadge;
 
   final AssetHolding? asset;
   final String? ticker;
@@ -283,7 +286,7 @@ class AssetAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final kind = assetMarkKind(id: _id, ticker: _ticker, network: _network);
-    final badge = _networkBadge(_ticker, _network);
+    final badge = showNetworkBadge ? _networkBadge(_ticker, _network) : null;
     return Semantics(
       label: '$_name, ${_network.label}',
       excludeSemantics: true,

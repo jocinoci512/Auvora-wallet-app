@@ -101,6 +101,25 @@ class PriceService {
     return _cache.isNotEmpty;
   }
 
+  /// A live quote already in memory. Seeded and stale rows are omitted.
+  PricePoint? liveQuote(String symbol) {
+    final point = _cache[symbol];
+    if (point == null || point.stale || point.providerId == 'seeded-offline') return null;
+    if (!usingLiveProvider && point.providerId != 'coingecko' && point.providerId != 'coincap' && point.providerId != 'alchemy-prices') {
+      return null;
+    }
+    return point;
+  }
+
+  static List<double> _sparkline(PricePoint next, PricePoint? prior, bool seededFallback) {
+    if (seededFallback) return const [];
+    if (next.sparkline7d.isNotEmpty) return next.sparkline7d;
+    final previous = prior?.sparkline7d ?? const <double>[];
+    if (previous.length < 2) return const [];
+    final flat = previous.every((value) => value == previous.first);
+    return flat ? const [] : previous;
+  }
+
   bool get cacheNeedsRefresh {
     // A seed fallback is not a live refresh. The next online sync must try again.
     if (activeProviderId == 'seeded-offline') return true;
@@ -215,12 +234,12 @@ class PriceService {
             symbol: entry.value.symbol,
             priceUsd: entry.value.priceUsd,
             change24hPct: entry.value.change24hPct,
-            sparkline7d: entry.value.sparkline7d.isNotEmpty
-                ? entry.value.sparkline7d
-                : (prior?.sparkline7d ?? const [1, 1, 1, 1, 1, 1, 1]),
+            sparkline7d: _sparkline(entry.value, prior, seededFallback),
             updatedAt: entry.value.updatedAt,
             stale: seededFallback || entry.value.stale,
             providerId: provider.id,
+            marketCapUsd: seededFallback ? null : entry.value.marketCapUsd,
+            volume24hUsd: seededFallback ? null : entry.value.volume24hUsd,
           );
         }
         await _persist();

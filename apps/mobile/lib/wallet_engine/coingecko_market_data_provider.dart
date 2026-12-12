@@ -58,7 +58,8 @@ class CoinGeckoMarketDataProvider implements MarketDataProvider {
     final ids = [for (final s in wanted) _ids[s]!].join(',');
     final uri = Uri.parse(
       'https://api.coingecko.com/api/v3/simple/price'
-      '?ids=$ids&vs_currencies=usd&include_24hr_change=true',
+      '?ids=$ids&vs_currencies=usd&include_24hr_change=true'
+      '&include_market_cap=true&include_24hr_vol=true',
     );
     final response = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 10));
     if (response.statusCode == 429) {
@@ -85,6 +86,8 @@ class CoinGeckoMarketDataProvider implements MarketDataProvider {
         change24hPct: change,
         sparkline7d: const [],
         updatedAt: now,
+        marketCapUsd: (row['usd_market_cap'] as num?)?.toDouble(),
+        volume24hUsd: (row['usd_24h_vol'] as num?)?.toDouble(),
       );
     }
     if (out.isEmpty) {

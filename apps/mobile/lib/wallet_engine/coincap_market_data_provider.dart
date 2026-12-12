@@ -35,6 +35,12 @@ class CoinCapMarketDataProvider implements MarketDataProvider {
   @override
   String get id => 'coincap';
 
+  static double? _num(Object? raw) {
+    if (raw is num) return raw.toDouble();
+    if (raw is String) return double.tryParse(raw);
+    return null;
+  }
+
   Map<String, String> get _headers {
     final headers = <String, String>{
       'Accept': 'application/json',
@@ -94,6 +100,8 @@ class CoinCapMarketDataProvider implements MarketDataProvider {
         sparkline7d: const [],
         updatedAt: now,
         providerId: id,
+        marketCapUsd: _num(row['marketCapUsd']),
+        volume24hUsd: _num(row['volumeUsd24Hr']),
       );
     }
     if (out.isEmpty) {

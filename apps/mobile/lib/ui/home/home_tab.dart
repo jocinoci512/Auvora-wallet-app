@@ -10,6 +10,7 @@ import '../../release/release_config.dart';
 import '../../account/ui/vault_recovery_approval_sheet.dart';
 import '../../state/wallet_controller.dart';
 import '../../theme/aether_theme.dart';
+import '../../wallet_engine/models.dart';
 import '../../wallet_engine/price_service.dart';
 import '../asset_detail_screen.dart';
 import '../engine/digital_asset_flow.dart';
@@ -150,6 +151,12 @@ class _MobileHome extends StatelessWidget {
           ),
         ),
         if (!portfolio.isEmptyPortfolio) ..._assetsPreview(context),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 22, 20, 0),
+            child: _MarketBoard(),
+          ),
+        ),
         ..._activityPreview(context),
         const SliverToBoxAdapter(child: SizedBox(height: 96)),
       ],
@@ -167,6 +174,7 @@ class _MobileHome extends StatelessWidget {
                   assets: snap?.assets ?? const [],
                   balancesUnknown: snap?.assets.any((asset) => asset.balanceUnavailable) == true,
                   fundingUnlocked: ReleaseConfig.allowFundingAddresses,
+                  fiatUnconfirmed: fiatUnconfirmed,
                 )
               : _PortfolioHero(
                   portfolio: portfolio,
@@ -817,12 +825,14 @@ class _EmptyPortfolio extends StatelessWidget {
     required this.assets,
     required this.balancesUnknown,
     required this.fundingUnlocked,
+    required this.fiatUnconfirmed,
   });
 
   final PortfolioController portfolio;
   final List<AssetHolding> assets;
   final bool balancesUnknown;
   final bool fundingUnlocked;
+  final bool fiatUnconfirmed;
 
   @override
   Widget build(BuildContext context) {
@@ -902,10 +912,16 @@ class _EmptyPortfolio extends StatelessWidget {
                                   style: const TextStyle(fontWeight: FontWeight.w700),
                                 ),
                                 Text(
-                                  quantity,
-                                  maxLines: 2,
+                                  fiatUnconfirmed ? 'Price unavailable' : portfolio.unitPrice(asset.priceUsd),
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
+                                ),
+                                Text(
+                                  quantity,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 11),
                                 ),
                               ],
                             ),
@@ -1170,6 +1186,80 @@ class HomeTxTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MarketBoard extends StatelessWidget {
+  const _MarketBoard();
+
+  static const _rows = <(String, AssetNetwork)>[
+    ('BTC', AssetNetwork.bitcoin),
+    ('ETH', AssetNetwork.ethereum),
+    ('SOL', AssetNetwork.solana),
+    ('BNB', AssetNetwork.bnbSmartChain),
+    ('TRX', AssetNetwork.tron),
+    ('POL', AssetNetwork.polygon),
+    ('USDT', AssetNetwork.ethereum),
+    ('USDC', AssetNetwork.ethereum),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final prices = context.watch<PriceService>();
+    final portfolio = context.watch<PortfolioController>();
+    final live = prices.usingLiveProvider;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Markets', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(
+          live ? 'Live prices' : 'Live prices unavailable',
+          style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        for (final row in _rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                AssetAvatar.parts(
+                  ticker: row.$1,
+                  network: row.$2,
+                  size: 32,
+                  showNetworkBadge: false,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(row.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                _quoteLabel(portfolio, prices.liveQuote(row.$1)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _quoteLabel(PortfolioController portfolio, PricePoint? quote) {
+    if (quote == null) {
+      return const Text('Unavailable', style: TextStyle(fontWeight: FontWeight.w600));
+    }
+    final up = quote.change24hPct >= 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(portfolio.unitPrice(quote.priceUsd), style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text(
+          '${up ? '+' : ''}${quote.change24hPct.toStringAsFixed(2)}%',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: up ? AetherColors.success : AetherColors.danger,
+          ),
+        ),
+      ],
     );
   }
 }

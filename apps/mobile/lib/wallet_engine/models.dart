@@ -308,6 +308,8 @@ class PricePoint {
     required this.updatedAt,
     this.stale = false,
     this.providerId,
+    this.marketCapUsd,
+    this.volume24hUsd,
   });
 
   final String symbol;
@@ -317,6 +319,8 @@ class PricePoint {
   final DateTime updatedAt;
   final bool stale;
   final String? providerId;
+  final double? marketCapUsd;
+  final double? volume24hUsd;
 
   Map<String, Object?> toJson() => {
         'symbol': symbol,
@@ -326,6 +330,8 @@ class PricePoint {
         'updatedAt': updatedAt.toIso8601String(),
         'stale': stale,
         'providerId': providerId,
+        'marketCapUsd': marketCapUsd,
+        'volume24hUsd': volume24hUsd,
       };
 
   factory PricePoint.fromJson(Map<String, Object?> json) {
@@ -339,6 +345,8 @@ class PricePoint {
       updatedAt: DateTime.tryParse((json['updatedAt'] as String?) ?? '') ?? DateTime.now(),
       stale: json['stale'] == true,
       providerId: json['providerId'] as String?,
+      marketCapUsd: (json['marketCapUsd'] as num?)?.toDouble(),
+      volume24hUsd: (json['volume24hUsd'] as num?)?.toDouble(),
     );
   }
 }

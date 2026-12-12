@@ -6,6 +6,7 @@ import '../release/release_config.dart';
 import '../state/wallet_controller.dart';
 import '../theme/aether_theme.dart';
 import '../wallet_engine/market_data_provider.dart';
+import '../wallet_engine/models.dart';
 import '../wallet_engine/price_service.dart';
 import 'home/home_shared.dart';
 import 'receive_flow_screen.dart';
@@ -140,7 +141,8 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                         ? 'Live price unavailable'
                         : asset.marketValueExcluded
                             ? 'No market value'
-                            : '${p.unitPrice(asset.priceUsd)} each · 24h market ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%',
+                            : '${p.unitPrice(asset.priceUsd)} each · 24h market ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%'
+                '${_marketStats(prices.liveQuote(asset.ticker))}',
             style: TextStyle(
               color: asset.balanceUnavailable || fiatUnconfirmed || p.hideBalances || asset.balance == 0
                   ? AetherColors.mutedFor(context)
@@ -260,6 +262,24 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
         ],
       ),
     );
+  }
+
+  String _marketStats(PricePoint? quote) {
+    if (quote == null) return '';
+    final parts = <String>[];
+    final cap = quote.marketCapUsd;
+    final volume = quote.volume24hUsd;
+    if (cap != null && cap > 0) parts.add('Mkt cap ${_compactUsd(cap)}');
+    if (volume != null && volume > 0) parts.add('Vol ${_compactUsd(volume)}');
+    if (parts.isEmpty) return '';
+    return ' · ${parts.join(' · ')}';
+  }
+
+  String _compactUsd(double value) {
+    if (value >= 1000000000000) return '\$${(value / 1000000000000).toStringAsFixed(2)}T';
+    if (value >= 1000000000) return '\$${(value / 1000000000).toStringAsFixed(2)}B';
+    if (value >= 1000000) return '\$${(value / 1000000).toStringAsFixed(2)}M';
+    return '\$${value.toStringAsFixed(2)}';
   }
 
   String _rangeLabel(ChartRange range) => switch (range) {
