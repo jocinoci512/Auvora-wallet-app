@@ -24,7 +24,7 @@ import { TokenMetadataService } from '../../application/services/token-metadata.
 import type { SupportedMarketNetwork } from '../../domain/market-provider.port';
 import { PERMISSION_MARKET_DATA_READ } from '../../domain/permission-codes';
 import { successResponse } from '@auvora/nest-common';
-import { Permissions } from '../decorators/auth.decorators';
+import { Permissions, Public } from '../decorators/auth.decorators';
 import { CurrentUser } from '../decorators/current-user.decorator';
 
 class QuoteQueryDto {
@@ -76,32 +76,32 @@ export class MarketDataController {
     @Inject(MarketDashboardService) private readonly dashboards: MarketDashboardService,
   ) {}
 
+  @Public()
   @Get('prices')
-  @Permissions(PERMISSION_MARKET_DATA_READ)
   async prices(@Query() query: QuoteQueryDto) {
     return successResponse(await this.engine.getQuote(query.symbol, query.network));
   }
 
+  @Public()
   @Get('trending')
-  @Permissions(PERMISSION_MARKET_DATA_READ)
   async trending() {
     return successResponse(await this.engine.getTrending());
   }
 
+  @Public()
   @Get('overview')
-  @Permissions(PERMISSION_MARKET_DATA_READ)
   async overview() {
     return successResponse(await this.engine.getMarketOverview());
   }
 
+  @Public()
   @Get('metadata')
-  @Permissions(PERMISSION_MARKET_DATA_READ)
   async metadataFor(@Query() query: QuoteQueryDto) {
     return successResponse(await this.metadata.getMetadata(query.symbol, query.network));
   }
 
+  @Public()
   @Get('charts')
-  @Permissions(PERMISSION_MARKET_DATA_READ)
   async charts(@Query() query: ChartQueryDto) {
     return successResponse(
       await this.history.getChart(query.symbol, query.network, query.range ?? '7d'),
@@ -156,8 +156,8 @@ export class MarketDataController {
     return successResponse(await this.dashboards.networkBreakdown(user.sub, body.holdings ?? []));
   }
 
+  @Public()
   @Get('networks/:network/symbols/:symbol')
-  @Permissions(PERMISSION_MARKET_DATA_READ)
   async byPath(@Param() params: SymbolNetworkParamDto) {
     return successResponse(await this.engine.getQuote(params.symbol, params.network));
   }
