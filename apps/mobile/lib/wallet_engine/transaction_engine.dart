@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../connections/evm_local_signer.dart';
+import '../connections/tron_local_signer.dart';
 import '../engine/models.dart';
 import '../engine/quote_engine.dart';
 import '../portfolio/models.dart';
@@ -11,6 +13,7 @@ import 'bitcoin_testnet_broadcast.dart';
 import 'evm_testnet_broadcast.dart';
 import 'models.dart';
 import 'solana_testnet_broadcast.dart';
+import 'token_transfer.dart';
 import 'transfer_intent_store.dart';
 import 'tron_testnet_broadcast.dart';
 import 'wallet_engine.dart';
@@ -61,6 +64,15 @@ class TransactionEngine {
     String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) async {
+    if (OfficialTokenTransfer.identityFor(network: asset.network, symbol: asset.ticker) != null) {
+      return _prepareOfficialToken(
+        asset: asset,
+        to: to,
+        amount: amount,
+        amountText: amountText ?? amount.toString(),
+        intentId: intentId,
+      );
+    }
     if (asset.ticker != asset.network.short) {
       throw QuoteException(
         'Transfers for this asset are not available yet. Nothing was signed.',
@@ -348,6 +360,156 @@ class TransactionEngine {
       );
     } catch (_) {
       return (null, null, null);
+    }
+  }
+
+  /// Builds an official stablecoin transfer and signs it on-device.
+  ///
+  /// The EVM signature uses local chain 31337, so it is not valid on mainnet.
+  /// The Tron signature uses a placeholder block reference, so the network
+  /// will not accept it. Neither signature is broadcast or stored.
+  Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _prepareOfficialToken({
+    required AssetHolding asset,
+    required String to,
+    required double amount,
+    required String amountText,
+    String? intentId,
+  }) async {
+    final PreparedTokenTransfer prepared;
+    try {
+      prepared = OfficialTokenTransfer.prepare(
+        network: asset.network,
+        symbol: asset.ticker,
+        recipient: to,
+        amountText: amountText,
+      );
+    } on TokenTransferException catch (error) {
+      throw QuoteException(error.message);
+    } on AssetAmountException catch (error) {
+      throw QuoteException('${error.message} Nothing was signed.');
+    }
+    if (prepared.mayBroadcast) {
+      throw QuoteException('Official token broadcast is not enabled. Nothing was signed.');
+    }
+    if (asset.balanceUnavailable) {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    final BigInt balanceMinor;
+    try {
+      balanceMinor = AssetAmount.parseDoubleExact(
+        asset.balance,
+        decimals: prepared.identity.decimals,
+        requirePositive: false,
+        maxMinor: prepared.identity.standard == 'TRC20' || prepared.identity.standard == 'SPL'
+            ? AssetAmount.maxInt64
+            : AssetAmount.maxUint256,
+      );
+    } on AssetAmountException {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    if (prepared.amountMinor > balanceMinor) {
+      throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
+    }
+    final mnemonic = await _walletEngine.mnemonic();
+    if (mnemonic == null) throw QuoteException('Wallet keys are unavailable on this device.');
+    final fromAddress = _walletEngine.addressForNetwork(asset.network);
+    if (fromAddress == null || fromAddress.isEmpty) {
+      throw QuoteException('This network address is not ready yet. Try again after sync.');
+    }
+    _signOfficialTokenLocally(
+      prepared: prepared,
+      mnemonic: mnemonic,
+      fromAddress: fromAddress,
+    );
+    final store = await _intentStore();
+    final id = intentId ?? TransferIntentIds.create();
+    final existing = await store.read(id);
+    if (existing != null && existing.blocksAnotherBroadcast) {
+      throw QuoteException('This transfer is already recorded. It was not submitted again.');
+    }
+    final submission = TransactionSubmissionResult(
+      id: 'preview-${asset.network.name}-$id',
+      hash: previewReference('${prepared.identity.contractOrMint}:${prepared.amountMinor}:$to'),
+      status: TxStatus.preview,
+      explorerUrl: '',
+      submittedAt: DateTime.now(),
+      preview: true,
+    );
+    await _saveIntent(
+      store,
+      TransferIntent(
+        intentId: id,
+        walletAddress: fromAddress,
+        network: asset.network.name,
+        asset: asset.ticker,
+        destination: to,
+        amountMinor: prepared.amountMinor.toString(),
+        feeMinor: null,
+        feeLive: false,
+        state: TransferIntentState.preview,
+        updatedAt: DateTime.now(),
+        preview: true,
+      ),
+    );
+    final tx = PortfolioTx(
+      id: submission.id,
+      type: TxType.send,
+      status: submission.status,
+      network: asset.network,
+      assetTicker: asset.ticker,
+      amount: amount,
+      amountUsd: 0,
+      timestamp: submission.submittedAt,
+      from: fromAddress,
+      to: to,
+      hash: submission.hash,
+      feeAsset: prepared.identity.feeAsset,
+      note: 'Prepared for the official contract. Nothing was broadcast.',
+    );
+    return (tx: tx, submission: submission);
+  }
+
+  void _signOfficialTokenLocally({
+    required PreparedTokenTransfer prepared,
+    required String mnemonic,
+    required String fromAddress,
+  }) {
+    final standard = prepared.identity.standard;
+    if (standard == 'ERC20' || standard == 'BEP20') {
+      final signed = const EvmLocalSigner().signLegacyContractTransfer(
+        mnemonic: mnemonic,
+        fromAddress: fromAddress,
+        contract: prepared.identity.contractOrMint,
+        calldataHex: prepared.calldata,
+        nonce: 0,
+        gasPriceWei: BigInt.one,
+        chainId: 31337,
+      );
+      if (signed.isEmpty) {
+        throw QuoteException('The transfer could not be signed on this device. Nothing was broadcast.');
+      }
+      return;
+    }
+    if (standard == 'TRC20') {
+      final signed = const TronLocalSigner().signTransaction(
+        mnemonic: mnemonic,
+        expectedAddress: fromAddress,
+        txData: TronTransactionData(
+          refBlockBytes: '0000',
+          refBlockHash: '0000000000000000',
+          expirationMs: 1,
+          timestampMs: 1,
+          ownerAddressHex: TronLocalSigner.addressToHex(fromAddress),
+          toAddressHex: TronLocalSigner.addressToHex(prepared.recipient),
+          amountSun: AssetAmount.toInt64(prepared.amountMinor),
+          contractAddressHex: TronLocalSigner.addressToHex(prepared.identity.contractOrMint),
+          feeLimitSun: 30000000,
+        ),
+      );
+      final txId = signed['txID'];
+      if (txId is! String || txId.isEmpty) {
+        throw QuoteException('The transfer could not be signed on this device. Nothing was broadcast.');
+      }
     }
   }
 

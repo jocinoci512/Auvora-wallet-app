@@ -21,6 +21,7 @@ import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
+import '../wallet_engine/token_transfer.dart';
 import '../wallet_engine/transfer_intent_store.dart';
 import '../state/wallet_controller.dart';
 import '../state/wallet_session_restore.dart';
@@ -522,7 +523,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                       child: SoftBanner(
                         tone: BannerTone.warn,
                         message:
-                            'Only local-validator SOL can be sent, and only after the safety checks. Mainnet sending is off. Token transfers and real cryptocurrency are not available. Test SOL has no monetary value.',
+                            'Only local-validator SOL can be broadcast, and only after the safety checks. Official token contracts can be prepared and signed on this device. Nothing is broadcast. Test SOL has no monetary value.',
                       ),
                     )
                   else if (!ReleaseConfig.liveBroadcastEnabled)
@@ -705,7 +706,9 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                 borderRadius: BorderRadius.circular(14),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: a.ticker != a.network.short ||
+                  onTap: (OfficialTokenTransfer.identityFor(network: a.network, symbol: a.ticker) ==
+                              null &&
+                          a.ticker != a.network.short) ||
                           (a.balance <= 0 && !_qaValuationEnabled)
                       ? null
                       : () {
@@ -731,7 +734,13 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                                 '${a.ticker} · ${a.network.label}',
                                 style: const TextStyle(color: AetherColors.muted, fontSize: 13),
                               ),
-                              if (a.ticker != a.network.short)
+                              if (OfficialTokenTransfer.identityFor(network: a.network, symbol: a.ticker) !=
+                                  null)
+                                const Text(
+                                  'Official contract. Signed on this device. Nothing is broadcast.',
+                                  style: TextStyle(color: AetherColors.muted, fontSize: 12, height: 1.3),
+                                )
+                              else if (a.ticker != a.network.short)
                                 const Text(
                                   'Transfers for this asset are not available yet.',
                                   style: TextStyle(color: AetherColors.muted, fontSize: 12, height: 1.3),

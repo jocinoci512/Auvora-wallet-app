@@ -160,6 +160,48 @@ class EvmLocalSigner {
     return signTransactionRaw(tx, credentials, chainId: chainId);
   }
 
+  /// Sign an ERC-20/BEP-20 `transfer` on an allowlisted test chain. Value is zero.
+  ///
+  /// Refuses mainnet chain IDs. The returned bytes are not broadcast by this method.
+  Uint8List signLegacyContractTransfer({
+    required String mnemonic,
+    required String contract,
+    required String calldataHex,
+    required int nonce,
+    required BigInt gasPriceWei,
+    required int chainId,
+    int gasLimit = 100000,
+    int accountIndex = 0,
+    String? fromAddress,
+  }) {
+    if (EvmTestnetBroadcast.mainnetChainIds.contains(chainId)) {
+      throw StateError('Refusing to sign a mainnet chain id.');
+    }
+    if (!EvmTestnetBroadcast.allowlistedTestnetChainIds.contains(chainId)) {
+      throw StateError('Refusing to sign an unknown chain id.');
+    }
+    final dataBody = calldataHex.trim().toLowerCase().replaceFirst(RegExp(r'^0x'), '');
+    if (!dataBody.startsWith('a9059cbb') || dataBody.length < 8 + 64 + 64) {
+      throw ArgumentError('The token transfer data is incomplete. Nothing was signed.');
+    }
+    final credentials = fromAddress == null || fromAddress.trim().isEmpty
+        ? credentialsFromMnemonic(mnemonic, accountIndex: accountIndex)
+        : credentialsForAddress(
+            mnemonic,
+            fromAddress: fromAddress,
+            accountIndex: accountIndex,
+          );
+    final tx = Transaction(
+      to: EthereumAddress.fromHex(contract),
+      value: EtherAmount.zero(),
+      nonce: nonce,
+      maxGas: gasLimit,
+      gasPrice: EtherAmount.inWei(gasPriceWei),
+      data: Uint8List.fromList(hex.decode(dataBody)),
+    );
+    return signTransactionRaw(tx, credentials, chainId: chainId);
+  }
+
   /// Attempt send — always blocked while kill switch is false.
   String sendTransactionOrRefuse({
     required Map<String, dynamic> tx,
