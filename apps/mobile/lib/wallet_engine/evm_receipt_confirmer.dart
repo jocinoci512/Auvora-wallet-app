@@ -34,9 +34,18 @@ class EvmReceiptConfirmer {
 
   final EvmJsonRpcClient _rpc;
 
-  static EvmTransactionReceipt? parseReceipt(Map<String, dynamic> raw) {
+  static EvmTransactionReceipt? parseReceipt(
+    Map<String, dynamic> raw, {
+    String? expectedHash,
+  }) {
     final statusHex = (raw['status'] as String?)?.toLowerCase();
-    final success = statusHex == null || statusHex == '0x1';
+    // A missing status is uncertain. Only an explicit 0x1 is success.
+    if (statusHex != '0x1' && statusHex != '0x0') return null;
+    if (expectedHash != null) {
+      final actual = (raw['transactionHash'] as String?)?.toLowerCase();
+      if (actual != expectedHash.toLowerCase()) return null;
+    }
+    final success = statusHex == '0x1';
     final blockHex = raw['blockNumber'];
     final gasHex = raw['gasUsed'];
     if (blockHex is! String || gasHex is! String) return null;

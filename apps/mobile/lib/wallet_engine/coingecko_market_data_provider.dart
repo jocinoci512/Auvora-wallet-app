@@ -10,7 +10,7 @@ import 'market_data_provider.dart';
 ///
 /// Optional compile-time key (never commit secrets):
 /// `--dart-define=COINGECKO_API_KEY=...` → [IntegrationConfig.coinGeckoApiKey]
-class CoinGeckoMarketDataProvider implements MarketDataProvider {
+class CoinGeckoMarketDataProvider extends MarketDataProvider {
   CoinGeckoMarketDataProvider({
     http.Client? client,
     String? apiKey,
@@ -130,5 +130,44 @@ class CoinGeckoMarketDataProvider implements MarketDataProvider {
     // Downsample for chart rendering.
     final step = (values.length / 64).ceil();
     return [for (var i = 0; i < values.length; i += step) values[i]];
+  }
+
+  @override
+  Future<List<MarketObservation>> fetchObservations(String symbol, ChartRange range) async {
+    final id = _ids[symbol];
+    if (id == null) return const [];
+    final days = switch (range) {
+      ChartRange.d1 => '1',
+      ChartRange.d7 => '7',
+      ChartRange.d30 => '30',
+      ChartRange.y1 => '365',
+      ChartRange.all => 'max',
+    };
+    final uri = Uri.parse(
+      'https://api.coingecko.com/api/v3/coins/$id/market_chart'
+      '?vs_currency=usd&days=$days',
+    );
+    final response = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) return const [];
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return const [];
+    final prices = decoded['prices'];
+    if (prices is! List) return const [];
+    final points = <MarketObservation>[];
+    for (final row in prices) {
+      if (row is! List || row.length < 2 || row[0] is! num || row[1] is! num) continue;
+      final close = (row[1] as num).toDouble();
+      if (!close.isFinite || close <= 0) continue;
+      points.add(
+        MarketObservation(
+          at: DateTime.fromMillisecondsSinceEpoch((row[0] as num).toInt(), isUtc: true),
+          close: close,
+        ),
+      );
+    }
+    if (points.length < 2) return const [];
+    if (points.length <= 64) return points;
+    final step = (points.length / 64).ceil();
+    return [for (var i = 0; i < points.length; i += step) points[i]];
   }
 }

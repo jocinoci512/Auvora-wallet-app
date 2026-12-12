@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/wallet_engine/local_erc20_broadcast.dart';
+import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
@@ -68,7 +69,11 @@ void main() {
     expect(contract, isNotNull);
     await _rpc('anvil_setBalance', [holder, '0xde0b6b3a7640000']);
 
-    final hash = await LocalErc20Broadcast().send(
+    final directory = Directory.systemTemp.createTempSync('auvora-erc20-journal');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final result = await LocalErc20Broadcast().send(
+      journal: TransferIntentStore(FileIntentKeyValue(directory)),
+      intentId: 'local-erc20-1',
       rpcUrl: rpcUrl,
       chainId: 31337,
       contract: contract!,
@@ -77,8 +82,25 @@ void main() {
       to: recipient,
       amountMinor: BigInt.from(1250000),
     );
-    expect(hash, startsWith('0x'));
-    final receipt = await _receipt(hash);
+    expect(result.hash, startsWith('0x'));
+    expect(result.intent.state, TransferIntentState.confirmed);
+    final stored = await TransferIntentStore(FileIntentKeyValue(directory)).read('local-erc20-1');
+    expect(stored?.chainReference, result.hash);
+    expect(
+      LocalErc20Broadcast().send(
+        journal: TransferIntentStore(FileIntentKeyValue(directory)),
+        intentId: 'local-erc20-1',
+        rpcUrl: rpcUrl,
+        chainId: 31337,
+        contract: contract,
+        mnemonic: mnemonic,
+        fromAddress: holder,
+        to: recipient,
+        amountMinor: BigInt.from(1250000),
+      ),
+      throwsStateError,
+    );
+    final receipt = await _receipt(result.hash);
     expect(receipt['status'], '0x1');
     final balance = await _rpc('eth_call', [
       {

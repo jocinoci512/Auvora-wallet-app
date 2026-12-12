@@ -13,7 +13,7 @@ import 'market_data_provider.dart';
 /// when the key is empty this provider fails immediately so PriceService skips it.
 ///
 /// Endpoint: `GET https://api.g.alchemy.com/prices/v1/{apiKey}/tokens/by-symbol`
-class AlchemyPricesMarketDataProvider implements MarketDataProvider {
+class AlchemyPricesMarketDataProvider extends MarketDataProvider {
   AlchemyPricesMarketDataProvider({
     http.Client? client,
     String? apiKey,

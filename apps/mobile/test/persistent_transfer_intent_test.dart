@@ -269,6 +269,30 @@ void main() {
     expect(next.state, TransferIntentState.unknown);
   });
 
+  test('concurrent writes keep one revision and do not drop an unresolved record', () async {
+    final directory = Directory.systemTemp.createTempSync('auvora-journal-race');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final store = TransferIntentStore(FileIntentKeyValue(directory));
+    final saved = await store.save(sample(state: TransferIntentState.submitting, reference: 'sig'));
+    Future<Object> attempt(TransferIntent intent) async {
+      try {
+        return await store.save(intent);
+      } catch (error) {
+        return error;
+      }
+    }
+    final results = await Future.wait([
+      attempt(saved.copyWith(state: TransferIntentState.pending)),
+      attempt(saved.copyWith(state: TransferIntentState.failed)),
+    ]);
+    final stored = await TransferIntentStore(FileIntentKeyValue(directory)).read('intent-a');
+    expect(stored, isNotNull);
+    expect(stored!.blocksAnotherBroadcast, isTrue);
+    expect(stored.state, isNot(TransferIntentState.draft));
+    expect(results.whereType<TransferIntent>(), isNotEmpty);
+    expect(results.whereType<TransferIntentPersistenceException>(), isNotEmpty);
+  });
+
   test('a flushed journal write that is not replaced keeps the previous record', () async {
     final directory = Directory.systemTemp.createTempSync('auvora-journal-crash');
     addTearDown(() => directory.deleteSync(recursive: true));

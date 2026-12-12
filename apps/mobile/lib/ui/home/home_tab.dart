@@ -1246,6 +1246,9 @@ class _MarketBoard extends StatelessWidget {
     if (quote == null) {
       return const Text('Unavailable', style: TextStyle(fontWeight: FontWeight.w600));
     }
+    if (!quote.changeKnown) {
+      return Text(portfolio.unitPrice(quote.priceUsd), style: const TextStyle(fontWeight: FontWeight.w700));
+    }
     final up = quote.change24hPct >= 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,

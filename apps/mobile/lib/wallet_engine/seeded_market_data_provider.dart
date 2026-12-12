@@ -2,7 +2,7 @@ import 'models.dart';
 import 'market_data_provider.dart';
 
 /// Offline / Closed Beta seed quotes used as last-resort failover.
-class SeededMarketDataProvider implements MarketDataProvider {
+class SeededMarketDataProvider extends MarketDataProvider {
   @override
   String get id => 'seeded-offline';
 

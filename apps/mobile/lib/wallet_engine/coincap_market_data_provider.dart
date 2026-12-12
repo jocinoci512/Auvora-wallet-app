@@ -10,7 +10,7 @@ import 'market_data_provider.dart';
 ///
 /// No API key required for basic asset quotes. Optional:
 /// `--dart-define=COINCAP_API_KEY=...` → [IntegrationConfig.coinCapApiKey]
-class CoinCapMarketDataProvider implements MarketDataProvider {
+class CoinCapMarketDataProvider extends MarketDataProvider {
   CoinCapMarketDataProvider({
     http.Client? client,
     String? apiKey,

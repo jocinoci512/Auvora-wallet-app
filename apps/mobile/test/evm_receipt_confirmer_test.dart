@@ -34,6 +34,33 @@ void main() {
     test('missing fields return null', () {
       expect(EvmReceiptConfirmer.parseReceipt({'status': '0x1'}), isNull);
     });
+
+    test('a missing status is not treated as success', () {
+      expect(
+        EvmReceiptConfirmer.parseReceipt({
+          'blockNumber': '0x1',
+          'gasUsed': '0x5208',
+          'effectiveGasPrice': '0x1',
+        }),
+        isNull,
+      );
+    });
+
+    test('a receipt for a different transaction is not confirmed', () {
+      expect(
+        EvmReceiptConfirmer.parseReceipt(
+          {
+            'status': '0x1',
+            'transactionHash': '0x${'ab' * 32}',
+            'blockNumber': '0x1',
+            'gasUsed': '0x5208',
+            'effectiveGasPrice': '0x1',
+          },
+          expectedHash: '0x${'cd' * 32}',
+        ),
+        isNull,
+      );
+    });
   });
 
   group('TxStatus.matchesActivityFilter', () {

@@ -25,6 +25,7 @@ class AssetDetailScreen extends StatefulWidget {
 class _AssetDetailScreenState extends State<AssetDetailScreen> {
   ChartRange _range = ChartRange.d7;
   List<double> _series = const [];
+  List<DateTime> _times = const [];
   bool _loadingChart = true;
 
   @override
@@ -40,8 +41,13 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     setState(() => _loadingChart = true);
     try {
       final prices = context.read<PriceService>();
-      final series = await prices.history(asset.ticker, _range);
-      if (mounted) setState(() => _series = series);
+      final series = await prices.observations(asset.ticker, _range);
+      if (mounted) {
+        setState(() {
+          _series = [for (final point in series) point.close];
+          _times = [for (final point in series) point.at];
+        });
+      }
     } finally {
       if (mounted) setState(() => _loadingChart = false);
     }
@@ -69,12 +75,17 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
       );
     }
 
-    final up = asset.change24hPct >= 0;
     final fiatUnconfirmed = context.watch<PriceService>().activeProviderId == 'seeded-offline';
     final fav = p.favorites.contains(asset.id);
     final pin = p.pinned.contains(asset.id);
     final address = wallet.addressFor(asset.network) ?? wallet.address;
     final prices = context.watch<PriceService>();
+    final live = prices.liveQuote(asset.ticker);
+    final knownChange = live != null && live.changeKnown ? live.change24hPct : null;
+    final up = (knownChange ?? asset.change24hPct) >= 0;
+    final changeLabel = knownChange == null
+        ? '24h change unavailable'
+        : '24h market ${up ? '+' : ''}${knownChange.toStringAsFixed(2)}%';
     final chart = prices.lastHistoryFromSeed ? const <double>[] : _series;
     final txs = p.filteredTransactions
         .where((t) => t.assetTicker == asset.ticker && t.network == asset.network)
@@ -141,7 +152,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                         ? 'Live price unavailable'
                         : asset.marketValueExcluded
                             ? 'No market value'
-                            : '${p.unitPrice(asset.priceUsd)} each · 24h market ${up ? '+' : ''}${asset.change24hPct.toStringAsFixed(2)}%'
+                            : '${p.unitPrice(asset.priceUsd)} each · $changeLabel'
                 '${_marketStats(prices.liveQuote(asset.ticker))}',
             style: TextStyle(
               color: asset.balanceUnavailable || fiatUnconfirmed || p.hideBalances || asset.balance == 0
@@ -178,7 +189,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
           else if (_loadingChart)
             const SizedBox(height: 96, child: Center(child: CircularProgressIndicator()))
           else
-            TrendChart(values: chart, height: 96, color: Color(asset.color)),
+            TrendChart(values: chart, times: _times, height: 96, color: Color(asset.color)),
           const SizedBox(height: 8),
           Text(
             fiatUnconfirmed || chart.isEmpty ? 'Market history unavailable' : '${_rangeLabel(_range)} market price',

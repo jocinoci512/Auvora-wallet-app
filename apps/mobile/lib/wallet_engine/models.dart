@@ -307,6 +307,8 @@ class PricePoint {
     required this.sparkline7d,
     required this.updatedAt,
     this.stale = false,
+    this.changeKnown = true,
+    this.timestampKnown = true,
     this.providerId,
     this.marketCapUsd,
     this.volume24hUsd,
@@ -318,6 +320,8 @@ class PricePoint {
   final List<double> sparkline7d;
   final DateTime updatedAt;
   final bool stale;
+  final bool changeKnown;
+  final bool timestampKnown;
   final String? providerId;
   final double? marketCapUsd;
   final double? volume24hUsd;
@@ -329,20 +333,27 @@ class PricePoint {
         'sparkline7d': sparkline7d,
         'updatedAt': updatedAt.toIso8601String(),
         'stale': stale,
+        'changeKnown': changeKnown,
+        'timestampKnown': timestampKnown,
         'providerId': providerId,
         'marketCapUsd': marketCapUsd,
         'volume24hUsd': volume24hUsd,
       };
 
   factory PricePoint.fromJson(Map<String, Object?> json) {
+    final changeRaw = json['change24hPct'];
+    final change = changeRaw is num ? changeRaw.toDouble() : null;
+    final parsedAt = DateTime.tryParse((json['updatedAt'] as String?) ?? '');
     return PricePoint(
       symbol: (json['symbol'] as String?) ?? '',
       priceUsd: (json['priceUsd'] as num?)?.toDouble() ?? 0,
-      change24hPct: (json['change24hPct'] as num?)?.toDouble() ?? 0,
+      change24hPct: change != null && change.isFinite ? change : 0,
+      changeKnown: json['changeKnown'] == false ? false : change != null && change.isFinite,
       sparkline7d: ((json['sparkline7d'] as List<Object?>?) ?? const [])
           .map((item) => (item as num).toDouble())
           .toList(),
-      updatedAt: DateTime.tryParse((json['updatedAt'] as String?) ?? '') ?? DateTime.now(),
+      updatedAt: parsedAt ?? DateTime.utc(1970),
+      timestampKnown: json['timestampKnown'] == false ? false : parsedAt != null,
       stale: json['stale'] == true,
       providerId: json['providerId'] as String?,
       marketCapUsd: (json['marketCapUsd'] as num?)?.toDouble(),

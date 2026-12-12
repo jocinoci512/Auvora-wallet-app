@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
@@ -29,8 +30,9 @@ void main() {
     final beforeSender = await rpc.ethGetBalance(rpcUrl, from);
     final beforeRecipient = await rpc.ethGetBalance(rpcUrl, recipient);
     final value = BigInt.from(1000000000000000);
-    final memory = MemoryIntentKeyValue();
-    final journal = TransferIntentStore(memory);
+    final directory = Directory.systemTemp.createTempSync('auvora-native-journal');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final journal = TransferIntentStore(FileIntentKeyValue(directory));
     final result = await LocalNativeTransfer(rpc: rpc).send(
       journal: journal,
       intentId: 'local-native-eth-1',
@@ -51,7 +53,7 @@ void main() {
     expect(result.intent.amountMinor, value.toString());
     expect(result.intent.destination, recipient);
 
-    final restarted = TransferIntentStore(memory);
+    final restarted = TransferIntentStore(FileIntentKeyValue(directory));
     final stored = await restarted.read('local-native-eth-1');
     expect(stored?.state, TransferIntentState.confirmed);
     expect(stored?.chainReference, result.hash);

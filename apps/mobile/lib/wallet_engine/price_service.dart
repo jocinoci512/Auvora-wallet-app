@@ -117,6 +117,7 @@ class PriceService {
         point.providerId != 'alchemy-prices') {
       return null;
     }
+    if (!point.timestampKnown) return null;
     return point;
   }
 
@@ -181,6 +182,8 @@ class PriceService {
             sparkline7d: e.value.sparkline7d,
             updatedAt: e.value.updatedAt,
             stale: true,
+            changeKnown: e.value.changeKnown,
+            timestampKnown: e.value.timestampKnown,
             providerId: 'seeded-offline',
           ),
       };
@@ -252,6 +255,8 @@ class PriceService {
             sparkline7d: _sparkline(entry.value, prior, seededFallback),
             updatedAt: entry.value.updatedAt,
             stale: seededFallback || entry.value.stale,
+            changeKnown: entry.value.changeKnown,
+            timestampKnown: entry.value.timestampKnown,
             providerId: provider.id,
             marketCapUsd: seededFallback ? null : entry.value.marketCapUsd,
             volume24hUsd: seededFallback ? null : entry.value.volume24hUsd,
@@ -340,6 +345,27 @@ class PriceService {
     return const [];
   }
 
+  Future<List<MarketObservation>> observations(String symbol, ChartRange range) async {
+    for (final provider in _providers) {
+      if (provider.id == 'seeded-offline') continue;
+      try {
+        final series = await provider.fetchObservations(symbol, range);
+        if (series.length < 2) continue;
+        var ordered = true;
+        for (var i = 1; i < series.length; i++) {
+          if (!series[i].at.isAfter(series[i - 1].at)) ordered = false;
+        }
+        if (!ordered) continue;
+        lastHistoryFromSeed = false;
+        return series;
+      } catch (_) {
+        // The next provider can still supply timestamped history.
+      }
+    }
+    lastHistoryFromSeed = true;
+    return const [];
+  }
+
   Future<void> markOfflineFallback() async {
     if (_cache.isEmpty) await bootstrap();
     _cache = {
@@ -351,6 +377,8 @@ class PriceService {
           sparkline7d: entry.value.sparkline7d,
           updatedAt: entry.value.updatedAt,
           stale: true,
+          changeKnown: entry.value.changeKnown,
+          timestampKnown: entry.value.timestampKnown,
           providerId: entry.value.providerId,
         ),
     };

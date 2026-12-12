@@ -7,7 +7,7 @@ import 'market_data_provider.dart';
 import 'models.dart';
 
 /// Public Auvora market quotes. No account and no provider credential.
-class AuvoraMarketDataProvider implements MarketDataProvider {
+class AuvoraMarketDataProvider extends MarketDataProvider {
   AuvoraMarketDataProvider({
     http.Client? client,
     String? baseUrl,
@@ -73,6 +73,12 @@ class AuvoraMarketDataProvider implements MarketDataProvider {
 
   @override
   Future<List<double>> fetchHistory(String symbol, ChartRange range) async {
+    final points = await fetchObservations(symbol, range);
+    return [for (final point in points) point.close];
+  }
+
+  @override
+  Future<List<MarketObservation>> fetchObservations(String symbol, ChartRange range) async {
     final network = _networks[symbol.toUpperCase()];
     if (network == null || _baseUrl.isEmpty) return const [];
     final apiRange = switch (range) {
@@ -86,16 +92,17 @@ class AuvoraMarketDataProvider implements MarketDataProvider {
       '/api/v1/market-data/charts?symbol=${symbol.toUpperCase()}&network=$network&range=$apiRange',
     );
     final bars = data['bars'];
-    if (bars is! List || bars.length < 2) return const [];
-    final closes = <double>[];
+    if (bars is! List) return const [];
+    final points = <MarketObservation>[];
     for (final bar in bars) {
       if (bar is! Map) continue;
       final close = _number(bar['close']);
-      if (close == null || close <= 0) continue;
-      closes.add(close);
+      final at = DateTime.tryParse(bar['bucketStart']?.toString() ?? '');
+      if (close == null || close <= 0 || at == null) continue;
+      points.add(MarketObservation(at: at.toUtc(), close: close));
     }
-    if (closes.length < 2) return const [];
-    return closes;
+    if (points.length < 2) return const [];
+    return points;
   }
 
   Future<Map<String, Object?>> _get(String path) async {
@@ -122,15 +129,19 @@ class AuvoraMarketDataProvider implements MarketDataProvider {
     if (row is! Map) return null;
     final symbol = row['symbol']?.toString().toUpperCase();
     final price = _number(row['priceUsd']);
-    if (symbol == null || !_networks.containsKey(symbol) || price == null || price <= 0) {
+    final asOf = DateTime.tryParse(row['asOf']?.toString() ?? '');
+    if (symbol == null || !_networks.containsKey(symbol) || price == null || price <= 0 || asOf == null) {
       return null;
     }
+    final change = _number(row['change24hPct']);
     return PricePoint(
       symbol: symbol,
       priceUsd: price,
-      change24hPct: _number(row['change24hPct']) ?? 0,
+      change24hPct: change ?? 0,
+      changeKnown: change != null,
       sparkline7d: const [],
-      updatedAt: DateTime.tryParse(row['asOf']?.toString() ?? '') ?? DateTime.now(),
+      updatedAt: asOf.toUtc(),
+      timestampKnown: true,
       providerId: id,
       marketCapUsd: _number(row['marketCapUsd']),
       volume24hUsd: _number(row['volume24hUsd']),
@@ -138,8 +149,12 @@ class AuvoraMarketDataProvider implements MarketDataProvider {
   }
 
   double? _number(Object? value) {
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value);
-    return null;
+    final parsed = switch (value) {
+      num() => value.toDouble(),
+      String() => double.tryParse(value),
+      _ => null,
+    };
+    if (parsed == null || !parsed.isFinite) return null;
+    return parsed;
   }
 }

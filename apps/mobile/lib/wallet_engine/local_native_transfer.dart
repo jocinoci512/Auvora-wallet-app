@@ -1,4 +1,5 @@
 import 'package:convert/convert.dart';
+import 'package:web3dart/crypto.dart';
 
 import '../connections/evm_local_signer.dart';
 import 'evm_json_rpc.dart';
@@ -39,6 +40,10 @@ class LocalNativeTransfer {
     required BigInt valueWei,
   }) async {
     assertIsolated(rpcUrl: rpcUrl, chainId: chainId);
+    final reportedChain = await _rpc.ethChainId(rpcUrl);
+    if (reportedChain != chainId) {
+      throw StateError('The connected chain did not match this transfer. Nothing was signed.');
+    }
     if (valueWei <= BigInt.zero) {
       throw StateError('Enter an amount greater than zero. Nothing was signed.');
     }
@@ -75,7 +80,29 @@ class LocalNativeTransfer {
       chainId: chainId,
       gasLimit: gasLimit,
     );
-    final hash = await _rpc.ethSendRawTransaction(rpcUrl, '0x${hex.encode(signed)}');
+    final localHash = '0x${hex.encode(keccak256(signed))}';
+    intent = await journal.save(
+      intent.copyWith(
+        state: TransferIntentState.submitting,
+        chainReference: localHash,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final String hash;
+    try {
+      hash = await _rpc.ethSendRawTransaction(rpcUrl, '0x${hex.encode(signed)}');
+    } catch (_) {
+      await journal.save(
+        intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
+      );
+      throw StateError('The transfer outcome is uncertain. It was not submitted again.');
+    }
+    if (hash.toLowerCase() != localHash) {
+      await journal.save(
+        intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
+      );
+      throw StateError('The network identifier did not match this transfer. It was not submitted again.');
+    }
     intent = await journal.save(
       intent.copyWith(
         state: TransferIntentState.submitted,
@@ -83,7 +110,19 @@ class LocalNativeTransfer {
         updatedAt: DateTime.now(),
       ),
     );
-    final receipt = await _confirmedReceipt(rpcUrl, hash);
+    final EvmTransactionReceipt receipt;
+    try {
+      receipt = await _confirmedReceipt(rpcUrl, hash);
+    } on StateError catch (error) {
+      final failed = error.message.contains('failed on chain');
+      await journal.save(
+        intent.copyWith(
+          state: failed ? TransferIntentState.failed : TransferIntentState.unknown,
+          updatedAt: DateTime.now(),
+        ),
+      );
+      rethrow;
+    }
     final feeWei = receipt.gasUsed * receipt.effectiveGasPrice;
     intent = await journal.save(
       intent.copyWith(
@@ -100,8 +139,12 @@ class LocalNativeTransfer {
     for (var attempt = 0; attempt < 8; attempt++) {
       final raw = await _rpc.ethGetTransactionReceiptRaw(rpcUrl, hash);
       if (raw != null) {
-        final receipt = EvmReceiptConfirmer.parseReceipt(raw);
-        if (receipt != null && receipt.success) return receipt;
+        final receipt = EvmReceiptConfirmer.parseReceipt(raw, expectedHash: hash);
+        if (receipt == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+          continue;
+        }
+        if (receipt.success) return receipt;
         throw StateError('The local transfer failed on chain. It was not submitted again.');
       }
       await Future<void>.delayed(const Duration(milliseconds: 400));

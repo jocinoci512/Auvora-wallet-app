@@ -158,9 +158,16 @@ class SoftBanner extends StatelessWidget {
 enum BannerTone { info, warn, error }
 
 class TrendChart extends StatelessWidget {
-  const TrendChart({super.key, required this.values, this.height = 72, this.color = AetherColors.lagoon});
+  const TrendChart({
+    super.key,
+    required this.values,
+    this.times,
+    this.height = 72,
+    this.color = AetherColors.lagoon,
+  });
 
   final List<double> values;
+  final List<DateTime>? times;
   final double height;
   final Color color;
 
@@ -172,15 +179,16 @@ class TrendChart extends StatelessWidget {
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: CustomPaint(painter: _TrendPainter(values: values, color: color)),
+      child: CustomPaint(painter: _TrendPainter(values: values, times: times, color: color)),
     );
   }
 }
 
 class _TrendPainter extends CustomPainter {
-  _TrendPainter({required this.values, required this.color});
+  _TrendPainter({required this.values, required this.times, required this.color});
 
   final List<double> values;
+  final List<DateTime>? times;
   final Color color;
 
   @override
@@ -188,9 +196,18 @@ class _TrendPainter extends CustomPainter {
     final min = values.reduce((a, b) => a < b ? a : b);
     final max = values.reduce((a, b) => a > b ? a : b);
     final span = (max - min).abs() < 0.0001 ? 1.0 : max - min;
+    final timed = times != null &&
+        times!.length == values.length &&
+        times!.last.isAfter(times!.first);
+    final startMs = timed ? times!.first.millisecondsSinceEpoch.toDouble() : 0;
+    final spanMs = timed
+        ? times!.last.millisecondsSinceEpoch - times!.first.millisecondsSinceEpoch
+        : 1;
     final path = Path();
     for (var i = 0; i < values.length; i++) {
-      final x = size.width * (i / (values.length - 1));
+      final x = timed
+          ? size.width * ((times![i].millisecondsSinceEpoch - startMs) / spanMs)
+          : size.width * (i / (values.length - 1));
       final y = size.height - ((values[i] - min) / span) * size.height * 0.85 - size.height * 0.08;
       if (i == 0) {
         path.moveTo(x, y);
@@ -219,7 +236,7 @@ class _TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TrendPainter oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.color != color;
+      oldDelegate.values != values || oldDelegate.times != times || oldDelegate.color != color;
 }
 
 class AllocationBar extends StatelessWidget {

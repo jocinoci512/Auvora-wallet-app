@@ -6,7 +6,7 @@ name: Flutter Mobile
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, development/v36]
     paths:
       - 'apps/mobile/**'
       - '.github/workflows/flutter-mobile.yml'
@@ -72,11 +72,13 @@ jobs:
         run: flutter test --exclude-tags golden
 
       - name: Build Android APK (CI)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         # Without android/key.properties, release falls back to debug signing (build.gradle.kts).
         # Never inject fake keystore secrets.
         run: flutter build apk --release --target-platform android-arm64
 
       - name: Upload CI APK artifact
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v4
         with:
           name: auvora-android-ci-apk

@@ -99,8 +99,8 @@ void main() {
               'success': true,
               'data': {
                 'bars': [
-                  {'close': '47131.2'},
-                  {'close': '47429.8'},
+                  {'bucketStart': '2026-12-12T00:00:00.000Z', 'close': '47131.2'},
+                  {'bucketStart': '2026-12-12T02:00:00.000Z', 'close': '47429.8'},
                 ],
               },
             }),
@@ -119,6 +119,47 @@ void main() {
     expect(quotes.containsKey('USDT'), isFalse);
     final chart = await provider.fetchHistory('BTC', ChartRange.d1);
     expect(chart, [47131.2, 47429.8]);
+    final observations = await provider.fetchObservations('BTC', ChartRange.d1);
+    expect(observations.last.at.difference(observations.first.at), const Duration(hours: 2));
+    expect(quotes['BTC']!.changeKnown, isTrue);
+    expect(quotes['BTC']!.timestampKnown, isTrue);
+  });
+
+  test('a missing market timestamp or change is not invented', () async {
+    final provider = AuvoraMarketDataProvider(
+      baseUrl: 'https://api.auvorawallet.com',
+      client: MockClient((request) async {
+        final symbol = request.url.queryParameters['symbol'];
+        if (symbol == 'ETH') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'symbol': 'ETH',
+                'priceUsd': '1500',
+                'change24hPct': '1',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'symbol': 'BTC',
+              'priceUsd': '48000',
+              'asOf': '2026-12-12T16:13:45.599Z',
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final quotes = await provider.fetchQuotes(const ['BTC', 'ETH']);
+    expect(quotes.containsKey('ETH'), isFalse);
+    expect(quotes['BTC']!.changeKnown, isFalse);
+    expect(quotes['BTC']!.priceUsd, 48000);
   });
 
   test('POL and USDT quotes use their own production networks', () async {

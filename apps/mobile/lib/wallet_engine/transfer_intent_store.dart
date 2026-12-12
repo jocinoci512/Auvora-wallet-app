@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -325,6 +326,8 @@ class SharedPreferencesIntentKeyValue implements IntentKeyValue {
 class TransferIntentStore {
   TransferIntentStore(this._store);
 
+  final Map<String, Future<void>> _writeTail = {};
+
   static const storageKey = 'auvora_transfer_intents_v1';
   static const recordPrefix = 'auvora_transfer_intent_v2:';
 
@@ -363,7 +366,16 @@ class TransferIntentStore {
     return rows;
   }
 
-  Future<TransferIntent> save(TransferIntent intent) async {
+  Future<TransferIntent> save(TransferIntent intent) {
+    final previous = _writeTail[intent.intentId] ?? Future<void>.value();
+    final done = Completer<void>();
+    _writeTail[intent.intentId] = done.future;
+    return previous.then((_) => _saveSerialized(intent)).whenComplete(() {
+      if (!done.isCompleted) done.complete();
+    });
+  }
+
+  Future<TransferIntent> _saveSerialized(TransferIntent intent) async {
     if (intent.intentId.isEmpty) {
       throw TransferIntentPersistenceException('A transfer record needs an identifier. Nothing was signed.');
     }
