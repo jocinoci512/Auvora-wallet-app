@@ -24,6 +24,7 @@ void main() {
     String? reference,
     bool preview = false,
     int? expiry,
+    String? networkIdentity,
   }) {
     return TransferIntent(
       intentId: id,
@@ -34,6 +35,7 @@ void main() {
       amountMinor: amount,
       state: state,
       chainReference: reference,
+      networkIdentity: networkIdentity,
       lastValidBlockHeight: expiry,
       updatedAt: DateTime.utc(2026, 12, 9),
       preview: preview,
@@ -204,9 +206,14 @@ void main() {
   test('reconciliation records a chain result and leaves the record when lookup fails', () async {
     final memory = MemoryIntentKeyValue();
     final store = TransferIntentStore(memory);
-    await store.save(sample(state: TransferIntentState.unknown, reference: 'sig'));
+    await store.save(sample(
+      state: TransferIntentState.unknown,
+      reference: 'sig',
+      networkIdentity: 'genesis-a',
+    ));
     final client = SolanaJsonRpcClient(
       caller: (url, method, params) async {
+        if (method == 'getGenesisHash') return 'genesis-a';
         if (method == 'getSignatureStatuses') {
           return {
             'value': [
@@ -224,7 +231,12 @@ void main() {
     );
     expect((await store.read('intent-a'))?.state, TransferIntentState.confirmed);
 
-    await store.save(sample(id: 'other', state: TransferIntentState.pending, reference: 'sig2'));
+    await store.save(sample(
+      id: 'other',
+      state: TransferIntentState.pending,
+      reference: 'sig2',
+      networkIdentity: 'genesis-a',
+    ));
     final failing = SolanaJsonRpcClient(
       caller: (url, method, params) async => throw const SolanaRpcException('down'),
     );
