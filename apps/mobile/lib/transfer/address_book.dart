@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../portfolio/models.dart';
+import '../release/network_env.dart';
+import 'address_validation.dart';
 
 @immutable
 class SavedContact {
@@ -121,8 +123,26 @@ class AddressBookStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A saved Bitcoin address is offered only when it matches the active network mode.
+  static bool addressMatchesNetwork(SavedContact contact, AssetNetwork network) {
+    if (contact.network != network) return false;
+    if (network != AssetNetwork.bitcoin) {
+      return AddressValidation.validate(contact.address, expected: network).ok;
+    }
+    return bitcoinAddressMatchesMode(contact.address, testnet: AuvoraNetworkEnv.isTestnet);
+  }
+
+  static bool bitcoinAddressMatchesMode(String address, {required bool testnet}) {
+    final value = address.trim();
+    final lower = value.toLowerCase();
+    final mainnet = lower.startsWith('bc1') || RegExp(r'^[13]').hasMatch(value);
+    final testnetShape = lower.startsWith('tb1') || RegExp(r'^[mn2]').hasMatch(value);
+    if (testnet) return testnetShape && !mainnet;
+    return mainnet && !lower.startsWith('tb1');
+  }
+
   List<SavedContact> forNetwork(AssetNetwork network) {
-    return contacts.where((c) => c.network == network).toList()
+    return contacts.where((c) => addressMatchesNetwork(c, network)).toList()
       ..sort((a, b) {
         if (a.favorite != b.favorite) return a.favorite ? -1 : 1;
         return a.name.compareTo(b.name);
@@ -130,7 +150,7 @@ class AddressBookStore extends ChangeNotifier {
   }
 
   List<SavedContact> recentFor(AssetNetwork network) {
-    return recent.where((c) => c.network == network).toList();
+    return recent.where((c) => addressMatchesNetwork(c, network)).toList();
   }
 
   List<SavedContact> search(String query) {

@@ -80,12 +80,30 @@ jobs:
           docker logs auvora-ci-anvil 2>&1 | grep -E 'Listening|Error|error|panic' || true
           exit 1
 
+      - name: Start isolated Solana validator
+        # A fresh runner ledger. It does not mount or reset the preserved QA validator.
+        run: |
+          docker run -d --name auvora-ci-solana -p 127.0.0.1:8899:8899 --entrypoint solana-test-validator tchambard/solana-test-validator:latest --bind-address 0.0.0.0 --rpc-port 8899 --limit-ledger-size 1000000
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+            if curl -sf http://127.0.0.1:8899/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs auvora-ci-solana 2>&1 | grep -E 'Error|error|panic' || true
+          exit 1
+
       - name: Test
         # Exclude Play Store golden capture (host/font dependent); all other suites run.
-        # Anvil acceptance must execute here. A missing node is a failure, not a skip.
+        # Anvil and the isolated Solana validator must execute here. A missing node is a failure, not a skip.
         env:
           AUVORA_REQUIRE_ANVIL: 'true'
-        run: flutter test --exclude-tags golden
+          AUVORA_REQUIRE_SOLANA: 'true'
+        run: flutter test --exclude-tags golden --exclude-tags qa-send-screen
+
+      - name: Test QA Send screen
+        # Compiles only this screen test with the QA package defines. The main suite stays on production defaults.
+        run: flutter test --tags qa-send-screen --dart-define=AUVORA_QA_APP=true --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=AUVORA_QA_LOCAL_SOLANA=true --dart-define=TESTNET_BROADCAST_ENABLED=true test/send_flow_screen_presign_test.dart
 
       - name: Build Android APK (CI)
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'

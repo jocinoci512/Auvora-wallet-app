@@ -117,6 +117,7 @@ void main() {
       expect(find.text('Confirmed'), findsNothing);
     },
     skip: !qaSendPath,
+    tags: const ['qa-send-screen'],
   );
 }
 

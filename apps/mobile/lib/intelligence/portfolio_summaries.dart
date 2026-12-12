@@ -13,9 +13,12 @@ class PortfolioIntelligence {
       return const [];
     }
 
-    final noHoldings = snap.assets.every((asset) => asset.balance == 0);
-    if (noHoldings) {
-      final unknown = snap.assets.any((asset) => asset.balanceUnavailable);
+    final unknown = snap.assets.any((asset) => asset.balanceUnavailable);
+    final canValue = snap.totalUsd > 0 &&
+        snap.assets.any(
+          (asset) => asset.balance > 0 && !asset.balanceUnavailable && !asset.marketValueExcluded,
+        );
+    if (!canValue) {
       if (!unknown) return const [];
       return const [
         PortfolioSummaryLine(

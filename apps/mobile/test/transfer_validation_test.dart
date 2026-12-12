@@ -1,4 +1,5 @@
 import 'package:auvora_wallet/portfolio/models.dart';
+import 'package:auvora_wallet/transfer/address_book.dart';
 import 'package:auvora_wallet/transfer/address_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,21 @@ void main() {
     );
     expect(v.ok, isTrue);
     expect(v.normalized, startsWith('0x'));
+  });
+
+  test('a saved mainnet Bitcoin address is not offered for testnet sending', () {
+    const contact = SavedContact(
+      id: 'seed-2',
+      name: 'Savings cold',
+      address: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
+      network: AssetNetwork.bitcoin,
+    );
+    expect(AddressBookStore.bitcoinAddressMatchesMode(contact.address, testnet: false), isTrue);
+    expect(AddressBookStore.bitcoinAddressMatchesMode(contact.address, testnet: true), isFalse);
+    expect(
+      AddressBookStore.bitcoinAddressMatchesMode('tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx', testnet: true),
+      isTrue,
+    );
   });
 
   test('rejects bitcoin address on ethereum send with plain language', () {

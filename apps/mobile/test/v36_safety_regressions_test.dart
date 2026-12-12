@@ -60,6 +60,14 @@ void main() {
     expect(PortfolioIntelligence.summarize(snap), isEmpty);
   });
 
+  test('a local test balance with no market value is not a portfolio move', () {
+    final snap = _snap([
+      _asset(balance: 1, unavailable: false).copyWith(marketValueExcluded: true, priceUsd: 0),
+    ]);
+    expect(snap.totalUsd, 0);
+    expect(PortfolioIntelligence.summarize(snap), isEmpty);
+  });
+
   test('an unreadable zero is unknown, not a confirmed empty portfolio', () {
     final snap = _snap([
       _asset(balance: 0, unavailable: true),

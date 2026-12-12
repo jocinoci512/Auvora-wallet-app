@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Live Local Solana QA transfer using abandon…about only (never the user key).
 void main() {
-  const rpc = 'http://127.0.0.1:8899';
+  final rpc = Platform.environment['AUVORA_SOLANA_RPC'] ?? 'http://127.0.0.1:8899';
   const mnemonic =
       'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 
@@ -28,41 +28,45 @@ void main() {
     }
 
     if (!validatorReachable) {
+      if (Platform.environment['AUVORA_REQUIRE_SOLANA'] == 'true') {
+        fail('The isolated Solana validator was required and was not reachable at $rpc');
+      }
       markTestSkipped('Local Solana validator is not reachable at $rpc');
       return;
     }
 
     final rpcClient = SolanaJsonRpcClient();
     const signer = SolanaLocalSigner();
-    final from = signer.addressFromMnemonic(mnemonic);
-    final to = signer.addressFromMnemonic(mnemonic, accountIndex: 1);
-    expect(from, 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk');
+    const preservedRecipient = 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk';
+    const preservedSender = 'AVnGybWvqoQXuqYMTNo2s6y25miLnDMpmRh4a1msEFC';
+    final from = signer.addressFromMnemonic(mnemonic, accountIndex: 4);
+    final to = signer.addressFromMnemonic(mnemonic, accountIndex: 5);
+    if (from == preservedRecipient ||
+        from == preservedSender ||
+        to == preservedRecipient ||
+        to == preservedSender) {
+      fail('The disposable Solana accounts overlap the preserved QA wallets. Nothing was sent.');
+    }
+    const preservedGenesis = 'Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn';
+    final genesis = await rpcClient.getGenesisHash(rpc);
+    if (genesis == preservedGenesis) {
+      fail('Refusing to broadcast on the preserved QA ledger. Nothing was sent.');
+    }
+    final preservedBefore = await rpcClient.getBalance(rpc, preservedRecipient);
+    final senderBefore = await rpcClient.getBalance(rpc, preservedSender);
 
-    final existing = await rpcClient.getBalance(rpc, from);
-    if (from == 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk' &&
-        existing >= 1999679000) {
-      markTestSkipped(
-        'This public account holds the preserved QA recipient balance. The suite will not move it.',
-      );
-      return;
-    }
-    if (existing < 500000000) {
-      try {
-        await rpcClient.requestAirdrop(rpc, from, 2000000000);
-        await Future<void>.delayed(const Duration(seconds: 2));
-      } catch (e) {
-        // ignore: avoid_print
-        print('AIRDROP_FROM_WARN $e');
+    Future<void> fund(String address, int lamports) async {
+      if (await rpcClient.getBalance(rpc, address) > 0) return;
+      await rpcClient.requestAirdrop(rpc, address, lamports);
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (await rpcClient.getBalance(rpc, address) > 0) return;
       }
+      fail('The isolated faucet did not fund a disposable account. Nothing was sent.');
     }
-    // Ensure recipient exists with rent-exempt balance (tiny transfers fail otherwise).
-    try {
-      await rpcClient.requestAirdrop(rpc, to, 1000000000);
-      await Future<void>.delayed(const Duration(seconds: 2));
-    } catch (e) {
-      // ignore: avoid_print
-      print('AIRDROP_TO_WARN $e');
-    }
+
+    await fund(from, 2000000000);
+    await fund(to, 1000000000);
 
     final latest = await rpcClient.getLatestBlockhash(rpc);
     expect(latest.blockhash.length, greaterThan(30));
@@ -84,6 +88,7 @@ void main() {
       toAddress: to,
       lamports: lamports,
       recentBlockhash: latest.blockhash,
+      accountIndex: 4,
     );
     final signature = await rpcClient.sendTransaction(rpc, signed);
     expect(SolanaReceiptConfirmer.isLiveSolanaSignature(signature), isTrue);
@@ -115,6 +120,8 @@ void main() {
     expect(receipt, isNotNull);
     expect(receipt.success, isTrue);
     expect(receipt.slot, greaterThan(0));
+    expect(await rpcClient.getBalance(rpc, preservedRecipient), preservedBefore);
+    expect(await rpcClient.getBalance(rpc, preservedSender), senderBefore);
     // ignore: avoid_print
     print('SOLANA_QA_SIG=$signature feeLamports=${receipt.feeLamports} slot=${receipt.slot}');
   }, timeout: const Timeout(Duration(minutes: 2)));

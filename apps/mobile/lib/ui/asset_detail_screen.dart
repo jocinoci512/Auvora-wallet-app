@@ -7,6 +7,7 @@ import '../state/wallet_controller.dart';
 import '../theme/aether_theme.dart';
 import '../wallet_engine/market_data_provider.dart';
 import '../wallet_engine/models.dart';
+import '../wallet_engine/chart_load_coordinator.dart';
 import '../wallet_engine/price_service.dart';
 import 'home/home_shared.dart';
 import 'receive_flow_screen.dart';
@@ -28,6 +29,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
   List<DateTime> _times = const [];
   bool _loadingChart = true;
   bool _chartLive = false;
+  final _chartLoads = ChartLoadCoordinator();
 
   @override
   void initState() {
@@ -39,24 +41,30 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     final p = context.read<PortfolioController>();
     final asset = p.assetById(widget.assetId);
     if (asset == null) return;
+    final requested = _range;
     setState(() => _loadingChart = true);
+    ChartLoadResult? result;
     try {
       final prices = context.read<PriceService>();
-      var series = await prices.observations(asset.ticker, _range);
-      if (series.length < 2) {
-        await Future<void>.delayed(const Duration(seconds: 2));
-        if (!mounted) return;
-        series = await prices.observations(asset.ticker, _range);
-      }
-      if (mounted) {
-        setState(() {
-          _chartLive = series.length >= 2;
-          _series = _chartLive ? [for (final point in series) point.close] : const [];
-          _times = _chartLive ? [for (final point in series) point.at] : const [];
-        });
-      }
+      result = await _chartLoads.load(
+        range: requested,
+        fetch: (range) async {
+          var series = await prices.observations(asset.ticker, range);
+          if (series.length < 2) {
+            await Future<void>.delayed(const Duration(seconds: 2));
+            series = await prices.observations(asset.ticker, range);
+          }
+          return series;
+        },
+      );
+      if (!mounted || !result.current || result.range != _range) return;
+      setState(() {
+        _chartLive = result.series.length >= 2;
+        _series = _chartLive ? [for (final point in result.series) point.close] : const [];
+        _times = _chartLive ? [for (final point in result.series) point.at] : const [];
+      });
     } finally {
-      if (mounted) setState(() => _loadingChart = false);
+      if (mounted && result?.current != false) setState(() => _loadingChart = false);
     }
   }
 
