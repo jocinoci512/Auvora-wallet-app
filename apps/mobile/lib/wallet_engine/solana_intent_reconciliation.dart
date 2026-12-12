@@ -28,8 +28,18 @@ Future<void> reconcileOpenSolanaIntents({
   if (urls.isEmpty || urls.first.isEmpty) return;
   final url = urls.first;
   final rpc = client ?? SolanaJsonRpcClient();
+  final String connectedGenesis;
+  try {
+    connectedGenesis = await rpc.getGenesisHash(url);
+  } catch (_) {
+    return;
+  }
+  if (connectedGenesis.isEmpty) return;
 
   for (final intent in open) {
+    if (!solanaIntentMatchesConnectedGenesis(intent: intent, connectedGenesis: connectedGenesis)) {
+      continue;
+    }
     try {
       final statuses = await rpc.getSignatureStatuses(url, [intent.chainReference!]);
       final status = statuses.isEmpty ? null : statuses.first;
@@ -40,7 +50,8 @@ Future<void> reconcileOpenSolanaIntents({
         historyComplete = true;
         if (historical != null) {
           final meta = historical['meta'];
-          final err = meta is Map ? meta['err'] : null;
+          if (meta is! Map) continue;
+          final err = meta['err'];
           final next = reconcileSolanaIntent(
             intent: intent,
             observation: SolanaChainObservation(
@@ -73,4 +84,14 @@ Future<void> reconcileOpenSolanaIntents({
     }
   }
   if (onIntents != null) onIntents(await resolved.all());
+}
+
+/// A lookup is allowed only when the stored identity is the connected genesis.
+bool solanaIntentMatchesConnectedGenesis({
+  required TransferIntent intent,
+  required String connectedGenesis,
+}) {
+  final stored = intent.networkIdentity?.trim() ?? '';
+  if (stored.isEmpty || connectedGenesis.trim().isEmpty) return false;
+  return stored == connectedGenesis.trim();
 }
