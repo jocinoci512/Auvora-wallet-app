@@ -1,5 +1,6 @@
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../release/auvora_ci_solana.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_solana.dart';
 import 'solana_json_rpc.dart';
@@ -85,6 +86,14 @@ abstract final class SolanaQaIdentity {
       }
       return SolanaQaAccess.allowed;
     }
+    if (AuvoraCiSolana.isActive) {
+      if (genesisHash == expectedGenesisHash ||
+          genesisHash == AuvoraQaIsolatedSolana.genesis ||
+          genesisHash != AuvoraCiSolana.genesis) {
+        return SolanaQaAccess.identityRejected;
+      }
+      return SolanaQaAccess.allowed;
+    }
     if (genesisHash != expectedGenesisHash) return SolanaQaAccess.identityRejected;
     return SolanaQaAccess.allowed;
   }
@@ -109,6 +118,11 @@ abstract final class SolanaQaIdentity {
     if (isolated) {
       return genesisHash != expectedGenesisHash && genesisHash == AuvoraQaIsolatedSolana.genesis;
     }
+    if (AuvoraCiSolana.isActive) {
+      return genesisHash != expectedGenesisHash &&
+          genesisHash != AuvoraQaIsolatedSolana.genesis &&
+          genesisHash == AuvoraCiSolana.genesis;
+    }
     return genesisHash == expectedGenesisHash;
   }
 
@@ -129,7 +143,9 @@ abstract final class SolanaQaIdentity {
     }
     final rpcUrl = AuvoraQaIsolatedSolana.isActive
         ? AuvoraQaIsolatedSolana.rpcUrl
-        : AuvoraQaLocalSolana.effectiveRpcUrl;
+        : AuvoraCiSolana.isActive
+            ? AuvoraCiSolana.rpcUrl
+            : AuvoraQaLocalSolana.effectiveRpcUrl;
     String? hash;
     var rpcFailed = false;
     try {
@@ -183,6 +199,15 @@ abstract final class SolanaQaIdentity {
       }
       if (genesisHash != AuvoraQaIsolatedSolana.genesis) {
         throw const SolanaRpcException('Isolated Solana QA refused the validator identity.');
+      }
+      return;
+    }
+    if (AuvoraCiSolana.isActive) {
+      if (genesisHash == expectedGenesisHash || genesisHash == AuvoraQaIsolatedSolana.genesis) {
+        throw const SolanaRpcException('Refusing a protected Solana ledger for the CI transfer.');
+      }
+      if (genesisHash != AuvoraCiSolana.genesis) {
+        throw const SolanaRpcException('CI Solana refused the validator identity.');
       }
       return;
     }

@@ -105,6 +105,55 @@ jobs:
         # Compiles only this screen test with the QA package defines. The main suite stays on production defaults.
         run: flutter test --tags qa-send-screen --dart-define=AUVORA_QA_APP=true --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=AUVORA_QA_LOCAL_SOLANA=true --dart-define=TESTNET_BROADCAST_ENABLED=true test/send_flow_screen_presign_test.dart
 
+      - name: Establish CI Solana identity
+        # The runner ledger is fresh. Refuse the preserved and local isolated genesis hashes.
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          body = json.dumps({"jsonrpc":"2.0","id":1,"method":"getGenesisHash","params":[]}).encode()
+          request = urllib.request.Request("http://127.0.0.1:8899", data=body, headers={"content-type":"application/json"})
+          payload = json.load(urllib.request.urlopen(request, timeout=10))
+          genesis = payload.get("result") or ""
+          protected = {
+              "Gi75iB28c6zmXRB7C1Z9xqQjzqUjnYZ6mmRFhfQuQpn",
+              "4NPxJw9C2zBaFZVA9z1UzLmHtAjexSiVgafSE47VGThu",
+          }
+          if not genesis or genesis in protected:
+              raise SystemExit(f"Refusing a protected or empty Solana identity: {genesis!r}")
+          print(f"Established CI Solana genesis {genesis}")
+          with open("ci-solana-genesis.txt", "w", encoding="ascii") as handle:
+              handle.write(genesis)
+          PY
+
+      - name: Restart CI Solana and require the same identity
+        run: |
+          docker restart auvora-ci-solana
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+            if curl -sf http://127.0.0.1:8899/health; then
+              break
+            fi
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8899/health
+          python3 - <<'PY'
+          import json, pathlib, urllib.request
+          expected = pathlib.Path("ci-solana-genesis.txt").read_text(encoding="ascii").strip()
+          body = json.dumps({"jsonrpc":"2.0","id":1,"method":"getGenesisHash","params":[]}).encode()
+          request = urllib.request.Request("http://127.0.0.1:8899", data=body, headers={"content-type":"application/json"})
+          payload = json.load(urllib.request.urlopen(request, timeout=10))
+          genesis = payload.get("result") or ""
+          if genesis != expected:
+              raise SystemExit(f"CI Solana identity changed across restart: {genesis!r} != {expected!r}")
+          print(f"CI Solana genesis still {genesis}")
+          PY
+
+      - name: Test Solana transaction engine
+        # This step is the acceptance run. The excluded tag in the main suite is not a pass.
+        run: |
+          GENESIS="$(tr -d '\r\n' < ci-solana-genesis.txt)"
+          test -n "$GENESIS"
+          flutter test --tags isolated-solana-engine --dart-define=AUVORA_QA_APP=true --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=AUVORA_QA_LOCAL_SOLANA=true --dart-define=TESTNET_BROADCAST_ENABLED=true --dart-define=AUVORA_CI_SOLANA_RPC=http://127.0.0.1:8899 --dart-define=AUVORA_CI_SOLANA_GENESIS="$GENESIS" test/isolated_solana_engine_test.dart
+
       - name: Build Android APK (CI)
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         # Without android/key.properties, release falls back to debug signing (build.gradle.kts).

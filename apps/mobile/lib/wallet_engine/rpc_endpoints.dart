@@ -1,3 +1,4 @@
+import '../release/auvora_ci_solana.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
@@ -20,6 +21,9 @@ abstract final class RpcEndpoints {
     }
     if (AuvoraQaIsolatedSolana.isActive && chain == ChainId.solana) {
       return [AuvoraQaIsolatedSolana.rpcUrl];
+    }
+    if (AuvoraCiSolana.isActive && chain == ChainId.solana) {
+      return [AuvoraCiSolana.rpcUrl];
     }
     if (AuvoraQaLocalSolana.isActive && chain == ChainId.solana) {
       return [AuvoraQaLocalSolana.effectiveRpcUrl];
