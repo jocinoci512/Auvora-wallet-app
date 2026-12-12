@@ -39,6 +39,7 @@ class TransferIntent {
     this.lastValidBlockHeight,
     this.recentBlockhash,
     this.networkIdentity,
+    this.sequence,
     this.revision = 0,
     this.preview = false,
   });
@@ -56,6 +57,7 @@ class TransferIntent {
   final int? lastValidBlockHeight;
   final String? recentBlockhash;
   final String? networkIdentity;
+  final int? sequence;
   final int revision;
   final DateTime updatedAt;
   final bool preview;
@@ -76,6 +78,7 @@ class TransferIntent {
     int? lastValidBlockHeight,
     String? recentBlockhash,
     String? networkIdentity,
+    int? sequence,
     int? revision,
     bool? preview,
     String? feeMinor,
@@ -96,6 +99,7 @@ class TransferIntent {
       lastValidBlockHeight: lastValidBlockHeight ?? this.lastValidBlockHeight,
       recentBlockhash: recentBlockhash ?? this.recentBlockhash,
       networkIdentity: networkIdentity ?? this.networkIdentity,
+      sequence: sequence ?? this.sequence,
       revision: revision ?? this.revision,
       updatedAt: updatedAt ?? this.updatedAt,
       preview: preview ?? this.preview,
@@ -116,6 +120,7 @@ class TransferIntent {
         'lastValidBlockHeight': lastValidBlockHeight,
         'recentBlockhash': recentBlockhash,
         'networkIdentity': networkIdentity,
+        'sequence': sequence,
         'revision': revision,
         'updatedAt': updatedAt.toIso8601String(),
         'preview': preview,
@@ -139,6 +144,7 @@ class TransferIntent {
       lastValidBlockHeight: (json['lastValidBlockHeight'] as num?)?.toInt(),
       recentBlockhash: json['recentBlockhash'] as String?,
       networkIdentity: json['networkIdentity'] as String?,
+      sequence: (json['sequence'] as num?)?.toInt(),
       revision: (json['revision'] as num?)?.toInt() ?? 0,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
       preview: json['preview'] == true,
@@ -168,11 +174,32 @@ abstract class IntentKeyValue {
   Future<bool> setString(String key, String value);
   Future<bool> remove(String key);
   Set<String> keys();
+
+  Future<T> exclusive<T>(Future<T> Function() action);
 }
 
 class MemoryIntentKeyValue implements IntentKeyValue {
   final Map<String, String> values = {};
   bool failWrites = false;
+  Future<void>? _tail;
+  int _depth = 0;
+
+  @override
+  Future<T> exclusive<T>(Future<T> Function() action) {
+    if (_depth > 0) return action();
+    final previous = _tail ?? Future<void>.value();
+    final done = Completer<void>();
+    _tail = done.future;
+    return previous.then((_) async {
+      _depth += 1;
+      try {
+        return await action();
+      } finally {
+        _depth -= 1;
+        if (!done.isCompleted) done.complete();
+      }
+    });
+  }
 
   @override
   String? getString(String key) => values[key];
@@ -200,6 +227,36 @@ class FileIntentKeyValue implements IntentKeyValue {
   FileIntentKeyValue(this.directory);
 
   final Directory directory;
+
+  static final Map<String, Future<void>> _tails = {};
+  int _depth = 0;
+
+  @override
+  Future<T> exclusive<T>(Future<T> Function() action) {
+    if (_depth > 0) return action();
+    final key = directory.absolute.path.toLowerCase();
+    final previous = _tails[key] ?? Future<void>.value();
+    final done = Completer<void>();
+    _tails[key] = done.future;
+    return previous.then((_) async {
+      if (!directory.existsSync()) directory.createSync(recursive: true);
+      final handle = await File('${directory.path}${Platform.pathSeparator}.journal.lock').open(mode: FileMode.write);
+      _depth += 1;
+      try {
+        await handle.lock(FileLock.blockingExclusive);
+        return await action();
+      } finally {
+        _depth -= 1;
+        try {
+          await handle.unlock();
+        } on FileSystemException {
+          // The process is exiting or the lock was already released.
+        }
+        await handle.close();
+        if (!done.isCompleted) done.complete();
+      }
+    });
+  }
 
   String _name(String key) => '${key.replaceAll(':', '_').replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}.json';
 
@@ -260,7 +317,7 @@ class FileIntentKeyValue implements IntentKeyValue {
       await handle.close();
     } on FileSystemException {
       throw TransferIntentPersistenceException(
-        'The transfer record could not be saved. Nothing was signed.',
+        'The transfer record could not be saved.',
       );
     }
     if (stopAfterFlush) return false;
@@ -275,7 +332,7 @@ class FileIntentKeyValue implements IntentKeyValue {
       }
     } on FileSystemException {
       throw TransferIntentPersistenceException(
-        'The transfer record could not be saved. Nothing was signed.',
+        'The transfer record could not be saved.',
       );
     }
     return file.existsSync();
@@ -307,6 +364,25 @@ class FileIntentKeyValue implements IntentKeyValue {
 class SharedPreferencesIntentKeyValue implements IntentKeyValue {
   SharedPreferencesIntentKeyValue(this._prefs);
   final SharedPreferences _prefs;
+  Future<void>? _tail;
+  int _depth = 0;
+
+  @override
+  Future<T> exclusive<T>(Future<T> Function() action) {
+    if (_depth > 0) return action();
+    final previous = _tail ?? Future<void>.value();
+    final done = Completer<void>();
+    _tail = done.future;
+    return previous.then((_) async {
+      _depth += 1;
+      try {
+        return await action();
+      } finally {
+        _depth -= 1;
+        if (!done.isCompleted) done.complete();
+      }
+    });
+  }
 
   @override
   String? getString(String key) => _prefs.getString(key);
@@ -325,8 +401,6 @@ class SharedPreferencesIntentKeyValue implements IntentKeyValue {
 /// An unreadable record is kept and reported. It is not replaced with an empty store.
 class TransferIntentStore {
   TransferIntentStore(this._store);
-
-  final Map<String, Future<void>> _writeTail = {};
 
   static const storageKey = 'auvora_transfer_intents_v1';
   static const recordPrefix = 'auvora_transfer_intent_v2:';
@@ -367,36 +441,48 @@ class TransferIntentStore {
   }
 
   Future<TransferIntent> save(TransferIntent intent) {
-    final previous = _writeTail[intent.intentId] ?? Future<void>.value();
-    final done = Completer<void>();
-    _writeTail[intent.intentId] = done.future;
-    return previous.then((_) => _saveSerialized(intent)).whenComplete(() {
-      if (!done.isCompleted) done.complete();
-    });
+    return _store.exclusive(() => _saveSerialized(intent));
+  }
+
+  Future<T> exclusive<T>(Future<T> Function() action) => _store.exclusive(action);
+
+  static int reserveNonce({
+    required int chainNonce,
+    required String walletAddress,
+    required Iterable<TransferIntent> records,
+  }) {
+    var nonce = chainNonce;
+    final wallet = walletAddress.toLowerCase();
+    for (final row in records) {
+      if (!row.unresolved || row.sequence == null) continue;
+      if (row.walletAddress.toLowerCase() != wallet) continue;
+      if (row.sequence! >= nonce) nonce = row.sequence! + 1;
+    }
+    return nonce;
   }
 
   Future<TransferIntent> _saveSerialized(TransferIntent intent) async {
     if (intent.intentId.isEmpty) {
-      throw TransferIntentPersistenceException('A transfer record needs an identifier. Nothing was signed.');
+      throw TransferIntentPersistenceException('A transfer record needs an identifier.');
     }
     await _migrateLegacy();
     final current = await read(intent.intentId);
     if (current != null && intent.revision != current.revision) {
       throw TransferIntentPersistenceException(
-        'The transfer record changed. Nothing was signed.',
+        'The transfer record changed. It was not replaced.',
       );
     }
     final next = intent.copyWith(revision: (current?.revision ?? 0) + 1);
     final wrote = await _store.setString(recordKey(intent.intentId), jsonEncode(next.toJson()));
     if (!wrote) {
       throw TransferIntentPersistenceException(
-        'The transfer record could not be saved. Nothing was signed.',
+        'The transfer record could not be saved.',
       );
     }
     final stored = await read(intent.intentId);
     if (stored == null || stored.revision != next.revision) {
       throw TransferIntentPersistenceException(
-        'The transfer record could not be read back. Nothing was signed.',
+        'The transfer record could not be read back.',
       );
     }
     return stored;

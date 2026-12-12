@@ -46,6 +46,47 @@ void main() {
       );
     });
 
+    test('a malformed quantity or status type stays unconfirmed', () {
+      expect(
+        EvmReceiptConfirmer.parseReceipt({
+          'status': 1,
+          'blockNumber': '0x1',
+          'gasUsed': '0x5208',
+          'effectiveGasPrice': '0x1',
+        }),
+        isNull,
+      );
+      expect(
+        EvmReceiptConfirmer.parseReceipt({
+          'status': '0x1',
+          'blockNumber': '0x1',
+          'gasUsed': '0x0',
+          'effectiveGasPrice': '0x1',
+        }),
+        isNull,
+      );
+      expect(
+        EvmReceiptConfirmer.parseReceipt({
+          'status': '0x1',
+          'blockNumber': 'latest',
+          'gasUsed': '0x1',
+          'effectiveGasPrice': '0x1',
+        }),
+        isNull,
+      );
+    });
+
+    test('a mined block is not final until a later block exists', () {
+      expect(
+        EvmReceiptConfirmer.hasConfirmationDepth(receiptBlock: 10, headBlock: 10),
+        isFalse,
+      );
+      expect(
+        EvmReceiptConfirmer.hasConfirmationDepth(receiptBlock: 10, headBlock: 11),
+        isTrue,
+      );
+    });
+
     test('a receipt for a different transaction is not confirmed', () {
       expect(
         EvmReceiptConfirmer.parseReceipt(

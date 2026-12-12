@@ -34,26 +34,45 @@ class EvmReceiptConfirmer {
 
   final EvmJsonRpcClient _rpc;
 
+  static final RegExp _quantity = RegExp(r'^0x[0-9a-fA-F]+$');
+  static final RegExp _txHash = RegExp(r'^0x[0-9a-fA-F]{64}$');
+
   static EvmTransactionReceipt? parseReceipt(
     Map<String, dynamic> raw, {
     String? expectedHash,
   }) {
-    final statusHex = (raw['status'] as String?)?.toLowerCase();
-    // A missing status is uncertain. Only an explicit 0x1 is success.
+    final statusRaw = raw['status'];
+    if (statusRaw is! String) return null;
+    final statusHex = statusRaw.toLowerCase();
+    // A missing or non-standard status is uncertain. Only 0x1 is success.
     if (statusHex != '0x1' && statusHex != '0x0') return null;
+    final hashRaw = raw['transactionHash'];
     if (expectedHash != null) {
-      final actual = (raw['transactionHash'] as String?)?.toLowerCase();
-      if (actual != expectedHash.toLowerCase()) return null;
+      if (hashRaw is! String || hashRaw.toLowerCase() != expectedHash.toLowerCase()) return null;
+      if (!_txHash.hasMatch(hashRaw)) return null;
+    } else if (hashRaw != null && (hashRaw is! String || !_txHash.hasMatch(hashRaw))) {
+      return null;
     }
     final success = statusHex == '0x1';
     final blockHex = raw['blockNumber'];
     final gasHex = raw['gasUsed'];
-    if (blockHex is! String || gasHex is! String) return null;
-    final blockNumber = EvmAmountCodec.parseHexQuantity(blockHex).toInt();
-    final gasUsed = EvmAmountCodec.parseHexQuantity(gasHex);
-    final priceHex = (raw['effectiveGasPrice'] ?? raw['gasPrice']) as String?;
-    if (priceHex == null) return null;
-    final effectiveGasPrice = EvmAmountCodec.parseHexQuantity(priceHex);
+    final priceRaw = raw['effectiveGasPrice'] ?? raw['gasPrice'];
+    if (blockHex is! String || gasHex is! String || priceRaw is! String) return null;
+    if (!_quantity.hasMatch(blockHex) || !_quantity.hasMatch(gasHex) || !_quantity.hasMatch(priceRaw)) {
+      return null;
+    }
+    final BigInt block;
+    final BigInt gasUsed;
+    final BigInt effectiveGasPrice;
+    try {
+      block = EvmAmountCodec.parseHexQuantity(blockHex);
+      gasUsed = EvmAmountCodec.parseHexQuantity(gasHex);
+      effectiveGasPrice = EvmAmountCodec.parseHexQuantity(priceRaw);
+    } on FormatException {
+      return null;
+    }
+    if (gasUsed <= BigInt.zero || block.isNegative || effectiveGasPrice.isNegative) return null;
+    final blockNumber = block.toInt();
     final feeWei = gasUsed * effectiveGasPrice;
     return EvmTransactionReceipt(
       success: success,
@@ -68,8 +87,15 @@ class EvmReceiptConfirmer {
   Future<EvmTransactionReceipt?> _fetchReceipt(String rpcUrl, String txHash) async {
     final raw = await _rpc.ethGetTransactionReceiptRaw(rpcUrl, txHash);
     if (raw == null) return null;
-    return parseReceipt(raw);
+    return parseReceipt(raw, expectedHash: txHash);
   }
+
+  /// A mined receipt is not treated as final until another block is built on it.
+  static bool hasConfirmationDepth({
+    required int receiptBlock,
+    required int headBlock,
+  }) =>
+      headBlock > receiptBlock;
 
   static const Duration pollInterval = Duration(seconds: 2);
   static const Duration pollTimeout = Duration(seconds: 90);
@@ -94,7 +120,14 @@ class EvmReceiptConfirmer {
       attempts++;
       try {
         final receipt = await _fetchReceipt(rpcUrl, normalized);
-        if (receipt != null) return receipt;
+        if (receipt != null && !receipt.success) return receipt;
+        if (receipt != null &&
+            hasConfirmationDepth(
+              receiptBlock: receipt.blockNumber,
+              headBlock: await _rpc.ethBlockNumber(rpcUrl),
+            )) {
+          return receipt;
+        }
       } catch (_) {
         // Transient RPC — keep polling until timeout.
       }

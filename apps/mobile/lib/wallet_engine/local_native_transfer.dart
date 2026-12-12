@@ -48,15 +48,35 @@ class LocalNativeTransfer {
     if (valueWei <= BigInt.zero) {
       throw StateError('Enter an amount greater than zero. Nothing was signed.');
     }
+    late String hash;
+    late TransferIntent intent;
+    await journal.exclusive(() async {
     final existing = await journal.read(intentId);
     if (existing != null && existing.blocksAnotherBroadcast) {
       throw StateError('This transfer is already recorded. It was not submitted again.');
     }
-    final nonce = await _rpc.ethGetTransactionCount(rpcUrl, fromAddress);
+    final chainNonce = await _rpc.ethGetTransactionCount(rpcUrl, fromAddress);
+    final nonce = TransferIntentStore.reserveNonce(
+      chainNonce: chainNonce,
+      walletAddress: fromAddress,
+      records: await journal.all(),
+    );
     final gasPrice = await _rpc.ethGasPrice(rpcUrl);
     const gasLimit = 21000;
+    final estimated = await _rpc.ethEstimateGas(rpcUrl, {
+      'from': fromAddress,
+      'to': to,
+      'value': '0x${valueWei.toRadixString(16)}',
+    });
+    if (estimated <= 0 || estimated > gasLimit) {
+      throw StateError('The network could not price this transfer. Nothing was signed.');
+    }
     final quotedFee = gasPrice * BigInt.from(gasLimit);
-    var intent = await journal.save(
+    final spendable = await _rpc.ethGetBalance(rpcUrl, fromAddress);
+    if (spendable < valueWei + quotedFee) {
+      throw StateError('The spendable balance is not enough. Nothing was signed.');
+    }
+    intent = await journal.save(
       TransferIntent(
         intentId: intentId,
         walletAddress: fromAddress,
@@ -68,6 +88,7 @@ class LocalNativeTransfer {
         feeLive: true,
         state: TransferIntentState.signed,
         networkIdentity: 'chain:$chainId',
+        sequence: nonce,
         updatedAt: DateTime.now(),
       ),
     );
@@ -90,7 +111,6 @@ class LocalNativeTransfer {
         updatedAt: DateTime.now(),
       ),
     );
-    final String hash;
     try {
       hash = await _rpc.ethSendRawTransaction(rpcUrl, '0x${hex.encode(signed)}');
     } catch (_) {
@@ -112,6 +132,7 @@ class LocalNativeTransfer {
         updatedAt: DateTime.now(),
       ),
     );
+    });
     final EvmTransactionReceipt receipt;
     try {
       receipt = await _confirmedReceipt(rpcUrl, hash);
@@ -138,7 +159,7 @@ class LocalNativeTransfer {
   }
 
   Future<EvmTransactionReceipt> _confirmedReceipt(String rpcUrl, String hash) async {
-    for (var attempt = 0; attempt < 8; attempt++) {
+    for (var attempt = 0; attempt < 20; attempt++) {
       final raw = await _rpc.ethGetTransactionReceiptRaw(rpcUrl, hash);
       if (raw != null) {
         final receipt = EvmReceiptConfirmer.parseReceipt(raw, expectedHash: hash);
@@ -146,11 +167,16 @@ class LocalNativeTransfer {
           await Future<void>.delayed(const Duration(milliseconds: 400));
           continue;
         }
-        if (receipt.success) return receipt;
-        throw StateError('The local transfer failed on chain. It was not submitted again.');
+        if (!receipt.success) {
+          throw StateError('The local transfer failed on chain. It was not submitted again.');
+        }
+        final head = await _rpc.ethBlockNumber(rpcUrl);
+        if (EvmReceiptConfirmer.hasConfirmationDepth(receiptBlock: receipt.blockNumber, headBlock: head)) {
+          return receipt;
+        }
       }
       await Future<void>.delayed(const Duration(milliseconds: 400));
     }
-    throw StateError('The local transfer was not confirmed.');
+    throw StateError('The transfer outcome is uncertain. It was not submitted again.');
   }
 }

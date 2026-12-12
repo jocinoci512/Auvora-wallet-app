@@ -293,6 +293,61 @@ void main() {
     expect(results.whereType<TransferIntentPersistenceException>(), isNotEmpty);
   });
 
+  test('two journal instances serialize one record and reserved nonces stay unique', () async {
+    final directory = Directory.systemTemp.createTempSync('auvora-journal-two-stores');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final first = TransferIntentStore(FileIntentKeyValue(directory));
+    final second = TransferIntentStore(FileIntentKeyValue(directory));
+    final saved = await first.save(sample(state: TransferIntentState.submitting, reference: 'sig'));
+    final results = await Future.wait([
+      first.save(saved.copyWith(state: TransferIntentState.pending)),
+      second.save(saved.copyWith(state: TransferIntentState.unknown)),
+    ].map((future) async {
+      try {
+        return await future;
+      } catch (error) {
+        return error;
+      }
+    }));
+    final stored = await TransferIntentStore(FileIntentKeyValue(directory)).read('intent-a');
+    expect(stored?.blocksAnotherBroadcast, isTrue);
+    expect(results.whereType<TransferIntent>(), isNotEmpty);
+    expect(results.whereType<TransferIntentPersistenceException>(), isNotEmpty);
+    final reserved = TransferIntentStore.reserveNonce(
+      chainNonce: 4,
+      walletAddress: 'wallet-a',
+      records: [
+        sample(id: 'one', state: TransferIntentState.submitted).copyWith(sequence: 4),
+        sample(id: 'two', state: TransferIntentState.unknown).copyWith(sequence: 5),
+        sample(id: 'done', state: TransferIntentState.confirmed).copyWith(sequence: 9),
+      ],
+    );
+    expect(reserved, 6);
+  });
+
+  test('a separate process leaves a submitted record that is not sent again', () async {
+    final directory = Directory.systemTemp.createTempSync('auvora-journal-process');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final dart = Platform.resolvedExecutable.toLowerCase().endsWith('dart.exe')
+        ? Platform.resolvedExecutable
+        : 'E:\\AuvoraPortable\\Flutter\\flutter-sdk\\bin\\cache\\dart-sdk\\bin\\dart.exe';
+    final result = await Process.run(dart, [
+      'test/support/journal_process_writer.dart',
+      directory.path,
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final reopened = TransferIntentStore(FileIntentKeyValue(directory));
+    final stored = await reopened.read('process-intent');
+    expect(stored?.state, TransferIntentState.submitted);
+    expect(stored?.sequence, 3);
+    expect(stored?.blocksAnotherBroadcast, isTrue);
+    expect(
+      reopened.save(stored!.copyWith(state: TransferIntentState.signed, revision: 0)),
+      throwsA(isA<TransferIntentPersistenceException>()),
+    );
+    expect((await reopened.read('process-intent'))?.state, TransferIntentState.submitted);
+  });
+
   test('a flushed journal write that is not replaced keeps the previous record', () async {
     final directory = Directory.systemTemp.createTempSync('auvora-journal-crash');
     addTearDown(() => directory.deleteSync(recursive: true));

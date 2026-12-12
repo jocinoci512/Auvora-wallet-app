@@ -92,6 +92,30 @@ class EvmJsonRpcClient {
     return EvmAmountCodec.parseHexQuantity(result).toInt();
   }
 
+  Future<int> ethBlockNumber(String rpcUrl) async {
+    final result = await _call(rpcUrl, 'eth_blockNumber', const []);
+    if (result is! String) {
+      throw RpcBalanceException('eth_blockNumber returned non-hex', endpoint: RpcEndpoints.displayLabel(rpcUrl));
+    }
+    return EvmAmountCodec.parseHexQuantity(result).toInt();
+  }
+
+  Future<String> ethCall(String rpcUrl, Map<String, Object?> transaction) async {
+    final result = await _call(rpcUrl, 'eth_call', [transaction, 'latest']);
+    if (result is! String || !result.startsWith('0x')) {
+      throw RpcBalanceException('eth_call returned no data', endpoint: RpcEndpoints.displayLabel(rpcUrl));
+    }
+    return result;
+  }
+
+  Future<int> ethEstimateGas(String rpcUrl, Map<String, Object?> transaction) async {
+    final result = await _call(rpcUrl, 'eth_estimateGas', [transaction]);
+    if (result is! String) {
+      throw RpcBalanceException('eth_estimateGas returned non-hex', endpoint: RpcEndpoints.displayLabel(rpcUrl));
+    }
+    return EvmAmountCodec.parseHexQuantity(result).toInt();
+  }
+
   Future<int> ethGetTransactionCount(String rpcUrl, String address) async {
     final normalized = address.trim();
     if (!RegExp(r'^0x[a-fA-F0-9]{40}$').hasMatch(normalized)) {
