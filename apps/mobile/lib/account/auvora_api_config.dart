@@ -22,9 +22,17 @@ import 'package:flutter/foundation.dart';
 import '../release/qa_app_identity.dart';
 
 abstract final class AuvoraApiConfig {
+  static const String productionApi = 'https://api.auvorawallet.com';
+
   static const String _rawBaseUrl = String.fromEnvironment(
     'AUVORA_API_BASE_URL',
-    defaultValue: 'https://api.auvorawallet.com',
+    defaultValue: productionApi,
+  );
+
+  /// Optional override for public quotes. A local account URL is never used.
+  static const String _rawMarketBaseUrl = String.fromEnvironment(
+    'AUVORA_MARKET_API_BASE_URL',
+    defaultValue: '',
   );
 
   /// QA-only: when true, allow loopback / Android-emulator host URLs.
@@ -37,7 +45,7 @@ abstract final class AuvoraApiConfig {
   /// Public Gateway base URL (the ONLY public backend edge). No trailing slash.
   static String get baseUrl {
     final configured = _rawBaseUrl.trim();
-    if (configured.isEmpty) return 'https://api.auvorawallet.com';
+    if (configured.isEmpty) return productionApi;
     final lower = configured.toLowerCase();
     final uri = Uri.tryParse(configured);
 
@@ -55,6 +63,26 @@ abstract final class AuvoraApiConfig {
       return '';
     }
     return configured.replaceAll(RegExp(r'/+$'), '');
+  }
+
+  /// Public market quotes. Independent of [baseUrl], so a QA build can keep
+  /// account and transfer calls on loopback without sending prices there.
+  static String get marketBaseUrl => resolveMarketBaseUrl(_rawMarketBaseUrl);
+
+  /// Accept only the production market host. Local and private URLs fall back
+  /// to production instead of following the account API.
+  static String resolveMarketBaseUrl(String raw) {
+    final configured = raw.trim();
+    if (configured.isEmpty) return productionApi;
+    final uri = Uri.tryParse(configured);
+    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty) {
+      return productionApi;
+    }
+    if (uri.host.toLowerCase() != 'api.auvorawallet.com') return productionApi;
+    if (uri.hasPort && uri.port != 443) return productionApi;
+    if (uri.hasQuery || uri.hasFragment) return productionApi;
+    if (uri.path.isNotEmpty && uri.path != '/') return productionApi;
+    return productionApi;
   }
 
   /// Loopback + Android emulator host only (QA builds with [allowLocalApi]).

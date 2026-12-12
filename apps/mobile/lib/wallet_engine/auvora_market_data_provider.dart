@@ -12,7 +12,7 @@ class AuvoraMarketDataProvider implements MarketDataProvider {
     http.Client? client,
     String? baseUrl,
   })  : _client = client ?? http.Client(),
-        _baseUrl = (baseUrl ?? AuvoraApiConfig.baseUrl).replaceAll(RegExp(r'/+$'), '');
+        _baseUrl = (baseUrl ?? AuvoraApiConfig.marketBaseUrl).replaceAll(RegExp(r'/+$'), '');
 
   final http.Client _client;
   final String _baseUrl;

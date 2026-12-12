@@ -23,6 +23,26 @@ void main() {
       expect(AuvoraApiConfig.baseUrl.toLowerCase(), isNot(contains('127.0.0.1')));
     });
 
+    test('market quotes stay on production when the account API is local', () {
+      expect(AuvoraApiConfig.marketBaseUrl, AuvoraApiConfig.productionApi);
+      expect(
+        AuvoraApiConfig.resolveMarketBaseUrl('http://127.0.0.1:4000'),
+        AuvoraApiConfig.productionApi,
+      );
+      expect(
+        AuvoraApiConfig.resolveMarketBaseUrl('http://10.0.2.2:3000'),
+        AuvoraApiConfig.productionApi,
+      );
+      expect(
+        AuvoraApiConfig.resolveMarketBaseUrl('https://evil.example/api'),
+        AuvoraApiConfig.productionApi,
+      );
+      expect(
+        AuvoraApiConfig.resolveMarketBaseUrl('https://api.auvorawallet.com/'),
+        AuvoraApiConfig.productionApi,
+      );
+    });
+
     test('wallet registration aliases are env-scoped', () {
       expect(
         WalletRegistrationClient.aliasFor(AssetNetwork.ethereum),
