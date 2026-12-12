@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
@@ -28,9 +29,11 @@ class TestnetBanner extends StatelessWidget {
           ? 'Auvora Local EVM QA · broadcast ON · mainnet OFF'
           : 'Auvora Local EVM QA · mainnet OFF';
     } else if (localSol) {
-      broadcast = ReleaseConfig.canBroadcastTestnet
-          ? 'Local-validator SOL after safety checks · mainnet OFF · other networks OFF · tokens OFF · no real cryptocurrency'
-          : 'Auvora Local Solana QA · mainnet OFF';
+      broadcast = AuvoraQaIsolatedSolana.isActive
+          ? 'Isolated Solana QA on its own validator · no real value · preserved ledger is not used · mainnet OFF'
+          : ReleaseConfig.canBroadcastTestnet
+              ? 'Local-validator SOL after safety checks · mainnet OFF · other networks OFF · tokens OFF · no real cryptocurrency'
+              : 'Auvora Local Solana QA · mainnet OFF';
     } else {
       broadcast = ReleaseConfig.canBroadcastTestnet
           ? 'TESTNET broadcast ON · mainnet OFF'

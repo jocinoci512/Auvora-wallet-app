@@ -99,7 +99,7 @@ jobs:
         env:
           AUVORA_REQUIRE_ANVIL: 'true'
           AUVORA_REQUIRE_SOLANA: 'true'
-        run: flutter test --exclude-tags golden --exclude-tags qa-send-screen
+        run: flutter test --exclude-tags golden --exclude-tags qa-send-screen --exclude-tags isolated-solana-engine
 
       - name: Test QA Send screen
         # Compiles only this screen test with the QA package defines. The main suite stays on production defaults.

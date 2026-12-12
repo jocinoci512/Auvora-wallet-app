@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../portfolio/models.dart';
@@ -425,6 +425,14 @@ class _QaTestSolAddressState extends State<_QaTestSolAddress> {
         ),
         const SizedBox(height: 12),
         SelectableText(widget.address, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 12),
+        Center(
+          child: QrImageView(
+            data: widget.address,
+            size: 180,
+            backgroundColor: Colors.white,
+          ),
+        ),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: widget.address.isEmpty

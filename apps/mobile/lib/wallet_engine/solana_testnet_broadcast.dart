@@ -1,3 +1,4 @@
+import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
@@ -20,9 +21,10 @@ abstract final class SolanaTestnetBroadcast {
     if (RpcEndpoints.looksLikeMainnetUrl(rpcUrl)) {
       throw StateError('Refusing Solana mainnet RPC host.');
     }
-    if (AuvoraQaLocalSolana.isActive && !_isLocalValidator(rpcUrl)) {
-      throw StateError(
-          'Local Solana QA may broadcast only to loopback port 8899.');
+    if ((AuvoraQaLocalSolana.isActive || AuvoraQaIsolatedSolana.isActive) &&
+        !_isLocalValidator(rpcUrl)) {
+      final port = AuvoraQaIsolatedSolana.isActive ? AuvoraQaIsolatedSolana.port : 8899;
+      throw StateError('Local Solana QA may broadcast only to loopback port $port.');
     }
   }
 
@@ -30,9 +32,10 @@ abstract final class SolanaTestnetBroadcast {
     final uri = Uri.tryParse(rpcUrl);
     if (uri == null) return false;
     final host = uri.host.toLowerCase();
-    final loopback =
-        host == '127.0.0.1' || host == 'localhost' || host == '::1';
-    return loopback && uri.port == 8899;
+    final loopback = host == '127.0.0.1' || host == 'localhost' || host == '::1';
+    if (!loopback) return false;
+    if (AuvoraQaIsolatedSolana.isActive) return uri.port == AuvoraQaIsolatedSolana.port;
+    return uri.port == 8899;
   }
 
   /// Only the QA app, and only the loopback Solana validator.

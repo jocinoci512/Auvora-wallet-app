@@ -1,3 +1,4 @@
+import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/integration_config.dart';
@@ -16,6 +17,9 @@ abstract final class RpcEndpoints {
     // Never silently fall through to public Sepolia / mainnet hosts.
     if (AuvoraQaLocalEvm.isActive && chain == ChainId.ethereum) {
       return [AuvoraQaLocalEvm.effectiveRpcUrl];
+    }
+    if (AuvoraQaIsolatedSolana.isActive && chain == ChainId.solana) {
+      return [AuvoraQaIsolatedSolana.rpcUrl];
     }
     if (AuvoraQaLocalSolana.isActive && chain == ChainId.solana) {
       return [AuvoraQaLocalSolana.effectiveRpcUrl];

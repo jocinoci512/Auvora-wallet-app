@@ -119,6 +119,39 @@ void main() {
       ),
       SolanaQaAccess.allowed,
     );
+    expect(
+      SolanaQaIdentity.classifyAccess(
+        qaLocalActive: true,
+        rpcUrl: 'http://127.0.0.1:8898',
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: '4NPxJw9C2zBaFZVA9z1UzLmHtAjexSiVgafSE47VGThu',
+        rpcFailed: false,
+        isolatedLane: true,
+      ),
+      SolanaQaAccess.allowed,
+    );
+    expect(
+      SolanaQaIdentity.classifyAccess(
+        qaLocalActive: true,
+        rpcUrl: 'http://127.0.0.1:8898',
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: genesis,
+        rpcFailed: false,
+        isolatedLane: true,
+      ),
+      SolanaQaAccess.identityRejected,
+    );
+    expect(
+      SolanaQaIdentity.classifyAccess(
+        qaLocalActive: true,
+        rpcUrl: 'http://127.0.0.1:8899',
+        packageName: SolanaQaIdentity.qaPackageName,
+        genesisHash: '4NPxJw9C2zBaFZVA9z1UzLmHtAjexSiVgafSE47VGThu',
+        rpcFailed: false,
+        isolatedLane: true,
+      ),
+      SolanaQaAccess.wrongEndpoint,
+    );
   });
 
   test('QA recovery comparison covers the six wallet networks and no others', () {

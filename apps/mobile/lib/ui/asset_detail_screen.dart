@@ -42,7 +42,12 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     final asset = p.assetById(widget.assetId);
     if (asset == null) return;
     final requested = _range;
-    setState(() => _loadingChart = true);
+    setState(() {
+      _loadingChart = true;
+      _chartLive = false;
+      _series = const [];
+      _times = const [];
+    });
     ChartLoadResult? result;
     try {
       final prices = context.read<PriceService>();
