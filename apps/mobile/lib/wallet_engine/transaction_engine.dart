@@ -5,12 +5,15 @@ import '../connections/tron_local_signer.dart';
 import '../engine/models.dart';
 import '../engine/quote_engine.dart';
 import '../portfolio/models.dart';
+import '../release/auvora_qa_local_evm.dart';
 import '../release/release_config.dart';
 import '../transfer/large_transfer_policy.dart';
 import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
 import 'bitcoin_testnet_broadcast.dart';
 import 'evm_testnet_broadcast.dart';
+import 'local_erc20_broadcast.dart';
+import 'local_native_transfer.dart';
 import 'models.dart';
 import 'solana_testnet_broadcast.dart';
 import 'token_transfer.dart';
@@ -24,16 +27,37 @@ class TransactionEngine {
     required BlockchainLayer blockchainLayer,
     TransferIntentStore? intents,
     Future<TransferIntentStore> Function()? openIntents,
+    bool Function()? localEvmActive,
+    LocalNativeTransfer? localNative,
+    LocalErc20Broadcast? localErc20,
+    ({String contract, int decimals})? Function(AssetHolding asset)? localToken,
+    String? localEvmRpcUrl,
+    int? localEvmChainId,
+    int localAccountIndex = 0,
   })  : _walletEngine = walletEngine,
         _blockchainLayer = blockchainLayer,
         _intents = intents,
-        _openIntents = openIntents ?? TransferIntentStore.open;
+        _openIntents = openIntents ?? TransferIntentStore.open,
+        _localEvmActive = localEvmActive ?? (() => AuvoraQaLocalEvm.isActive),
+        _localNative = localNative ?? LocalNativeTransfer(),
+        _localErc20 = localErc20 ?? LocalErc20Broadcast(),
+        _localToken = localToken,
+        _localEvmRpcUrl = localEvmRpcUrl ?? AuvoraQaLocalEvm.effectiveRpcUrl,
+        _localEvmChainId = localEvmChainId ?? AuvoraQaLocalEvm.chainId,
+        _localAccountIndex = localAccountIndex;
 
   final WalletEngine _walletEngine;
   final BlockchainLayer _blockchainLayer;
   final SubmissionGate _submissions = SubmissionGate();
   TransferIntentStore? _intents;
   final Future<TransferIntentStore> Function() _openIntents;
+  final bool Function() _localEvmActive;
+  final LocalNativeTransfer _localNative;
+  final LocalErc20Broadcast _localErc20;
+  final ({String contract, int decimals})? Function(AssetHolding asset)? _localToken;
+  final String _localEvmRpcUrl;
+  final int _localEvmChainId;
+  final int _localAccountIndex;
 
   Future<({PortfolioTx tx, TransactionSubmissionResult submission})> submitSend({
     required AssetHolding asset,
@@ -64,6 +88,20 @@ class TransactionEngine {
     String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) async {
+    if (_localEvmActive()) {
+      final localToken = _localToken?.call(asset);
+      if (localToken != null && localToken.contract.isNotEmpty) {
+        return _submitIsolatedErc20(
+          asset: asset,
+          to: to,
+          amount: amount,
+          amountText: amountText ?? amount.toString(),
+          intentId: intentId,
+          contract: localToken.contract,
+          decimals: localToken.decimals,
+        );
+      }
+    }
     if (OfficialTokenTransfer.identityFor(network: asset.network, symbol: asset.ticker) != null) {
       return _prepareOfficialToken(
         asset: asset,
@@ -106,6 +144,17 @@ class TransactionEngine {
     }
     if (amountMinor > balanceMinor) {
       throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
+    }
+    if (_localEvmActive() && asset.network == AssetNetwork.ethereum && asset.ticker.toUpperCase() == 'ETH') {
+      return _submitIsolatedNative(
+        asset: asset,
+        to: to,
+        amount: amount,
+        amountMinor: amountMinor,
+        fromAddress: fromAddress,
+        mnemonic: mnemonic,
+        intentId: intentId,
+      );
     }
     final chain = ChainIdMeta.fromAssetNetwork(asset.network);
     final adapter = _blockchainLayer.adapterFor(chain);
@@ -323,6 +372,161 @@ class TransactionEngine {
     final submission = await adapter.broadcast(draft: draft, signedPayload: signed);
     _assertBroadcastGate(submission);
     return submission;
+  }
+
+  /// Isolated Anvil native send. Refuses every chain other than local 31337.
+  Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _submitIsolatedNative({
+    required AssetHolding asset,
+    required String to,
+    required double amount,
+    required BigInt amountMinor,
+    required String fromAddress,
+    required String mnemonic,
+    required String? intentId,
+  }) async {
+    final store = await _intentStore();
+    final id = intentId ?? TransferIntentIds.create();
+    try {
+      LocalNativeTransfer.assertIsolated(rpcUrl: _localEvmRpcUrl, chainId: _localEvmChainId);
+      final result = await _localNative.send(
+        journal: store,
+        intentId: id,
+        rpcUrl: _localEvmRpcUrl,
+        chainId: _localEvmChainId,
+        mnemonic: mnemonic,
+        fromAddress: fromAddress,
+        to: to,
+        valueWei: amountMinor,
+        accountIndex: _localAccountIndex,
+      );
+      return _isolatedCustomerResult(
+        asset: asset,
+        amount: amount,
+        fromAddress: fromAddress,
+        to: to,
+        hash: result.hash,
+        feeWei: result.feeWei,
+        intent: result.intent,
+      );
+    } on StateError catch (error) {
+      throw QuoteException(error.message);
+    }
+  }
+
+  /// Isolated Anvil ERC20 send. Official catalog contracts are refused.
+  Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _submitIsolatedErc20({
+    required AssetHolding asset,
+    required String to,
+    required double amount,
+    required String amountText,
+    required String? intentId,
+    required String contract,
+    required int decimals,
+  }) async {
+    try {
+      LocalErc20Broadcast.assertIsolated(
+        rpcUrl: _localEvmRpcUrl,
+        chainId: _localEvmChainId,
+        contract: contract,
+      );
+    } on StateError catch (error) {
+      throw QuoteException(error.message);
+    }
+    final mnemonic = await _walletEngine.mnemonic();
+    if (mnemonic == null) throw QuoteException('Wallet keys are unavailable on this device.');
+    final fromAddress = _walletEngine.addressForNetwork(asset.network);
+    if (fromAddress == null || fromAddress.isEmpty) {
+      throw QuoteException('This network address is not ready yet. Try again after sync.');
+    }
+    if (asset.balanceUnavailable) {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    final amountMinor = AssetAmount.parseDecimal(
+      amountText,
+      decimals: decimals,
+      maxMinor: AssetAmount.maxUint256,
+    );
+    final BigInt balanceMinor;
+    try {
+      balanceMinor = AssetAmount.parseDoubleExact(
+        asset.balance,
+        decimals: decimals,
+        requirePositive: false,
+        maxMinor: AssetAmount.maxUint256,
+      );
+    } on AssetAmountException {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    if (amountMinor > balanceMinor) {
+      throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
+    }
+    final store = await _intentStore();
+    final id = intentId ?? TransferIntentIds.create();
+    try {
+      final result = await _localErc20.send(
+        journal: store,
+        intentId: id,
+        rpcUrl: _localEvmRpcUrl,
+        chainId: _localEvmChainId,
+        contract: contract,
+        mnemonic: mnemonic,
+        fromAddress: fromAddress,
+        to: to,
+        amountMinor: amountMinor,
+        accountIndex: _localAccountIndex,
+      );
+      return _isolatedCustomerResult(
+        asset: asset,
+        amount: amount,
+        fromAddress: fromAddress,
+        to: to,
+        hash: result.hash,
+        feeWei: result.feeWei,
+        intent: result.intent,
+      );
+    } on StateError catch (error) {
+      throw QuoteException(error.message);
+    }
+  }
+
+  ({PortfolioTx tx, TransactionSubmissionResult submission}) _isolatedCustomerResult({
+    required AssetHolding asset,
+    required double amount,
+    required String fromAddress,
+    required String to,
+    required String hash,
+    required BigInt feeWei,
+    required TransferIntent intent,
+  }) {
+    final confirmed = intent.state == TransferIntentState.confirmed;
+    final status = confirmed ? TxStatus.completed : TxStatus.unknown;
+    final submission = TransactionSubmissionResult(
+      id: intent.intentId,
+      hash: hash,
+      status: status,
+      explorerUrl: '',
+      submittedAt: DateTime.now(),
+      preview: false,
+    );
+    final tx = PortfolioTx(
+      id: submission.id,
+      type: TxType.send,
+      status: status,
+      network: asset.network,
+      assetTicker: asset.ticker,
+      amount: amount,
+      amountUsd: 0,
+      timestamp: submission.submittedAt,
+      from: fromAddress,
+      to: to,
+      hash: hash,
+      fee: feeWei.toDouble() / 1e18,
+      feeAsset: 'ETH',
+      note: confirmed
+          ? 'Confirmed on the isolated local chain.'
+          : 'The transfer outcome is uncertain. It was not submitted again.',
+    );
+    return (tx: tx, submission: submission);
   }
 
   /// Defense in depth: mainnet live broadcast stays OFF.

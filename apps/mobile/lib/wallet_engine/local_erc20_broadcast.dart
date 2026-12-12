@@ -55,6 +55,7 @@ class LocalErc20Broadcast {
     required String fromAddress,
     required String to,
     required BigInt amountMinor,
+    int accountIndex = 0,
   }) async {
     assertIsolated(rpcUrl: rpcUrl, chainId: chainId, contract: contract);
     final reportedChain = await _rpc.ethChainId(rpcUrl);
@@ -132,6 +133,7 @@ class LocalErc20Broadcast {
       gasPriceWei: gasPrice,
       chainId: chainId,
       gasLimit: gasLimit,
+      accountIndex: accountIndex,
     );
     final localHash = '0x${hex.encode(keccak256(signed))}';
     intent = await journal.save(
