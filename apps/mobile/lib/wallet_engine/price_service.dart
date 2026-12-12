@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../reliability/cache_store.dart';
 import 'alchemy_prices_market_data_provider.dart';
+import 'auvora_market_data_provider.dart';
 import 'coincap_market_data_provider.dart';
 import 'coingecko_market_data_provider.dart';
 import 'market_data_provider.dart';
@@ -20,6 +21,7 @@ class PriceService {
         _cacheStore = cacheStore ?? CacheStore(prefs: prefs),
         _providers = providers ??
             [
+              AuvoraMarketDataProvider(),
               CoinGeckoMarketDataProvider(),
               CoinCapMarketDataProvider(),
               AlchemyPricesMarketDataProvider(),
@@ -49,6 +51,7 @@ class PriceService {
   /// Customer-safe source label (no provider / demo / engineering jargon).
   String get priceSourceLabel {
     switch (activeProviderId) {
+      case 'auvora-api':
       case 'coingecko':
       case 'coincap':
       case 'alchemy-prices':
@@ -65,6 +68,8 @@ class PriceService {
   /// Detailed source for Settings → Diagnostics only (never Home).
   String get diagnosticsPriceSourceLabel {
     switch (activeProviderId) {
+      case 'auvora-api':
+        return 'Auvora';
       case 'coingecko':
         return 'CoinGecko';
       case 'coincap':
@@ -105,7 +110,11 @@ class PriceService {
   PricePoint? liveQuote(String symbol) {
     final point = _cache[symbol];
     if (point == null || point.stale || point.providerId == 'seeded-offline') return null;
-    if (!usingLiveProvider && point.providerId != 'coingecko' && point.providerId != 'coincap' && point.providerId != 'alchemy-prices') {
+    if (!usingLiveProvider &&
+        point.providerId != 'auvora-api' &&
+        point.providerId != 'coingecko' &&
+        point.providerId != 'coincap' &&
+        point.providerId != 'alchemy-prices') {
       return null;
     }
     return point;
@@ -212,22 +221,28 @@ class PriceService {
     }
     _lastRefreshAttemptAt = now;
 
-    final list = symbols.isEmpty ? SeededMarketDataProvider.seed.keys : symbols;
+    final pending = (symbols.isEmpty ? SeededMarketDataProvider.seed.keys : symbols)
+        .map((symbol) => symbol.toUpperCase())
+        .toSet();
     Object? lastError;
+    var filledLive = false;
     for (final provider in _providers) {
+      if (pending.isEmpty) break;
+      if (provider.id == 'seeded-offline' && filledLive) break;
       try {
-        final quotes = await provider.fetchQuotes(list);
+        final quotes = await provider.fetchQuotes(pending);
         if (quotes.isEmpty) continue;
-        activeProviderId = provider.id;
-        // Seeded is demo-only when live providers exist and we failed over to seed.
-        final seededFallback =
-            provider.id == 'seeded-offline' && _providers.any((p) => p.id != 'seeded-offline');
+        final seededFallback = provider.id == 'seeded-offline';
         if (seededFallback) {
           lastRefreshError = 'Live price providers unavailable';
         } else {
+          filledLive = true;
           lastRefreshError = null;
           lastSuccessfulRefreshAt = DateTime.now();
+          activeProviderId = activeProviderId == 'auvora-api' ? activeProviderId : provider.id;
+          if (provider.id == 'auvora-api') activeProviderId = 'auvora-api';
         }
+        if (!filledLive) activeProviderId = provider.id;
         for (final entry in quotes.entries) {
           final prior = _cache[entry.key];
           _cache[entry.key] = PricePoint(
@@ -241,16 +256,17 @@ class PriceService {
             marketCapUsd: seededFallback ? null : entry.value.marketCapUsd,
             volume24hUsd: seededFallback ? null : entry.value.volume24hUsd,
           );
+          pending.remove(entry.key.toUpperCase());
         }
-        await _persist();
-        return;
       } catch (error) {
         lastError = error;
-        // Try next provider.
       }
     }
+    if (filledLive || activeProviderId == 'seeded-offline') {
+      await _persist();
+      return;
+    }
     lastRefreshError = lastError?.toString() ?? 'Price providers unavailable';
-    // Keep last-known cache (stale) rather than wiping.
     await markOfflineFallback();
   }
 
