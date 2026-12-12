@@ -3,6 +3,7 @@ import type { MarketQuote, SupportedMarketNetwork, TrendingAsset } from './marke
 export const SUPPORTED_NETWORKS: readonly SupportedMarketNetwork[] = [
   'ETHEREUM',
   'BNB_SMART_CHAIN',
+  'POLYGON',
   'SOLANA',
   'TRON',
   'BITCOIN',

@@ -37,6 +37,39 @@ const SYMBOL_TO_ID: Record<string, string> = {
   TRX: 'tron',
 };
 
+const ETHEREUM_POL = '0x455e53cbb86018ac2b8092fdcd39d8444affc3f6';
+const ETHEREUM_USDT = '0xdac17f958d2ee523a2206206994597c13d831ec7';
+const ETHEREUM_USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
+
+/** Coin id and contract for one symbol on one network. A mismatched pair is absent. */
+export function quoteIdentity(
+  symbol: string,
+  network: SupportedMarketNetwork,
+): { id: string; contractAddress: string | null } | null {
+  switch (`${symbol.toUpperCase()}:${network}`) {
+    case 'BTC:BITCOIN':
+      return { id: 'bitcoin', contractAddress: null };
+    case 'ETH:ETHEREUM':
+      return { id: 'ethereum', contractAddress: null };
+    case 'BNB:BNB_SMART_CHAIN':
+      return { id: 'binancecoin', contractAddress: null };
+    case 'SOL:SOLANA':
+      return { id: 'solana', contractAddress: null };
+    case 'TRX:TRON':
+      return { id: 'tron', contractAddress: null };
+    case 'POL:POLYGON':
+      return { id: 'polygon-ecosystem-token', contractAddress: null };
+    case 'POL:ETHEREUM':
+      return { id: 'polygon-ecosystem-token', contractAddress: ETHEREUM_POL };
+    case 'USDT:ETHEREUM':
+      return { id: 'tether', contractAddress: ETHEREUM_USDT };
+    case 'USDC:ETHEREUM':
+      return { id: 'usd-coin', contractAddress: ETHEREUM_USDC };
+    default:
+      return null;
+  }
+}
+
 /** Metadata-only CoinGecko ids. These are not native-price symbols. */
 export const METADATA_IDS: Record<string, string> = {
   ...SYMBOL_TO_ID,
@@ -84,13 +117,14 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
     symbol: string,
     network: SupportedMarketNetwork,
     row: CoinGeckoPriceRow | undefined,
+    contractAddress: string | null = null,
   ): MarketQuote | null {
     if (!row) return null;
     // Validate the provider payload before it can enter cache / DB / API output.
     return sanitizeQuote({
       symbol: symbol.toUpperCase(),
       network,
-      contractAddress: null,
+      contractAddress,
       priceUsd: row.usd,
       change24hPct: row.usd_24h_change,
       change7dPct: null,
@@ -107,12 +141,12 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
     symbol: string,
     network: SupportedMarketNetwork,
   ): Promise<MarketQuote | null> {
-    const id = SYMBOL_TO_ID[symbol.toUpperCase()];
-    if (!id) return null;
+    const identity = quoteIdentity(symbol, network);
+    if (!identity) return null;
     const data = await this.getJson<Record<string, CoinGeckoPriceRow>>(
-      `/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`,
+      `/simple/price?ids=${encodeURIComponent(identity.id)}&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`,
     );
-    return this.mapPriceRow(symbol, network, data?.[id]);
+    return this.mapPriceRow(symbol, network, data?.[identity.id], identity.contractAddress);
   }
 
   /**
@@ -124,16 +158,23 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
     assets: Array<{ symbol: string; network: SupportedMarketNetwork }>,
   ): Promise<MarketQuote[]> {
     const known = assets
-      .map((a) => ({ ...a, id: SYMBOL_TO_ID[a.symbol.toUpperCase()] }))
-      .filter((a): a is typeof a & { id: string } => Boolean(a.id));
+      .map((a) => ({ ...a, identity: quoteIdentity(a.symbol, a.network) }))
+      .filter((a): a is typeof a & { identity: { id: string; contractAddress: string | null } } =>
+        Boolean(a.identity),
+      );
     if (known.length === 0) return [];
-    const ids = [...new Set(known.map((a) => a.id))].join(',');
+    const ids = [...new Set(known.map((a) => a.identity.id))].join(',');
     const data = await this.getJson<Record<string, CoinGeckoPriceRow>>(
       `/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`,
     );
     const out: MarketQuote[] = [];
     for (const asset of known) {
-      const quote = this.mapPriceRow(asset.symbol, asset.network, data?.[asset.id]);
+      const quote = this.mapPriceRow(
+        asset.symbol,
+        asset.network,
+        data?.[asset.identity.id],
+        asset.identity.contractAddress,
+      );
       if (quote) out.push(quote);
     }
     return out;
@@ -172,7 +213,7 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
     from: Date,
     to: Date,
   ): Promise<Array<{ asOf: string; priceUsd: string }>> {
-    const id = SYMBOL_TO_ID[symbol.toUpperCase()];
+    const id = quoteIdentity(symbol, _network)?.id;
     if (!id) return [];
     const data = await this.getJson<{ prices?: Array<[number, number]> }>(
       `/coins/${id}/market_chart/range?vs_currency=usd&from=${Math.floor(from.getTime() / 1000)}&to=${Math.floor(to.getTime() / 1000)}`,
@@ -190,7 +231,7 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
     from: Date,
     to: Date,
   ): Promise<OhlcBar[]> {
-    const id = SYMBOL_TO_ID[symbol.toUpperCase()];
+    const id = quoteIdentity(symbol, _network)?.id;
     if (!id) return [];
     const days = Math.max(1, Math.ceil((to.getTime() - from.getTime()) / 86_400_000));
     const data = await this.getJson<Array<[number, number, number, number, number]>>(

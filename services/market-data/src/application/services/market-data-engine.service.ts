@@ -19,6 +19,9 @@ const NATIVE_ASSETS: Array<{ symbol: string; network: SupportedMarketNetwork }> 
   { symbol: 'BNB', network: 'BNB_SMART_CHAIN' },
   { symbol: 'SOL', network: 'SOLANA' },
   { symbol: 'TRX', network: 'TRON' },
+  { symbol: 'POL', network: 'POLYGON' },
+  { symbol: 'USDT', network: 'ETHEREUM' },
+  { symbol: 'USDC', network: 'ETHEREUM' },
 ];
 
 @Injectable()

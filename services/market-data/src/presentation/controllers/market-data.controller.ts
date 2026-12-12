@@ -35,7 +35,7 @@ class QuoteQueryDto {
   symbol!: string;
 
   @IsString()
-  @IsIn(['ETHEREUM', 'BNB_SMART_CHAIN', 'SOLANA', 'TRON', 'BITCOIN'])
+  @IsIn(['ETHEREUM', 'BNB_SMART_CHAIN', 'POLYGON', 'SOLANA', 'TRON', 'BITCOIN'])
   network!: SupportedMarketNetwork;
 }
 
@@ -53,7 +53,7 @@ class SymbolNetworkParamDto {
   symbol!: string;
 
   @IsString()
-  @IsIn(['ETHEREUM', 'BNB_SMART_CHAIN', 'SOLANA', 'TRON', 'BITCOIN'])
+  @IsIn(['ETHEREUM', 'BNB_SMART_CHAIN', 'POLYGON', 'SOLANA', 'TRON', 'BITCOIN'])
   network!: SupportedMarketNetwork;
 }
 

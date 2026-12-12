@@ -121,6 +121,49 @@ void main() {
     expect(chart, [47131.2, 47429.8]);
   });
 
+  test('POL and USDT quotes use their own production networks', () async {
+    final provider = AuvoraMarketDataProvider(
+      baseUrl: 'https://api.auvorawallet.com',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/overview')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'assets': []},
+            }),
+            200,
+          );
+        }
+        final symbol = request.url.queryParameters['symbol'];
+        final network = request.url.queryParameters['network'];
+        if (symbol == 'POL') expect(network, 'POLYGON');
+        if (symbol == 'USDT') expect(network, 'ETHEREUM');
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'symbol': symbol,
+              'network': network,
+              'priceUsd': symbol == 'USDT' ? '0.9998' : '0.42',
+              'change24hPct': '0.01',
+              'marketCapUsd': '100',
+              'volume24hUsd': '50',
+              'asOf': '2026-12-12T16:13:45.599Z',
+              'contractAddress': symbol == 'USDT'
+                  ? '0xdac17f958d2ee523a2206206994597c13d831ec7'
+                  : null,
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final quotes = await provider.fetchQuotes(const ['POL', 'USDT']);
+    expect(quotes['USDT']!.priceUsd, closeTo(0.9998, 0.0000001));
+    expect(quotes['POL']!.priceUsd, closeTo(0.42, 0.0000001));
+    expect(quotes['POL']!.marketCapUsd, 100);
+  });
+
   test('missing Auvora assets are filled by the next live provider', () async {
     SharedPreferences.setMockInitialValues({});
     final auvora = AuvoraMarketDataProvider(

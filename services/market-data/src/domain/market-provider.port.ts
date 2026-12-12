@@ -1,4 +1,5 @@
-export type SupportedMarketNetwork = 'ETHEREUM' | 'BNB_SMART_CHAIN' | 'SOLANA' | 'TRON' | 'BITCOIN';
+export type SupportedMarketNetwork =
+  'ETHEREUM' | 'BNB_SMART_CHAIN' | 'POLYGON' | 'SOLANA' | 'TRON' | 'BITCOIN';
 
 export type MarketQuote = {
   symbol: string;

@@ -23,6 +23,9 @@ class AuvoraMarketDataProvider implements MarketDataProvider {
     'BNB': 'BNB_SMART_CHAIN',
     'SOL': 'SOLANA',
     'TRX': 'TRON',
+    'POL': 'POLYGON',
+    'USDT': 'ETHEREUM',
+    'USDC': 'ETHEREUM',
   };
 
   @override
@@ -52,11 +55,15 @@ class AuvoraMarketDataProvider implements MarketDataProvider {
     }
     for (final symbol in wanted) {
       if (out.containsKey(symbol)) continue;
-      final row = await _get(
-        '/api/v1/market-data/prices?symbol=$symbol&network=${_networks[symbol]}',
-      );
-      final point = _quote(row);
-      if (point != null) out[symbol] = point;
+      try {
+        final row = await _get(
+          '/api/v1/market-data/prices?symbol=$symbol&network=${_networks[symbol]}',
+        );
+        final point = _quote(row);
+        if (point != null) out[symbol] = point;
+      } catch (_) {
+        // Keep the quotes that succeeded. Another provider can fill this symbol.
+      }
     }
     if (out.isEmpty) {
       throw StateError('Auvora market API returned no usable quotes.');
