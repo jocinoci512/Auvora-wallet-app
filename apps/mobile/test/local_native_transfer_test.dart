@@ -24,6 +24,7 @@ void main() {
     final from = HdDerivation.deriveAddress(
       mnemonic: mnemonic,
       network: AssetNetwork.ethereum,
+      accountIndex: 1,
     );
     await _rpc('anvil_setBalance', [from, '0xde0b6b3a7640000']);
     final rpc = EvmJsonRpcClient();
@@ -42,6 +43,7 @@ void main() {
       fromAddress: from,
       to: recipient,
       valueWei: value,
+      accountIndex: 1,
     );
     final afterSender = await rpc.ethGetBalance(rpcUrl, from);
     final afterRecipient = await rpc.ethGetBalance(rpcUrl, recipient);
@@ -68,6 +70,7 @@ void main() {
         fromAddress: from,
         to: recipient,
         valueWei: value,
+        accountIndex: 1,
       ),
       throwsStateError,
     );

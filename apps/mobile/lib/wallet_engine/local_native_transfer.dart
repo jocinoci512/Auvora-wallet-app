@@ -38,6 +38,7 @@ class LocalNativeTransfer {
     required String fromAddress,
     required String to,
     required BigInt valueWei,
+    int accountIndex = 0,
   }) async {
     assertIsolated(rpcUrl: rpcUrl, chainId: chainId);
     final reportedChain = await _rpc.ethChainId(rpcUrl);
@@ -79,6 +80,7 @@ class LocalNativeTransfer {
       gasPriceWei: gasPrice,
       chainId: chainId,
       gasLimit: gasLimit,
+      accountIndex: accountIndex,
     );
     final localHash = '0x${hex.encode(keccak256(signed))}';
     intent = await journal.save(

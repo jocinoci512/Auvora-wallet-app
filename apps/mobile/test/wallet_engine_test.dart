@@ -110,7 +110,7 @@ void main() {
   });
 }
 
-class _ToggleProvider implements MarketDataProvider {
+class _ToggleProvider extends MarketDataProvider {
   _ToggleProvider(this._next);
 
   final double Function() _next;

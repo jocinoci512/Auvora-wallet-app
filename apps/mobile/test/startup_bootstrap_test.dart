@@ -82,7 +82,7 @@ void main() {
   });
 }
 
-class _CountingProvider implements MarketDataProvider {
+class _CountingProvider extends MarketDataProvider {
   int fetchCount = 0;
 
   @override
