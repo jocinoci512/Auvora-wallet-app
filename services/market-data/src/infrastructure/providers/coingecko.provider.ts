@@ -37,6 +37,14 @@ const SYMBOL_TO_ID: Record<string, string> = {
   TRX: 'tron',
 };
 
+/** Metadata-only CoinGecko ids. These are not native-price symbols. */
+export const METADATA_IDS: Record<string, string> = {
+  ...SYMBOL_TO_ID,
+  USDT: 'tether',
+  USDC: 'usd-coin',
+  POL: 'polygon-ecosystem-token',
+};
+
 export function redactUrl(url: string): string {
   return url
     .replace(/([?&]x_cg_pro_api_key=)[^&]+/i, '$1***')
@@ -220,7 +228,7 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
     symbol: string,
     network: SupportedMarketNetwork,
   ): Promise<TokenMetadataSnapshot | null> {
-    const id = SYMBOL_TO_ID[symbol.toUpperCase()];
+    const id = METADATA_IDS[symbol.toUpperCase()];
     if (!id) return null;
     const data = await this.getJson<{
       name?: string;
