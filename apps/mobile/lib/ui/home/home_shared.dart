@@ -342,14 +342,9 @@ class AssetAvatar extends StatelessWidget {
                       width: 1.5,
                     ),
                   ),
-                  child: Text(
-                    badge.$2,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: size * 0.18,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
-                    ),
+                  child: CustomPaint(
+                    size: Size.square(size * 0.24),
+                    painter: _NetworkGlyph(badge.$2),
                   ),
                 ),
               ),
@@ -386,12 +381,12 @@ String assetMarkKind({
   final token = symbol == 'USDT' || symbol == 'USDC' || symbol == 'USDC.E';
   if (!token) return null;
   return switch (network) {
-    AssetNetwork.ethereum => (const Color(0xFF627EEA), 'E'),
-    AssetNetwork.bitcoin => (const Color(0xFFF7931A), 'B'),
-    AssetNetwork.solana => (const Color(0xFF14F195), 'S'),
-    AssetNetwork.bnbSmartChain => (const Color(0xFFF3BA2F), 'B'),
-    AssetNetwork.tron => (const Color(0xFFFF0013), 'T'),
-    AssetNetwork.polygon => (const Color(0xFF8247E5), 'P'),
+    AssetNetwork.ethereum => (const Color(0xFF627EEA), 'eth'),
+    AssetNetwork.bitcoin => (const Color(0xFFF7931A), 'btc'),
+    AssetNetwork.solana => (const Color(0xFF14F195), 'sol'),
+    AssetNetwork.bnbSmartChain => (const Color(0xFFF3BA2F), 'bnb'),
+    AssetNetwork.tron => (const Color(0xFFFF0013), 'trx'),
+    AssetNetwork.polygon => (const Color(0xFF8247E5), 'pol'),
   };
 }
 
@@ -409,6 +404,36 @@ Color _markColor(String kind) {
   };
 }
 
+/// Names the networks that failed, without treating an unconfirmed balance as zero.
+String unavailableNetworksMessage(List<String> chainKeys, {bool localTestSolana = false}) {
+  const labels = {
+    'bitcoin': 'Bitcoin',
+    'ethereum': 'Ethereum',
+    'solana': 'Solana',
+    'bnb-smart-chain': 'BNB Smart Chain',
+    'tron': 'Tron',
+    'polygon': 'Polygon',
+  };
+  final localSolana = localTestSolana && chainKeys.contains('solana');
+  final names = [
+    for (final key in chainKeys)
+      if (labels[key] != null && !(localSolana && key == 'solana')) labels[key]!,
+  ];
+  const tail = 'Last known balances stay visible, and an unconfirmed balance is not shown as zero.';
+  final sentences = <String>[];
+  if (names.length == 1) {
+    sentences.add('${names.single} could not update. $tail');
+  } else if (names.length > 1) {
+    final list = '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+    sentences.add('$list could not update. $tail');
+  }
+  if (localSolana) {
+    sentences.add('Local test Solana is not connected. It has no real monetary value.');
+  }
+  if (sentences.isEmpty) return 'Some networks could not update. $tail';
+  return sentences.join(' ');
+}
+
 /// Local geometric marks keyed by asset id and network, not the first letter.
 class _AssetMark extends CustomPainter {
   const _AssetMark(this.kind);
@@ -424,14 +449,7 @@ class _AssetMark extends CustomPainter {
       case 'btc':
         paint.color = const Color(0xFFF7931A);
         canvas.drawCircle(Offset(w / 2, h / 2), w / 2, paint);
-        final text = TextPainter(
-          text: TextSpan(
-            text: 'B',
-            style: TextStyle(color: Colors.white, fontSize: w * 0.62, fontWeight: FontWeight.w800),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        text.paint(canvas, Offset((w - text.width) / 2, (h - text.height) / 2));
+        _bitcoinSign(canvas, size, Colors.white);
       case 'eth':
         paint.color = const Color(0xFF627EEA);
         final diamond = Path()
@@ -489,25 +507,11 @@ class _AssetMark extends CustomPainter {
       case 'usdt':
         paint.color = const Color(0xFF26A17B);
         canvas.drawCircle(Offset(w / 2, h / 2), w / 2, paint);
-        final tether = TextPainter(
-          text: TextSpan(
-            text: '₮',
-            style: TextStyle(color: Colors.white, fontSize: w * 0.62, fontWeight: FontWeight.w800),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tether.paint(canvas, Offset((w - tether.width) / 2, (h - tether.height) / 2));
+        _tetherMark(canvas, size);
       case 'usdc':
         paint.color = const Color(0xFF2775CA);
         canvas.drawCircle(Offset(w / 2, h / 2), w / 2, paint);
-        final dollar = TextPainter(
-          text: TextSpan(
-            text: '\$',
-            style: TextStyle(color: Colors.white, fontSize: w * 0.58, fontWeight: FontWeight.w800),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        dollar.paint(canvas, Offset((w - dollar.width) / 2, (h - dollar.height) / 2));
+        _dollarMark(canvas, size);
       default:
         paint
           ..color = const Color(0xFF49605E)
@@ -521,4 +525,122 @@ class _AssetMark extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AssetMark oldDelegate) => oldDelegate.kind != kind;
+}
+
+void _bitcoinSign(Canvas canvas, Size size, Color color) {
+  final w = size.width;
+  final h = size.height;
+  final mark = Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w * 0.07
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  canvas.drawLine(Offset(w * 0.40, h * 0.18), Offset(w * 0.40, h * 0.82), mark);
+  canvas.drawLine(Offset(w * 0.24, h * 0.36), Offset(w * 0.74, h * 0.31), mark);
+  canvas.drawLine(Offset(w * 0.20, h * 0.66), Offset(w * 0.78, h * 0.60), mark);
+  canvas.drawArc(Rect.fromLTWH(w * 0.24, h * 0.20, w * 0.42, h * 0.26), -1.15, 2.5, false, mark);
+  canvas.drawArc(Rect.fromLTWH(w * 0.20, h * 0.46, w * 0.50, h * 0.30), -1.1, 2.45, false, mark);
+}
+
+void _tetherMark(Canvas canvas, Size size) {
+  final w = size.width;
+  final h = size.height;
+  final mark = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w * 0.08
+    ..strokeCap = StrokeCap.round;
+  canvas.drawLine(Offset(w * 0.28, h * 0.30), Offset(w * 0.72, h * 0.30), mark);
+  canvas.drawLine(Offset(w * 0.50, h * 0.30), Offset(w * 0.50, h * 0.74), mark);
+  canvas.drawLine(Offset(w * 0.34, h * 0.46), Offset(w * 0.66, h * 0.46), mark);
+}
+
+void _dollarMark(Canvas canvas, Size size) {
+  final w = size.width;
+  final h = size.height;
+  final mark = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w * 0.08
+    ..strokeCap = StrokeCap.round;
+  canvas.drawLine(Offset(w * 0.50, h * 0.18), Offset(w * 0.50, h * 0.82), mark);
+  canvas.drawArc(
+    Rect.fromLTWH(w * 0.28, h * 0.22, w * 0.40, h * 0.26),
+    math.pi * 0.15,
+    math.pi * 1.15,
+    false,
+    mark,
+  );
+  canvas.drawArc(
+    Rect.fromLTWH(w * 0.28, h * 0.48, w * 0.40, h * 0.26),
+    -math.pi * 0.85,
+    math.pi * 1.15,
+    false,
+    mark,
+  );
+}
+
+class _NetworkGlyph extends CustomPainter {
+  const _NetworkGlyph(this.kind);
+
+  final String kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = kind == 'sol' || kind == 'bnb' ? const Color(0xFF102022) : Colors.white
+      ..style = PaintingStyle.fill;
+    final w = size.width;
+    final h = size.height;
+    switch (kind) {
+      case 'btc':
+        _bitcoinSign(canvas, size, paint.color);
+      case 'eth' || 'bnb':
+        final gem = Path()
+          ..moveTo(w / 2, 0)
+          ..lineTo(w, h / 2)
+          ..lineTo(w / 2, h)
+          ..lineTo(0, h / 2)
+          ..close();
+        canvas.drawPath(gem, paint);
+      case 'sol':
+        for (var i = 0; i < 3; i++) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(0, h * (0.08 + i * 0.32), w, h * 0.16),
+              const Radius.circular(1),
+            ),
+            paint,
+          );
+        }
+      case 'pol':
+        final hex = Path();
+        for (var i = 0; i < 6; i++) {
+          final angle = (math.pi / 3) * i - math.pi / 2;
+          final point = Offset(w / 2 + (w / 2) * math.cos(angle), h / 2 + (h / 2) * math.sin(angle));
+          if (i == 0) {
+            hex.moveTo(point.dx, point.dy);
+          } else {
+            hex.lineTo(point.dx, point.dy);
+          }
+        }
+        hex.close();
+        canvas.drawPath(hex, paint);
+      case 'trx':
+        canvas.drawPath(
+          Path()
+            ..moveTo(w / 2, 0)
+            ..lineTo(w, h)
+            ..lineTo(0, h)
+            ..close(),
+          paint,
+        );
+      default:
+        canvas.drawCircle(Offset(w / 2, h / 2), w * 0.18, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NetworkGlyph oldDelegate) => oldDelegate.kind != kind;
 }

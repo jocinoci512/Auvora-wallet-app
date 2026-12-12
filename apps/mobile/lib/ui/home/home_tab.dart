@@ -6,6 +6,7 @@ import '../../intelligence/intelligence_controller.dart';
 import '../../portfolio/models.dart';
 import '../../portfolio/portfolio_controller.dart';
 import '../../preferences/preferences_controller.dart';
+import '../../release/auvora_qa_local_solana.dart';
 import '../../release/release_config.dart';
 import '../../account/ui/vault_recovery_approval_sheet.dart';
 import '../../state/wallet_controller.dart';
@@ -647,8 +648,10 @@ class _StatusStack extends StatelessWidget {
       children.add(
         SoftBanner(
           tone: BannerTone.warn,
-          message:
-              'Some networks could not update. Showing last known balances for those networks.',
+          message: unavailableNetworksMessage(
+            snap!.failedChains,
+            localTestSolana: AuvoraQaLocalSolana.isActive,
+          ),
           actionLabel: 'Retry',
           onAction: () => portfolio.refresh(address, soft: true),
         ),
@@ -912,7 +915,11 @@ class _EmptyPortfolio extends StatelessWidget {
                                   style: const TextStyle(fontWeight: FontWeight.w700),
                                 ),
                                 Text(
-                                  fiatUnconfirmed ? 'Price unavailable' : portfolio.unitPrice(asset.priceUsd),
+                                  asset.marketValueExcluded
+                                      ? 'No real value'
+                                      : fiatUnconfirmed
+                                          ? 'Price unavailable'
+                                          : portfolio.unitPrice(asset.priceUsd),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),

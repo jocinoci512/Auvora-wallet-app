@@ -237,7 +237,9 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
     const data = await this.getJson<Array<[number, number, number, number, number]>>(
       `/coins/${id}/ohlc?vs_currency=usd&days=${Math.min(days, 365)}`,
     );
-    if (!Array.isArray(data)) return [];
+    if (!Array.isArray(data)) {
+      throw new ProviderUnavailableError('CoinGecko OHLC was unavailable');
+    }
     return data.map(([ms, open, high, low, close]) => ({
       bucketStart: new Date(ms).toISOString(),
       open: String(open),
@@ -339,7 +341,7 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
       });
       if (!response.ok) {
         this.logger.warn(`CoinGecko HTTP ${response.status} for ${redactUrl(url.toString())}`);
-        if (response.status >= 500) {
+        if (response.status === 429 || response.status >= 500) {
           throw new ProviderUnavailableError(`CoinGecko unavailable (${response.status})`);
         }
         return null;

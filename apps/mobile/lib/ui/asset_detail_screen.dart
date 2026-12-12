@@ -27,6 +27,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
   List<double> _series = const [];
   List<DateTime> _times = const [];
   bool _loadingChart = true;
+  bool _chartLive = false;
 
   @override
   void initState() {
@@ -41,11 +42,17 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     setState(() => _loadingChart = true);
     try {
       final prices = context.read<PriceService>();
-      final series = await prices.observations(asset.ticker, _range);
+      var series = await prices.observations(asset.ticker, _range);
+      if (series.length < 2) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (!mounted) return;
+        series = await prices.observations(asset.ticker, _range);
+      }
       if (mounted) {
         setState(() {
-          _series = [for (final point in series) point.close];
-          _times = [for (final point in series) point.at];
+          _chartLive = series.length >= 2;
+          _series = _chartLive ? [for (final point in series) point.close] : const [];
+          _times = _chartLive ? [for (final point in series) point.at] : const [];
         });
       }
     } finally {
@@ -86,7 +93,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     final changeLabel = knownChange == null
         ? '24h change unavailable'
         : '24h market ${up ? '+' : ''}${knownChange.toStringAsFixed(2)}%';
-    final chart = prices.lastHistoryFromSeed ? const <double>[] : _series;
+    final chart = _chartLive ? _series : const <double>[];
     final txs = p.filteredTransactions
         .where((t) => t.assetTicker == asset.ticker && t.network == asset.network)
         .take(8)
@@ -151,7 +158,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                     : fiatUnconfirmed
                         ? 'Live price unavailable'
                         : asset.marketValueExcluded
-                            ? 'No market value'
+                            ? 'No real monetary value'
                             : '${p.unitPrice(asset.priceUsd)} each · $changeLabel'
                 '${_marketStats(prices.liveQuote(asset.ticker))}',
             style: TextStyle(
@@ -179,15 +186,15 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (fiatUnconfirmed || prices.lastHistoryFromSeed || (!_loadingChart && chart.isEmpty))
+          if (_loadingChart && chart.length < 2)
+            const SizedBox(height: 96, child: Center(child: CircularProgressIndicator()))
+          else if (fiatUnconfirmed || chart.length < 2)
             SizedBox(
               height: 96,
               child: Center(
                 child: Text('Price chart unavailable', style: TextStyle(color: AetherColors.mutedFor(context))),
               ),
             )
-          else if (_loadingChart)
-            const SizedBox(height: 96, child: Center(child: CircularProgressIndicator()))
           else
             TrendChart(values: chart, times: _times, height: 96, color: Color(asset.color)),
           const SizedBox(height: 8),

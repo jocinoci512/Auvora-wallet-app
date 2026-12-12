@@ -29,4 +29,19 @@ void main() {
       'unknown',
     );
   });
+
+  test('unavailable networks are named and a local test chain is not called a confirmed balance', () {
+    expect(
+      unavailableNetworksMessage(['tron', 'polygon']),
+      'Tron and Polygon could not update. Last known balances stay visible, and an unconfirmed balance is not shown as zero.',
+    );
+    expect(
+      unavailableNetworksMessage(['solana'], localTestSolana: true),
+      'Local test Solana is not connected. It has no real monetary value.',
+    );
+    expect(
+      unavailableNetworksMessage(['bitcoin', 'solana'], localTestSolana: true),
+      contains('Bitcoin could not update'),
+    );
+  });
 }

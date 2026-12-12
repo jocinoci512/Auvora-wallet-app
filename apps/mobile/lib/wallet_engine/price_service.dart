@@ -350,14 +350,14 @@ class PriceService {
       if (provider.id == 'seeded-offline') continue;
       try {
         final series = await provider.fetchObservations(symbol, range);
-        if (series.length < 2) continue;
-        var ordered = true;
-        for (var i = 1; i < series.length; i++) {
-          if (!series[i].at.isAfter(series[i - 1].at)) ordered = false;
+        final ordered = <MarketObservation>[];
+        for (final point in series) {
+          if (ordered.isNotEmpty && !point.at.isAfter(ordered.last.at)) continue;
+          ordered.add(point);
         }
-        if (!ordered) continue;
+        if (ordered.length < 2) continue;
         lastHistoryFromSeed = false;
-        return series;
+        return ordered;
       } catch (_) {
         // The next provider can still supply timestamped history.
       }
