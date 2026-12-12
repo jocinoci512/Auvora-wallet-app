@@ -45,6 +45,22 @@ export const METADATA_IDS: Record<string, string> = {
   POL: 'polygon-ecosystem-token',
 };
 
+/** Decimals and asset kind for metadata. Native coins stay on the existing 8-decimal snapshot. */
+export function metadataPresentation(symbol: string): {
+  tokenType: 'NATIVE' | 'TOKEN';
+  decimals: number;
+} {
+  switch (symbol.toUpperCase()) {
+    case 'USDT':
+    case 'USDC':
+      return { tokenType: 'TOKEN', decimals: 6 };
+    case 'POL':
+      return { tokenType: 'NATIVE', decimals: 18 };
+    default:
+      return { tokenType: 'NATIVE', decimals: 8 };
+  }
+}
+
 export function redactUrl(url: string): string {
   return url
     .replace(/([?&]x_cg_pro_api_key=)[^&]+/i, '$1***')
@@ -242,14 +258,22 @@ export class CoinGeckoMarketProvider implements MarketDataProviderPort {
       };
     }>(`/coins/${id}`);
     if (!data?.symbol) return null;
+    const presentation = metadataPresentation(symbol);
+    const platform = NETWORK_TO_PLATFORM[network];
+    const platformRow = platform ? data.detail_platforms?.[platform] : undefined;
+    const contractAddress = platformRow?.contract_address?.trim() || null;
+    const reportedDecimals = platformRow?.decimal_place;
     return {
       symbol: data.symbol.toUpperCase(),
       name: data.name ?? symbol,
       network,
       logoUrl: data.image?.large ?? null,
-      decimals: 8,
-      contractAddress: null,
-      tokenType: 'NATIVE',
+      decimals:
+        typeof reportedDecimals === 'number' && reportedDecimals >= 0
+          ? reportedDecimals
+          : presentation.decimals,
+      contractAddress,
+      tokenType: contractAddress ? 'TOKEN' : presentation.tokenType,
       verificationStatus: 'VERIFIED',
       circulatingSupply:
         data.market_data?.circulating_supply != null
