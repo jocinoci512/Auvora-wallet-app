@@ -705,7 +705,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                 borderRadius: BorderRadius.circular(14),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: a.balance <= 0 && !_qaValuationEnabled
+                  onTap: a.ticker != a.network.short ||
+                          (a.balance <= 0 && !_qaValuationEnabled)
                       ? null
                       : () {
                           setState(() {
@@ -730,6 +731,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                                 '${a.ticker} · ${a.network.label}',
                                 style: const TextStyle(color: AetherColors.muted, fontSize: 13),
                               ),
+                              if (a.ticker != a.network.short)
+                                const Text(
+                                  'Transfers for this asset are not available yet.',
+                                  style: TextStyle(color: AetherColors.muted, fontSize: 12, height: 1.3),
+                                ),
                             ],
                           ),
                         ),

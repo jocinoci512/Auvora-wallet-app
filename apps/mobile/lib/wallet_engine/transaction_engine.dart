@@ -61,6 +61,11 @@ class TransactionEngine {
     String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) async {
+    if (asset.ticker != asset.network.short) {
+      throw QuoteException(
+        'Transfers for this asset are not available yet. Nothing was signed.',
+      );
+    }
     final mnemonic = await _walletEngine.mnemonic();
     if (mnemonic == null) throw QuoteException('Wallet keys are unavailable on this device.');
     final fromAddress = _walletEngine.addressForNetwork(asset.network);
@@ -91,17 +96,6 @@ class TransactionEngine {
       throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
     }
     final chain = ChainIdMeta.fromAssetNetwork(asset.network);
-    final nativeTicker = switch (asset.network) {
-      AssetNetwork.bitcoin => 'BTC',
-      AssetNetwork.ethereum => 'ETH',
-      AssetNetwork.solana => 'SOL',
-      AssetNetwork.bnbSmartChain => 'BNB',
-      AssetNetwork.tron => 'TRX',
-      AssetNetwork.polygon => 'POL',
-    };
-    if (asset.ticker != nativeTicker) {
-      throw QuoteException('Token transfers are not enabled. Nothing was signed.');
-    }
     final adapter = _blockchainLayer.adapterFor(chain);
     final fromRecord = WalletAddressRecord(
       chain: chain,

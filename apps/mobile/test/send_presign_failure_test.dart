@@ -59,6 +59,18 @@ void main() {
     expect(report.message.toLowerCase(), isNot(contains('confirmed')));
   });
 
+  test('a stablecoin send stops before signing and says why', () {
+    final report = SendFailureReport.classify(
+      QuoteException('Transfers for this asset are not available yet. Nothing was signed.'),
+    );
+    expect(report.stage, SendFailureStage.notSubmitted);
+    expect(report.signed, isFalse);
+    expect(report.message, 'Transfers for this asset are not available yet. Nothing was signed.');
+    expect(AssetNetwork.ethereum.short, 'ETH');
+    expect(AssetNetwork.tron.short, 'TRX');
+    expect(AssetNetwork.solana.short, 'SOL');
+  });
+
   test('review service outage is still a pre-sign failure', () {
     final message = SendFlowScreen.customerSendFailureMessageForTest(
       const AuthException(AuthErrorKind.network, 'offline'),
