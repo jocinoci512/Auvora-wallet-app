@@ -1137,9 +1137,10 @@ class HomeTxTile extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    backgroundColor: statusColor(tx.status).withValues(alpha: 0.12),
-                    child: Icon(typeIcon(tx.type), color: statusColor(tx.status), size: 20),
+                  AssetAvatar.parts(
+                    ticker: tx.assetTicker,
+                    network: tx.network,
+                    size: 36,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

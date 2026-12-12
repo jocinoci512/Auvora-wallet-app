@@ -74,10 +74,10 @@ class TransactionDetailScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: statusColor(tx.status).withValues(alpha: 0.12),
-                child: Icon(typeIcon(tx.type), color: statusColor(tx.status), size: 28),
+              AssetAvatar.parts(
+                ticker: tx.assetTicker,
+                network: tx.network,
+                size: 56,
               ),
               const SizedBox(width: 14),
               Expanded(

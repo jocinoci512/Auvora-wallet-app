@@ -239,7 +239,16 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                       initialValue: asset?.id,
                       items: [
                         for (final a in assets.where((x) => x.network == _network))
-                          DropdownMenuItem(value: a.id, child: Text('${a.name} (${a.ticker})')),
+                          DropdownMenuItem(
+                            value: a.id,
+                            child: Row(
+                              children: [
+                                AssetAvatar(asset: a, size: 28),
+                                const SizedBox(width: 10),
+                                Flexible(child: Text('${a.name} (${a.ticker})')),
+                              ],
+                            ),
+                          ),
                       ],
                       onChanged: (id) {
                         if (id == null) return;

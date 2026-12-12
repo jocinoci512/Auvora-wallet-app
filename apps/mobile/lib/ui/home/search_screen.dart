@@ -205,8 +205,9 @@ class _SearchScreenState extends State<SearchScreen> {
       return _tile(
         context,
         title: item.name,
-        subtitle: 'Asset · ${item.ticker}',
+        subtitle: 'Asset · ${item.ticker} · ${item.network.label}',
         icon: Icons.token_outlined,
+        leading: AssetAvatar(asset: item, size: 40),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => AssetDetailScreen(assetId: item.id)),
         ),
@@ -255,6 +256,7 @@ class _SearchScreenState extends State<SearchScreen> {
     required String subtitle,
     required IconData icon,
     required VoidCallback onTap,
+    Widget? leading,
   }) {
     return Semantics(
       button: true,
@@ -265,10 +267,11 @@ class _SearchScreenState extends State<SearchScreen> {
         child: ListTile(
           onTap: onTap,
           minVerticalPadding: 14,
-          leading: CircleAvatar(
-            backgroundColor: AetherColors.lagoon.withValues(alpha: 0.1),
-            child: Icon(icon, color: AetherColors.lagoon, size: 20),
-          ),
+          leading: leading ??
+              CircleAvatar(
+                backgroundColor: AetherColors.lagoon.withValues(alpha: 0.1),
+                child: Icon(icon, color: AetherColors.lagoon, size: 20),
+              ),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(subtitle),
           trailing: const Icon(Icons.chevron_right_rounded),

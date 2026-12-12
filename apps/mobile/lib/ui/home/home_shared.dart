@@ -255,33 +255,138 @@ class AllocationBar extends StatelessWidget {
 }
 
 class AssetAvatar extends StatelessWidget {
-  const AssetAvatar({super.key, required this.asset, this.size = 40});
+  const AssetAvatar({super.key, required this.asset, this.size = 40})
+      : ticker = null,
+        network = null,
+        assetId = null;
 
-  final AssetHolding asset;
+  const AssetAvatar.parts({
+    super.key,
+    required this.ticker,
+    required this.network,
+    this.assetId,
+    this.size = 40,
+  }) : asset = null;
+
+  final AssetHolding? asset;
+  final String? ticker;
+  final AssetNetwork? network;
+  final String? assetId;
   final double size;
+
+  String get _ticker => (asset?.ticker ?? ticker ?? '').toUpperCase();
+  AssetNetwork get _network => asset?.network ?? network ?? AssetNetwork.ethereum;
+  String get _id => asset?.id ?? assetId ?? '';
+  String get _name => asset?.name ?? _ticker;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mark = _AssetMark.forHolding(asset);
+    final kind = assetMarkKind(id: _id, ticker: _ticker, network: _network);
+    final badge = _networkBadge(_ticker, _network);
     return Semantics(
-      label: '${asset.name}, ${asset.network.label}',
+      label: '$_name, ${_network.label}',
       excludeSemantics: true,
-      child: Container(
+      child: SizedBox(
         width: size,
         height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF24363A) : Color(asset.color).withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(size * 0.32),
-        ),
-        child: CustomPaint(
-          size: Size.square(size * 0.62),
-          painter: mark,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF24363A) : _markColor(kind).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(size * 0.32),
+              ),
+              child: CustomPaint(
+                size: Size.square(size * 0.62),
+                painter: _AssetMark(kind),
+              ),
+            ),
+            if (badge != null)
+              Positioned(
+                right: -1,
+                bottom: -1,
+                child: Container(
+                  width: size * 0.42,
+                  height: size * 0.42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: badge.$1,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isDark ? const Color(0xFF102022) : Colors.white,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Text(
+                    badge.$2,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: size * 0.18,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Local marks for supported assets. Tokens that share a symbol get a network badge.
+String assetMarkKind({
+  required String id,
+  required String ticker,
+  required AssetNetwork network,
+}) {
+  final root = id.split(':').first.toLowerCase();
+  final symbol = ticker.toUpperCase();
+  if (symbol == 'USDT' || root.startsWith('usdt')) return 'usdt';
+  if (symbol == 'USDC' || symbol == 'USDC.E' || root.startsWith('usdc')) return 'usdc';
+  if (root.startsWith('btc') || (symbol == 'BTC' && network == AssetNetwork.bitcoin)) return 'btc';
+  if (root.startsWith('eth') || (symbol == 'ETH' && network == AssetNetwork.ethereum)) return 'eth';
+  if (root.startsWith('sol') || (symbol == 'SOL' && network == AssetNetwork.solana)) return 'sol';
+  if (root.startsWith('bnb') || (symbol == 'BNB' && network == AssetNetwork.bnbSmartChain)) {
+    return 'bnb';
+  }
+  if (root.startsWith('pol') || (symbol == 'POL' && network == AssetNetwork.polygon)) return 'pol';
+  if (root.startsWith('trx') || (symbol == 'TRX' && network == AssetNetwork.tron)) return 'trx';
+  return 'unknown';
+}
+
+(Color, String)? _networkBadge(String ticker, AssetNetwork network) {
+  final symbol = ticker.toUpperCase();
+  final token = symbol == 'USDT' || symbol == 'USDC' || symbol == 'USDC.E';
+  if (!token) return null;
+  return switch (network) {
+    AssetNetwork.ethereum => (const Color(0xFF627EEA), 'E'),
+    AssetNetwork.bitcoin => (const Color(0xFFF7931A), 'B'),
+    AssetNetwork.solana => (const Color(0xFF14F195), 'S'),
+    AssetNetwork.bnbSmartChain => (const Color(0xFFF3BA2F), 'B'),
+    AssetNetwork.tron => (const Color(0xFFFF0013), 'T'),
+    AssetNetwork.polygon => (const Color(0xFF8247E5), 'P'),
+  };
+}
+
+Color _markColor(String kind) {
+  return switch (kind) {
+    'btc' => const Color(0xFFF7931A),
+    'eth' => const Color(0xFF627EEA),
+    'sol' => const Color(0xFF14F195),
+    'bnb' => const Color(0xFFF3BA2F),
+    'pol' => const Color(0xFF8247E5),
+    'trx' => const Color(0xFFFF0013),
+    'usdt' => const Color(0xFF26A17B),
+    'usdc' => const Color(0xFF2775CA),
+    _ => const Color(0xFF49605E),
+  };
 }
 
 /// Local geometric marks keyed by asset id and network, not the first letter.
@@ -289,31 +394,6 @@ class _AssetMark extends CustomPainter {
   const _AssetMark(this.kind);
 
   final String kind;
-
-  static _AssetMark forHolding(AssetHolding asset) {
-    final id = asset.id.split(':').first.toLowerCase();
-    final ticker = asset.ticker.toUpperCase();
-    final network = asset.network;
-    if (id.startsWith('btc') || (ticker == 'BTC' && network == AssetNetwork.bitcoin)) {
-      return const _AssetMark('btc');
-    }
-    if (id.startsWith('eth') || (ticker == 'ETH' && network == AssetNetwork.ethereum)) {
-      return const _AssetMark('eth');
-    }
-    if (id.startsWith('sol') || (ticker == 'SOL' && network == AssetNetwork.solana)) {
-      return const _AssetMark('sol');
-    }
-    if (id.startsWith('bnb') || (ticker == 'BNB' && network == AssetNetwork.bnbSmartChain)) {
-      return const _AssetMark('bnb');
-    }
-    if (id.startsWith('pol') || (ticker == 'POL' && network == AssetNetwork.polygon)) {
-      return const _AssetMark('pol');
-    }
-    if (id.startsWith('trx') || (ticker == 'TRX' && network == AssetNetwork.tron)) {
-      return const _AssetMark('trx');
-    }
-    return const _AssetMark('unknown');
-  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -386,6 +466,28 @@ class _AssetMark extends CustomPainter {
           ..lineTo(0, h)
           ..close();
         canvas.drawPath(triangle, paint);
+      case 'usdt':
+        paint.color = const Color(0xFF26A17B);
+        canvas.drawCircle(Offset(w / 2, h / 2), w / 2, paint);
+        final tether = TextPainter(
+          text: TextSpan(
+            text: '₮',
+            style: TextStyle(color: Colors.white, fontSize: w * 0.62, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tether.paint(canvas, Offset((w - tether.width) / 2, (h - tether.height) / 2));
+      case 'usdc':
+        paint.color = const Color(0xFF2775CA);
+        canvas.drawCircle(Offset(w / 2, h / 2), w / 2, paint);
+        final dollar = TextPainter(
+          text: TextSpan(
+            text: '\$',
+            style: TextStyle(color: Colors.white, fontSize: w * 0.58, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        dollar.paint(canvas, Offset((w - dollar.width) / 2, (h - dollar.height) / 2));
       default:
         paint
           ..color = const Color(0xFF49605E)

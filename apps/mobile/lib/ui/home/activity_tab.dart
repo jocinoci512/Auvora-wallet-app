@@ -133,9 +133,10 @@ class ActivityTab extends StatelessWidget {
                       padding: const EdgeInsets.all(14),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            backgroundColor: statusColor(tx.status).withValues(alpha: 0.12),
-                            child: Icon(typeIcon(tx.type), color: statusColor(tx.status)),
+                          AssetAvatar.parts(
+                            ticker: tx.assetTicker,
+                            network: tx.network,
+                            size: 40,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
