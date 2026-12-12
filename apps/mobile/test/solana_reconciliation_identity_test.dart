@@ -100,4 +100,100 @@ void main() {
     expect((await store.read('good'))?.state, TransferIntentState.confirmed);
     expect((await store.read('bad'))?.state, TransferIntentState.unknown);
   });
+
+  Map<String, dynamic> receipt({
+    required String signature,
+    required bool includeErr,
+    Object? err = null,
+    bool includeSlot = true,
+    bool includeSignature = true,
+  }) {
+    return {
+      if (includeSlot) 'slot': 120,
+      'transaction': {
+        'signatures': includeSignature ? [signature] : <String>[],
+      },
+      'meta': {
+        if (includeErr) 'err': err,
+        'fee': 5000,
+      },
+    };
+  }
+
+  test('a historical receipt without an error field is not confirmation', () async {
+    final store = TransferIntentStore(MemoryIntentKeyValue());
+    await store.save(intent(id: 'missing-err', identity: isolated));
+    final client = SolanaJsonRpcClient(
+      caller: (url, method, params) async {
+        if (method == 'getGenesisHash') return isolated;
+        if (method == 'getSignatureStatuses') return {'value': [null]};
+        if (method == 'getTransaction') {
+          return receipt(signature: 'sig-missing-err', includeErr: false);
+        }
+        return null;
+      },
+    );
+    await reconcileOpenSolanaIntents(client: client, store: store, rpcUrl: 'http://127.0.0.1:8898');
+    expect((await store.read('missing-err'))?.state, TransferIntentState.unknown);
+  });
+
+  test('a historical receipt for another signature is not confirmation', () async {
+    final store = TransferIntentStore(MemoryIntentKeyValue());
+    await store.save(intent(id: 'other', identity: isolated));
+    final client = SolanaJsonRpcClient(
+      caller: (url, method, params) async {
+        if (method == 'getGenesisHash') return isolated;
+        if (method == 'getSignatureStatuses') return {'value': [null]};
+        if (method == 'getTransaction') {
+          return receipt(signature: 'different-signature', includeErr: true);
+        }
+        return null;
+      },
+    );
+    await reconcileOpenSolanaIntents(client: client, store: store, rpcUrl: 'http://127.0.0.1:8898');
+    expect((await store.read('other'))?.state, TransferIntentState.unknown);
+  });
+
+  test('a complete historical receipt can confirm, and an explicit error fails', () async {
+    final store = TransferIntentStore(MemoryIntentKeyValue());
+    await store.save(intent(id: 'complete', identity: isolated));
+    await store.save(intent(id: 'failed', identity: isolated));
+    final client = SolanaJsonRpcClient(
+      caller: (url, method, params) async {
+        if (method == 'getGenesisHash') return isolated;
+        if (method == 'getSignatureStatuses') return {'value': [null]};
+        if (method == 'getTransaction') {
+          final signature = params.first as String;
+          if (signature == 'sig-failed') {
+            return receipt(signature: signature, includeErr: true, err: 'InstructionError');
+          }
+          return receipt(signature: signature, includeErr: true);
+        }
+        return null;
+      },
+    );
+    await reconcileOpenSolanaIntents(client: client, store: store, rpcUrl: 'http://127.0.0.1:8898');
+    expect((await store.read('complete'))?.state, TransferIntentState.confirmed);
+    expect((await store.read('failed'))?.state, TransferIntentState.failed);
+  });
+
+  test('a status without an error field is not confirmation', () async {
+    final store = TransferIntentStore(MemoryIntentKeyValue());
+    await store.save(intent(id: 'status', identity: isolated));
+    final client = SolanaJsonRpcClient(
+      caller: (url, method, params) async {
+        if (method == 'getGenesisHash') return isolated;
+        if (method == 'getSignatureStatuses') {
+          return {
+            'value': [
+              {'confirmationStatus': 'finalized'},
+            ],
+          };
+        }
+        fail('Incomplete status must not fall through to history');
+      },
+    );
+    await reconcileOpenSolanaIntents(client: client, store: store, rpcUrl: 'http://127.0.0.1:8898');
+    expect((await store.read('status'))?.state, TransferIntentState.unknown);
+  });
 }

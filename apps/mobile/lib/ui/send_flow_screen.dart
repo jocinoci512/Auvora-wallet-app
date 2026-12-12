@@ -40,6 +40,7 @@ import '../wallet_engine/evm_json_rpc.dart';
 import '../wallet_engine/evm_live_fee_quote.dart';
 import '../wallet_engine/evm_receipt_confirmer.dart';
 import '../wallet_engine/solana_qa_identity.dart';
+import '../wallet_engine/solana_rpc_adapter.dart';
 import '../wallet_engine/solana_receipt_confirmer.dart';
 import '../wallet_engine/tron_receipt_confirmer.dart';
 import '../wallet_engine/evm_testnet_broadcast.dart';
@@ -340,11 +341,18 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       final layer = context.read<BlockchainLayer>();
       final chain = ChainIdMeta.fromAssetNetwork(asset.network);
       final adapter = layer.adapterFor(chain);
-      final estimate = await adapter.estimateFee(
-        from: WalletAddressRecord(chain: chain, address: from, derivationPath: 'preview'),
-        assetSymbol: asset.ticker,
-        amount: _parsedAmount(asset),
-      );
+      final estimate = adapter is SolanaRpcBlockchainAdapter
+          ? await adapter.quoteLiveLocalFee(
+              fromAddress: from,
+              toAddress: _toCtrl.text.trim(),
+              amount: _parsedAmount(asset),
+              amountText: _amountCtrl.text,
+            )
+          : await adapter.estimateFee(
+              from: WalletAddressRecord(chain: chain, address: from, derivationPath: 'preview'),
+              assetSymbol: asset.ticker,
+              amount: _parsedAmount(asset),
+            );
       if (!mounted) return;
       setState(() {
         _feeRefreshing = false;
@@ -1008,8 +1016,9 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           const SizedBox(height: 8),
           SoftBanner(
             tone: BannerTone.warn,
-            message:
-                'Live network fee is unavailable. Reconnect to Auvora Local EVM QA before signing — a stale fee will not be used.',
+            message: AuvoraQaLocalSolana.isActive && asset.network == AssetNetwork.solana
+                ? 'Live network fee is unavailable. Reconnect to the isolated Solana validator before signing. A stale fee will not be used.'
+                : 'Live network fee is unavailable. Reconnect to Auvora Local EVM QA before signing — a stale fee will not be used.',
           ),
         ],
         if (AuvoraQaLocalEvm.isActive && fee.isLive) ...[

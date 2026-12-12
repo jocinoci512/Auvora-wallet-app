@@ -49,29 +49,24 @@ Future<void> reconcileOpenSolanaIntents({
         final historical = await rpc.getTransaction(url, intent.chainReference!);
         historyComplete = true;
         if (historical != null) {
-          final meta = historical['meta'];
-          if (meta is! Map) continue;
-          final err = meta['err'];
-          final next = reconcileSolanaIntent(
-            intent: intent,
-            observation: SolanaChainObservation(
-              found: true,
-              confirmationStatus: 'confirmed',
-              err: err,
-              historyComplete: true,
-            ),
+          final observation = solanaHistoricalObservation(
+            transaction: historical,
+            signature: intent.chainReference!,
           );
+          if (observation == null) continue;
+          final next = reconcileSolanaIntent(intent: intent, observation: observation);
           if (next.state != intent.state) await resolved.save(next);
           continue;
         }
         height = await rpc.getBlockHeight(url);
       }
+      if (status != null && !status.containsKey('err')) continue;
       final next = reconcileSolanaIntent(
         intent: intent,
         observation: SolanaChainObservation(
           found: status != null,
           confirmationStatus: status?['confirmationStatus'] as String?,
-          err: status?['err'],
+          err: status?.containsKey('err') == true ? status!['err'] : null,
           currentBlockHeight: height,
           historyComplete: historyComplete,
         ),
@@ -84,6 +79,39 @@ Future<void> reconcileOpenSolanaIntents({
     }
   }
   if (onIntents != null) onIntents(await resolved.all());
+}
+
+/// A historical receipt confirms only when it names this signature, has a
+/// slot, and explicitly includes an error field. A missing error field is
+/// incomplete and must not be treated as success. A present error fails the
+/// transfer instead of confirming it.
+SolanaChainObservation? solanaHistoricalObservation({
+  required Map<String, dynamic> transaction,
+  required String signature,
+}) {
+  final expected = signature.trim();
+  if (expected.isEmpty) return null;
+  final meta = transaction['meta'];
+  if (meta is! Map || !meta.containsKey('err')) return null;
+  final slot = transaction['slot'];
+  if (slot is! num) return null;
+  final body = transaction['transaction'];
+  if (body is! Map) return null;
+  final signatures = body['signatures'];
+  if (signatures is! List || signatures.isEmpty || signatures.first != expected) return null;
+  final err = meta['err'];
+  if (err != null) {
+    return SolanaChainObservation(
+      found: true,
+      err: err,
+      historyComplete: true,
+    );
+  }
+  return const SolanaChainObservation(
+    found: true,
+    confirmationStatus: 'confirmed',
+    historyComplete: true,
+  );
 }
 
 /// A lookup is allowed only when the stored identity is the connected genesis.

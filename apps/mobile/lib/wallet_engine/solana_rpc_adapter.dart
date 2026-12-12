@@ -106,6 +106,44 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
     );
   }
 
+  /// The fee the isolated validator quotes for this exact transfer.
+  /// A missing quote stays non-live so the screen cannot sign a stale fee.
+  Future<TransactionFeeEstimate> quoteLiveLocalFee({
+    required String fromAddress,
+    required String toAddress,
+    required double amount,
+    String? amountText,
+  }) async {
+    final fallback = await estimateFee(
+      from: WalletAddressRecord(chain: chain, address: fromAddress, derivationPath: 'preview'),
+      assetSymbol: 'SOL',
+      amount: amount,
+      toAddress: toAddress,
+    );
+    if (!SolanaTestnetBroadcast.enabledNow || toAddress.trim().isEmpty || !_loopbackRpc(_rpcUrl)) {
+      return fallback;
+    }
+    final lamports = _lamports(amountText: amountText, amount: amount);
+    final latest = await _rpc.getLatestBlockhash(_rpcUrl);
+    final message = SolanaLocalSigner.buildTransferMessage(
+      fromAddress: fromAddress,
+      toAddress: toAddress.trim(),
+      recentBlockhash: latest.blockhash,
+      lamports: lamports,
+    );
+    final feeLamports = await _rpc.getFeeForMessage(_rpcUrl, base64Encode(message));
+    if (!solanaFeeIsLive(feeLamports)) return fallback;
+    return TransactionFeeEstimate(
+      networkFee: feeLamports! / 1000000000,
+      networkFeeAsset: AuvoraQaLocalSolana.feeAssetLabel,
+      networkFeeUsd: 0,
+      arrivalLabel: 'Usually under a minute',
+      explorerBaseUrl: explorerBaseUrl,
+      feeMinorUnits: '$feeLamports',
+      isLive: true,
+    );
+  }
+
   @override
   Future<TransactionDraft> buildTransaction({
     required WalletAddressRecord from,
@@ -259,6 +297,13 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
         failoverCount: 1,
       );
     }
+  }
+
+  static bool _loopbackRpc(String rpcUrl) {
+    final uri = Uri.tryParse(rpcUrl);
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    return host == '127.0.0.1' || host == 'localhost' || host == '::1';
   }
 
   String get _rpcUrl {
