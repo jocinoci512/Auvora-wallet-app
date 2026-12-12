@@ -328,9 +328,11 @@ void main() {
   test('a separate process leaves a submitted record that is not sent again', () async {
     final directory = Directory.systemTemp.createTempSync('auvora-journal-process');
     addTearDown(() => directory.deleteSync(recursive: true));
-    final dart = Platform.resolvedExecutable.toLowerCase().endsWith('dart.exe')
-        ? Platform.resolvedExecutable
+    final root = Platform.environment['FLUTTER_ROOT'];
+    final dart = root != null && root.isNotEmpty
+        ? '${root}${Platform.pathSeparator}bin${Platform.pathSeparator}cache${Platform.pathSeparator}dart-sdk${Platform.pathSeparator}bin${Platform.pathSeparator}dart${Platform.isWindows ? '.exe' : ''}'
         : 'E:\\AuvoraPortable\\Flutter\\flutter-sdk\\bin\\cache\\dart-sdk\\bin\\dart.exe';
+    expect(File(dart).existsSync(), isTrue, reason: 'Dart SDK not found at $dart');
     final result = await Process.run(dart, [
       'test/support/journal_process_writer.dart',
       directory.path,
