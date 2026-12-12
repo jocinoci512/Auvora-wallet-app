@@ -21,8 +21,16 @@ void main() {
   const recipient = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 
   Future<bool> anvilReady() async {
-    final chain = await _rpc('eth_chainId', const []);
-    return chain == '0x7a69';
+    var ready = false;
+    try {
+      ready = await _rpc('eth_chainId', const []) == '0x7a69';
+    } on Object {
+      ready = false;
+    }
+    if (!ready && Platform.environment['AUVORA_REQUIRE_ANVIL'] == 'true') {
+      fail('Isolated Anvil chain 31337 was required and was not available.');
+    }
+    return ready;
   }
 
   TransactionEngine engine({
@@ -286,7 +294,9 @@ Future<Object?> _rpc(String method, List<Object?> params) async {
       )
       .timeout(const Duration(seconds: 8));
   final decoded = jsonDecode(response.body);
-  if (decoded is! Map) return null;
+  if (decoded is! Map || decoded['error'] != null) {
+    throw StateError('Anvil $method failed.');
+  }
   return decoded['result'];
 }
 

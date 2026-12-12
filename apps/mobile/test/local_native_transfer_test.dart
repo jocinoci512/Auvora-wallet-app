@@ -18,6 +18,9 @@ void main() {
   test('a local native transfer is confirmed, journaled, and not sent twice', () async {
     final chain = await _rpc('eth_chainId', const []);
     if (chain != '0x7a69') {
+      if (Platform.environment['AUVORA_REQUIRE_ANVIL'] == 'true') {
+        fail('Isolated Anvil chain 31337 was required and was not available.');
+      }
       markTestSkipped('Local Anvil chain 31337 is not available.');
       return;
     }
@@ -89,6 +92,9 @@ Future<Object?> _rpc(String method, List<Object?> params) async {
         )
         .timeout(const Duration(seconds: 8));
   } on Exception {
+    if (Platform.environment['AUVORA_REQUIRE_ANVIL'] == 'true') {
+      fail('Isolated Anvil chain 31337 was required and was not available.');
+    }
     markTestSkipped('Local Anvil chain 31337 is not available.');
     return null;
   }

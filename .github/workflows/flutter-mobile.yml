@@ -67,8 +67,24 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 
+      - name: Start isolated Anvil
+        # Chain 31337 on this runner only. It does not touch a developer validator or enable mainnet.
+        run: |
+          docker run -d --name auvora-ci-anvil -p 127.0.0.1:8545:8545 ghcr.io/foundry-rs/foundry:stable anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --block-time 1 --accounts 10 --balance 10000
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            if curl -sf -X POST http://127.0.0.1:8545 -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' | grep -q 0x7a69; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs auvora-ci-anvil || true
+          exit 1
+
       - name: Test
         # Exclude Play Store golden capture (host/font dependent); all other suites run.
+        # Anvil acceptance must execute here. A missing node is a failure, not a skip.
+        env:
+          AUVORA_REQUIRE_ANVIL: 'true'
         run: flutter test --exclude-tags golden
 
       - name: Build Android APK (CI)
