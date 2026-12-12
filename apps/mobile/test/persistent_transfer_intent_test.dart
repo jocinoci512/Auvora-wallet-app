@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
@@ -316,39 +317,130 @@ void main() {
     final reserved = TransferIntentStore.reserveNonce(
       chainNonce: 4,
       walletAddress: 'wallet-a',
+      blockchainIdentity: 'chain:31337',
       records: [
-        sample(id: 'one', state: TransferIntentState.submitted).copyWith(sequence: 4),
-        sample(id: 'two', state: TransferIntentState.unknown).copyWith(sequence: 5),
-        sample(id: 'done', state: TransferIntentState.confirmed).copyWith(sequence: 9),
+        sample(id: 'one', state: TransferIntentState.submitted).copyWith(
+          sequence: 4,
+          blockchainIdentity: 'chain:31337',
+        ),
+        sample(id: 'two', state: TransferIntentState.unknown).copyWith(
+          sequence: 5,
+          blockchainIdentity: 'chain:31337',
+        ),
+        sample(id: 'done', state: TransferIntentState.confirmed).copyWith(
+          sequence: 9,
+          blockchainIdentity: 'chain:31337',
+        ),
+        sample(id: 'other-chain', state: TransferIntentState.submitted).copyWith(
+          sequence: 20,
+          blockchainIdentity: 'chain:1',
+        ),
+        sample(id: 'other-wallet', wallet: 'wallet-b', state: TransferIntentState.submitted).copyWith(
+          sequence: 30,
+          blockchainIdentity: 'chain:31337',
+        ),
       ],
     );
     expect(reserved, 6);
   });
 
-  test('a separate process leaves a submitted record that is not sent again', () async {
-    final directory = Directory.systemTemp.createTempSync('auvora-journal-process');
-    addTearDown(() => directory.deleteSync(recursive: true));
-    final root = Platform.environment['FLUTTER_ROOT'];
-    final dart = root != null && root.isNotEmpty
-        ? '${root}${Platform.pathSeparator}bin${Platform.pathSeparator}cache${Platform.pathSeparator}dart-sdk${Platform.pathSeparator}bin${Platform.pathSeparator}dart${Platform.isWindows ? '.exe' : ''}'
-        : 'E:\\AuvoraPortable\\Flutter\\flutter-sdk\\bin\\cache\\dart-sdk\\bin\\dart.exe';
-    expect(File(dart).existsSync(), isTrue, reason: 'Dart SDK not found at $dart');
-    final result = await Process.run(dart, [
-      'test/support/journal_process_writer.dart',
-      directory.path,
-    ]);
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    final reopened = TransferIntentStore(FileIntentKeyValue(directory));
-    final stored = await reopened.read('process-intent');
-    expect(stored?.state, TransferIntentState.submitted);
-    expect(stored?.sequence, 3);
-    expect(stored?.blocksAnotherBroadcast, isTrue);
-    expect(
-      reopened.save(stored!.copyWith(state: TransferIntentState.signed, revision: 0)),
-      throwsA(isA<TransferIntentPersistenceException>()),
-    );
-    expect((await reopened.read('process-intent'))?.state, TransferIntentState.submitted);
+  test('an overlapping write on the same journal waits for the held operation', () async {
+    final memory = MemoryIntentKeyValue();
+    final hold = Completer<void>();
+    var inside = 0;
+    var peak = 0;
+    final first = memory.exclusive(() async {
+      inside += 1;
+      if (inside > peak) peak = inside;
+      await hold.future;
+      inside -= 1;
+    });
+    await Future<void>.delayed(Duration.zero);
+    final second = memory.exclusive(() async {
+      inside += 1;
+      if (inside > peak) peak = inside;
+      inside -= 1;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(inside, 1);
+    hold.complete();
+    await Future.wait([first, second]);
+    expect(peak, 1);
   });
+
+  test('a lock setup failure does not leave later writes blocked', () async {
+    final directory = Directory.systemTemp.createTempSync('auvora-journal-lock-fail');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final lockPath = '${directory.path}${Platform.pathSeparator}.journal.lock';
+    Directory(lockPath).createSync();
+    final files = FileIntentKeyValue(directory);
+    await expectLater(files.exclusive(() async => 1), throwsA(isA<FileSystemException>()));
+    Directory(lockPath).deleteSync();
+    expect(await files.exclusive(() async => 2).timeout(const Duration(seconds: 5)), 2);
+  });
+
+  test('killing the transfer process keeps the journal at each interruption point', () async {
+    Future<TransferIntent> interrupt(String phase) async {
+      final directory = Directory.systemTemp.createTempSync('auvora-journal-$phase');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final root = Platform.environment['FLUTTER_ROOT'];
+      final flutter = root != null && root.isNotEmpty
+          ? '${root}${Platform.pathSeparator}bin${Platform.pathSeparator}flutter${Platform.isWindows ? '.bat' : ''}'
+          : 'E:\\AuvoraPortable\\Flutter\\flutter-sdk\\bin\\flutter.bat';
+      expect(File(flutter).existsSync(), isTrue, reason: 'Flutter SDK not found at $flutter');
+      final ready = File('${directory.path}${Platform.pathSeparator}$phase.ready');
+      final child = await Process.start(
+        Platform.isWindows ? 'cmd' : flutter,
+        [
+          if (Platform.isWindows) ...['/c', flutter],
+          'test',
+          'test/support/journal_lifecycle_child_test.dart',
+          '--reporter',
+          'expanded',
+        ],
+        workingDirectory: Directory.current.path,
+        environment: {
+          ...Platform.environment,
+          'AUVORA_JOURNAL_DIR': directory.path,
+          'AUVORA_JOURNAL_PHASE': phase,
+        },
+      );
+      child.stdout.listen((_) {});
+      child.stderr.listen((_) {});
+      final deadline = DateTime.now().add(const Duration(seconds: 90));
+      while (!ready.existsSync() && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      expect(ready.existsSync(), isTrue, reason: 'The lifecycle did not reach $phase.');
+      if (Platform.isWindows) {
+        await Process.run('taskkill', ['/F', '/T', '/PID', '${child.pid}']);
+      } else {
+        child.kill(ProcessSignal.sigkill);
+      }
+      final exitCode = await child.exitCode.timeout(const Duration(seconds: 20));
+      expect(exitCode, isNot(0));
+      final stored = await TransferIntentStore(FileIntentKeyValue(directory)).read('process-intent');
+      expect(stored, isNotNull);
+      expect(stored!.state, isNot(TransferIntentState.confirmed));
+      expect(stored.blocksAnotherBroadcast, isTrue);
+      return stored;
+    }
+
+    final before = await interrupt('before-submit');
+    expect(before.state, TransferIntentState.signed);
+    expect(before.chainReference, isNull);
+    expect(before.sequence, 7);
+
+    final after = await interrupt('after-submit');
+    expect(after.state, TransferIntentState.submitting);
+    expect(after.chainReference, '0x${'ab' * 32}');
+    expect(after.sequence, 8);
+
+    final receipt = await interrupt('before-receipt');
+    expect(receipt.state, TransferIntentState.submitted);
+    expect(receipt.chainReference, '0x${'ab' * 32}');
+    expect(receipt.sequence, 9);
+  }, timeout: const Timeout(Duration(minutes: 6)));
 
   test('a flushed journal write that is not replaced keeps the previous record', () async {
     final directory = Directory.systemTemp.createTempSync('auvora-journal-crash');

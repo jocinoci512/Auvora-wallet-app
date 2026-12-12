@@ -97,6 +97,16 @@ class EvmReceiptConfirmer {
   }) =>
       headBlock > receiptBlock;
 
+  /// Restart reconciliation uses the same depth rule as live polling.
+  static EvmTransactionReceipt? confirmedAtHead(
+    EvmTransactionReceipt? receipt, {
+    required int headBlock,
+  }) {
+    if (receipt == null) return null;
+    if (!hasConfirmationDepth(receiptBlock: receipt.blockNumber, headBlock: headBlock)) return null;
+    return receipt;
+  }
+
   static const Duration pollInterval = Duration(seconds: 2);
   static const Duration pollTimeout = Duration(seconds: 90);
   static const int maxAttempts = 45;
@@ -120,13 +130,12 @@ class EvmReceiptConfirmer {
       attempts++;
       try {
         final receipt = await _fetchReceipt(rpcUrl, normalized);
-        if (receipt != null && !receipt.success) return receipt;
-        if (receipt != null &&
-            hasConfirmationDepth(
-              receiptBlock: receipt.blockNumber,
-              headBlock: await _rpc.ethBlockNumber(rpcUrl),
-            )) {
-          return receipt;
+        if (receipt != null) {
+          final accepted = confirmedAtHead(
+            receipt,
+            headBlock: await _rpc.ethBlockNumber(rpcUrl),
+          );
+          if (accepted != null) return accepted;
         }
       } catch (_) {
         // Transient RPC — keep polling until timeout.
@@ -146,7 +155,9 @@ class EvmReceiptConfirmer {
     if (!RegExp(r'^0x[a-f0-9]{64}$').hasMatch(normalized)) return null;
     try {
       final rpcUrl = await _rpc.resolveLiveTestnetRpc(chain: chain);
-      return await _fetchReceipt(rpcUrl, normalized);
+      final receipt = await _fetchReceipt(rpcUrl, normalized);
+      if (receipt == null) return null;
+      return confirmedAtHead(receipt, headBlock: await _rpc.ethBlockNumber(rpcUrl));
     } catch (_) {
       return null;
     }

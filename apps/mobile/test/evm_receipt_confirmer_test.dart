@@ -76,6 +76,26 @@ void main() {
       );
     });
 
+    test('restart reconciliation rejects a receipt that is not yet deep enough', () {
+      final receipt = EvmReceiptConfirmer.parseReceipt({
+        'status': '0x1',
+        'blockNumber': '0xa',
+        'gasUsed': '0x5208',
+        'effectiveGasPrice': '0x1',
+      });
+      expect(EvmReceiptConfirmer.confirmedAtHead(receipt, headBlock: 10), isNull);
+      expect(EvmReceiptConfirmer.confirmedAtHead(receipt, headBlock: 11)?.success, isTrue);
+      final failed = EvmReceiptConfirmer.parseReceipt({
+        'status': '0x0',
+        'blockNumber': '0xa',
+        'gasUsed': '0x5208',
+        'effectiveGasPrice': '0x1',
+      });
+      expect(EvmReceiptConfirmer.confirmedAtHead(failed, headBlock: 10), isNull);
+      expect(EvmReceiptConfirmer.confirmedAtHead(failed, headBlock: 11)?.success, isFalse);
+      expect(EvmReceiptConfirmer.confirmedAtHead(null, headBlock: 20), isNull);
+    });
+
     test('a mined block is not final until a later block exists', () {
       expect(
         EvmReceiptConfirmer.hasConfirmationDepth(receiptBlock: 10, headBlock: 10),

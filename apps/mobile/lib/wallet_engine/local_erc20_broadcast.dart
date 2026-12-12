@@ -78,6 +78,7 @@ class LocalErc20Broadcast {
     final nonce = TransferIntentStore.reserveNonce(
       chainNonce: await _rpc.ethGetTransactionCount(rpcUrl, fromAddress),
       walletAddress: fromAddress,
+      blockchainIdentity: 'chain:$chainId',
       records: await journal.all(),
     );
     final gasPrice = await _rpc.ethGasPrice(rpcUrl);
@@ -116,6 +117,7 @@ class LocalErc20Broadcast {
         feeLive: true,
         state: TransferIntentState.signed,
         networkIdentity: contract,
+        blockchainIdentity: 'chain:$chainId',
         sequence: nonce,
         updatedAt: DateTime.now(),
       ),

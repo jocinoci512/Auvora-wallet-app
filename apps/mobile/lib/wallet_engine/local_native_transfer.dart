@@ -59,6 +59,7 @@ class LocalNativeTransfer {
     final nonce = TransferIntentStore.reserveNonce(
       chainNonce: chainNonce,
       walletAddress: fromAddress,
+      blockchainIdentity: 'chain:$chainId',
       records: await journal.all(),
     );
     final gasPrice = await _rpc.ethGasPrice(rpcUrl);
@@ -88,6 +89,7 @@ class LocalNativeTransfer {
         feeLive: true,
         state: TransferIntentState.signed,
         networkIdentity: 'chain:$chainId',
+        blockchainIdentity: 'chain:$chainId',
         sequence: nonce,
         updatedAt: DateTime.now(),
       ),

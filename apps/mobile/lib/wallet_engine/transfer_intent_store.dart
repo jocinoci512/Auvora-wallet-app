@@ -39,6 +39,7 @@ class TransferIntent {
     this.lastValidBlockHeight,
     this.recentBlockhash,
     this.networkIdentity,
+    this.blockchainIdentity,
     this.sequence,
     this.revision = 0,
     this.preview = false,
@@ -57,6 +58,7 @@ class TransferIntent {
   final int? lastValidBlockHeight;
   final String? recentBlockhash;
   final String? networkIdentity;
+  final String? blockchainIdentity;
   final int? sequence;
   final int revision;
   final DateTime updatedAt;
@@ -78,6 +80,7 @@ class TransferIntent {
     int? lastValidBlockHeight,
     String? recentBlockhash,
     String? networkIdentity,
+    String? blockchainIdentity,
     int? sequence,
     int? revision,
     bool? preview,
@@ -99,6 +102,7 @@ class TransferIntent {
       lastValidBlockHeight: lastValidBlockHeight ?? this.lastValidBlockHeight,
       recentBlockhash: recentBlockhash ?? this.recentBlockhash,
       networkIdentity: networkIdentity ?? this.networkIdentity,
+      blockchainIdentity: blockchainIdentity ?? this.blockchainIdentity,
       sequence: sequence ?? this.sequence,
       revision: revision ?? this.revision,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -120,6 +124,7 @@ class TransferIntent {
         'lastValidBlockHeight': lastValidBlockHeight,
         'recentBlockhash': recentBlockhash,
         'networkIdentity': networkIdentity,
+        'blockchainIdentity': blockchainIdentity,
         'sequence': sequence,
         'revision': revision,
         'updatedAt': updatedAt.toIso8601String(),
@@ -144,6 +149,7 @@ class TransferIntent {
       lastValidBlockHeight: (json['lastValidBlockHeight'] as num?)?.toInt(),
       recentBlockhash: json['recentBlockhash'] as String?,
       networkIdentity: json['networkIdentity'] as String?,
+      blockchainIdentity: json['blockchainIdentity'] as String?,
       sequence: (json['sequence'] as num?)?.toInt(),
       revision: (json['revision'] as num?)?.toInt() ?? 0,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
@@ -178,28 +184,47 @@ abstract class IntentKeyValue {
   Future<T> exclusive<T>(Future<T> Function() action);
 }
 
-class MemoryIntentKeyValue implements IntentKeyValue {
-  final Map<String, String> values = {};
-  bool failWrites = false;
-  Future<void>? _tail;
-  int _depth = 0;
+const Symbol _journalOwner = #auvoraJournalOwner;
 
-  @override
-  Future<T> exclusive<T>(Future<T> Function() action) {
-    if (_depth > 0) return action();
+/// Serializes journal writes. A nested call from the same operation reenters.
+/// An overlapping call from outside that operation waits. A setup failure
+/// releases the queue so later writes are not stuck.
+class _JournalGate {
+  Future<void>? _tail;
+
+  Future<T> run<T>(
+    Future<T> Function() action, {
+    Future<void> Function()? acquire,
+    Future<void> Function()? release,
+  }) {
+    if (Zone.current[_journalOwner] == this) return action();
     final previous = _tail ?? Future<void>.value();
     final done = Completer<void>();
     _tail = done.future;
-    return previous.then((_) async {
-      _depth += 1;
+    final started = previous.then<void>((_) {}).catchError((Object _) {});
+    return started.then((_) async {
       try {
-        return await action();
+        if (acquire != null) await acquire();
+        return await runZoned(action, zoneValues: {_journalOwner: this});
       } finally {
-        _depth -= 1;
+        try {
+          if (release != null) await release();
+        } on Object {
+          // Cleanup must not keep the next writer waiting.
+        }
         if (!done.isCompleted) done.complete();
       }
     });
   }
+}
+
+class MemoryIntentKeyValue implements IntentKeyValue {
+  final Map<String, String> values = {};
+  bool failWrites = false;
+  final _JournalGate _gate = _JournalGate();
+
+  @override
+  Future<T> exclusive<T>(Future<T> Function() action) => _gate.run(action);
 
   @override
   String? getString(String key) => values[key];
@@ -228,34 +253,29 @@ class FileIntentKeyValue implements IntentKeyValue {
 
   final Directory directory;
 
-  static final Map<String, Future<void>> _tails = {};
-  int _depth = 0;
+  static final Map<String, _JournalGate> _gates = {};
 
   @override
   Future<T> exclusive<T>(Future<T> Function() action) {
-    if (_depth > 0) return action();
     final key = directory.absolute.path.toLowerCase();
-    final previous = _tails[key] ?? Future<void>.value();
-    final done = Completer<void>();
-    _tails[key] = done.future;
-    return previous.then((_) async {
-      if (!directory.existsSync()) directory.createSync(recursive: true);
-      final handle = await File('${directory.path}${Platform.pathSeparator}.journal.lock').open(mode: FileMode.write);
-      _depth += 1;
-      try {
-        await handle.lock(FileLock.blockingExclusive);
-        return await action();
-      } finally {
-        _depth -= 1;
+    final gate = _gates.putIfAbsent(key, _JournalGate.new);
+    RandomAccessFile? handle;
+    return gate.run(
+      action,
+      acquire: () async {
+        if (!directory.existsSync()) directory.createSync(recursive: true);
+        handle = await File('${directory.path}${Platform.pathSeparator}.journal.lock').open(mode: FileMode.write);
+        await handle!.lock(FileLock.blockingExclusive);
+      },
+      release: () async {
         try {
-          await handle.unlock();
+          await handle?.unlock();
         } on FileSystemException {
           // The process is exiting or the lock was already released.
         }
-        await handle.close();
-        if (!done.isCompleted) done.complete();
-      }
-    });
+        await handle?.close();
+      },
+    );
   }
 
   String _name(String key) => '${key.replaceAll(':', '_').replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}.json';
@@ -364,25 +384,10 @@ class FileIntentKeyValue implements IntentKeyValue {
 class SharedPreferencesIntentKeyValue implements IntentKeyValue {
   SharedPreferencesIntentKeyValue(this._prefs);
   final SharedPreferences _prefs;
-  Future<void>? _tail;
-  int _depth = 0;
+  final _JournalGate _gate = _JournalGate();
 
   @override
-  Future<T> exclusive<T>(Future<T> Function() action) {
-    if (_depth > 0) return action();
-    final previous = _tail ?? Future<void>.value();
-    final done = Completer<void>();
-    _tail = done.future;
-    return previous.then((_) async {
-      _depth += 1;
-      try {
-        return await action();
-      } finally {
-        _depth -= 1;
-        if (!done.isCompleted) done.complete();
-      }
-    });
-  }
+  Future<T> exclusive<T>(Future<T> Function() action) => _gate.run(action);
 
   @override
   String? getString(String key) => _prefs.getString(key);
@@ -449,6 +454,7 @@ class TransferIntentStore {
   static int reserveNonce({
     required int chainNonce,
     required String walletAddress,
+    required String blockchainIdentity,
     required Iterable<TransferIntent> records,
   }) {
     var nonce = chainNonce;
@@ -456,6 +462,7 @@ class TransferIntentStore {
     for (final row in records) {
       if (!row.unresolved || row.sequence == null) continue;
       if (row.walletAddress.toLowerCase() != wallet) continue;
+      if (row.blockchainIdentity != blockchainIdentity) continue;
       if (row.sequence! >= nonce) nonce = row.sequence! + 1;
     }
     return nonce;
