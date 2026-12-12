@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../crypto/hd_derivation.dart';
 import '../intelligence/intelligence_controller.dart';
 import '../preferences/preferences_controller.dart';
 import '../privacy/sensitive_screen.dart';
@@ -88,6 +89,36 @@ class _ImportScreenState extends State<ImportScreen> {
               setState(() {});
               if (_localError != null) setState(() => _localError = null);
             },
+          ),
+          const SizedBox(height: 16),
+          Text('Wallet type', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          RadioGroup<SecpDerivation>(
+            groupValue: c.importDerivation,
+            onChanged: (value) {
+              if (c.busy || value == null) return;
+              c.setImportDerivation(value);
+            },
+            child: const Column(
+              children: [
+                RadioListTile<SecpDerivation>(
+                  contentPadding: EdgeInsets.zero,
+                  value: SecpDerivation.bip32,
+                  title: Text('Standard wallet'),
+                  subtitle: Text(
+                    'Auvora wallets created with the current recovery, and phrases from Trust Wallet, MetaMask, or Phantom.',
+                  ),
+                ),
+                RadioListTile<SecpDerivation>(
+                  contentPadding: EdgeInsets.zero,
+                  value: SecpDerivation.legacyDigestLength,
+                  title: Text('Earlier Auvora wallet'),
+                  subtitle: Text(
+                    'A phrase created in Auvora before the December 2026 address correction. This keeps those earlier addresses.',
+                  ),
+                ),
+              ],
+            ),
           ),
           if (error != null) ...[
             const SizedBox(height: 12),

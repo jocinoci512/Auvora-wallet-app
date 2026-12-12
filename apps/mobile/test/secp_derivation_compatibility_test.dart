@@ -83,6 +83,31 @@ void main() {
     );
   });
 
+  test('a new wallet recovered from its phrase alone keeps the standard addresses', () {
+    String address(SecpDerivation derivation, AssetNetwork network) {
+      return HdDerivation.deriveAddress(
+        mnemonic: _vector,
+        network: network,
+        derivation: derivation,
+      );
+    }
+
+    final created = address(SecpDerivation.bip32, AssetNetwork.ethereum);
+    final recovered = address(SecpDerivation.bip32, AssetNetwork.ethereum);
+    final earlier = address(SecpDerivation.legacyDigestLength, AssetNetwork.ethereum);
+    expect(recovered, created);
+    expect(recovered, '0x9858effd232b4033e47d90003d41ec34ecaeda94');
+    expect(earlier, isNot(created));
+    expect(
+      address(SecpDerivation.bip32, AssetNetwork.solana),
+      address(SecpDerivation.legacyDigestLength, AssetNetwork.solana),
+    );
+    expect(
+      HdDerivation.deriveEvmPrivateKey(mnemonic: _vector, derivation: SecpDerivation.bip32),
+      isNot(HdDerivation.deriveEvmPrivateKey(mnemonic: _vector, derivation: SecpDerivation.legacyDigestLength)),
+    );
+  });
+
   test('a vault written before the stamp stays on the previous HMAC', () {
     const raw = '''
 {"walletId":"wallet-1","name":"Primary wallet","createdAt":"2026-12-01T00:00:00.000Z","supportedChains":["ethereum"],"accounts":[]}

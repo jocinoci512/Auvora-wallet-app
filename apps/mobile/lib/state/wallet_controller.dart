@@ -426,9 +426,19 @@ class WalletController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Phrase-only import. Standard BIP-32 unless the customer selects the earlier Auvora path.
+  SecpDerivation importDerivation = SecpDerivation.bip32;
+
+  void setImportDerivation(SecpDerivation value) {
+    if (importDerivation == value) return;
+    importDerivation = value;
+    notifyListeners();
+  }
+
   void startImport() {
     draftMnemonic = null;
     draftBackupConfirmed = false;
+    importDerivation = SecpDerivation.bip32;
     stage = AppStage.importPhrase;
     errorMessage = null;
     notifyListeners();
@@ -453,14 +463,12 @@ class WalletController extends ChangeNotifier {
     notifyListeners();
     try {
       if (engine != null) {
-        // Import keeps the HMAC used by wallets created through 3b09098.
-        // A wallet created in this flow uses standard BIP-32 and stamps it.
+        // Creating a wallet uses standard BIP-32. Import uses the choice on the
+        // import screen, which defaults to standard and can select the earlier path.
         wallet = await engine.importWallet(
           normalized,
           backupConfirmed: draftBackupConfirmed,
-          secpDerivation: stage == AppStage.createVerify
-              ? SecpDerivation.bip32
-              : SecpDerivation.legacyDigestLength,
+          secpDerivation: stage == AppStage.createVerify ? SecpDerivation.bip32 : importDerivation,
         );
         address = wallet?.primaryAddress();
         // Keep signing session locked until passcode is set.
@@ -710,6 +718,7 @@ class WalletController extends ChangeNotifier {
     required String mnemonic,
     String? name,
     required bool backupQuizPassed,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) async {
     if (!backupQuizPassed) {
       errorMessage = 'Confirm each recovery word before continuing.';
@@ -722,6 +731,7 @@ class WalletController extends ChangeNotifier {
       mnemonic: mnemonic,
       name: name,
       backupConfirmed: true,
+      secpDerivation: secpDerivation,
     );
     wallet = created;
     address = created.primaryAddress();

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../account/account_controller.dart';
+import '../../crypto/hd_derivation.dart';
 import '../../crypto/phrase_confirmation.dart';
 import '../../crypto/wallet_crypto.dart';
 import '../../privacy/sensitive_screen.dart';
@@ -444,24 +445,55 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       );
     } else {
       final phraseCtrl = TextEditingController();
+      var derivation = SecpDerivation.bip32;
       final imported = await showDialog<bool>(
         context: context,
         builder: (ctx) => SensitiveScope(
-          child: AlertDialog(
-          title: const Text('Import wallet'),
-          content: TextField(
-            controller: phraseCtrl,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Recovery phrase',
-              alignLabelWithHint: true,
+          child: StatefulBuilder(
+            builder: (ctx, setLocal) => AlertDialog(
+              title: const Text('Import wallet'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: phraseCtrl,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Recovery phrase',
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                  RadioGroup<SecpDerivation>(
+                    groupValue: derivation,
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setLocal(() => derivation = value);
+                    },
+                    child: const Column(
+                      children: [
+                        RadioListTile<SecpDerivation>(
+                          contentPadding: EdgeInsets.zero,
+                          value: SecpDerivation.bip32,
+                          title: Text('Standard wallet'),
+                          subtitle: Text('Current Auvora, Trust Wallet, MetaMask, or Phantom.'),
+                        ),
+                        RadioListTile<SecpDerivation>(
+                          contentPadding: EdgeInsets.zero,
+                          value: SecpDerivation.legacyDigestLength,
+                          title: Text('Earlier Auvora wallet'),
+                          subtitle: Text('Keeps addresses from before the December 2026 correction.'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Import')),
+              ],
             ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Import')),
-          ],
-        ),
         ),
       );
       if (imported == true) {
@@ -471,6 +503,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             mnemonic: phrase,
             name: nameCtrl.text.trim(),
             backupQuizPassed: true,
+            secpDerivation: derivation,
           );
         } else if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
