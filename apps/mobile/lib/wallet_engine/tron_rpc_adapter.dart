@@ -44,6 +44,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
   WalletAddressRecord deriveAddress({
     required String mnemonic,
     required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) {
     return WalletAddressRecord(
       chain: chain,
@@ -51,6 +52,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
         mnemonic,
         AssetNetwork.tron,
         index: accountIndex,
+        derivation: secpDerivation,
       ),
       derivationPath: WalletCrypto.derivationPathFor(
         AssetNetwork.tron,
@@ -264,6 +266,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
   Future<String> signTransaction({
     required TransactionDraft draft,
     required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) async {
     if (!TronTestnetBroadcast.enabledNow) {
       return 'signed:${WalletCrypto.shortHash('${draft.fromAddress}:${draft.unsignedPayload}')}:local';
@@ -291,6 +294,8 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     final signedMap = signer.signTransaction(
       mnemonic: mnemonic,
       txData: txData,
+      derivation: secpDerivation,
+      expectedAddress: draft.fromAddress,
     );
 
     return jsonEncode(signedMap);

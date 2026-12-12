@@ -42,12 +42,18 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
   WalletAddressRecord deriveAddress({
     required String mnemonic,
     required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) {
     final network = chain.assetNetwork;
     final path = WalletCrypto.derivationPathFor(network, accountIndex: accountIndex);
     return WalletAddressRecord(
       chain: chain,
-      address: WalletCrypto.deriveAddressForNetwork(mnemonic, network, index: accountIndex),
+      address: WalletCrypto.deriveAddressForNetwork(
+        mnemonic,
+        network,
+        index: accountIndex,
+        derivation: secpDerivation,
+      ),
       derivationPath: path,
       label: AuvoraNetworkEnv.displayName(network),
     );
@@ -175,6 +181,7 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
   Future<String> signTransaction({
     required TransactionDraft draft,
     required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) async {
     if (!EvmTestnetBroadcast.enabledNow) {
       return 'signed:${WalletCrypto.shortHash('${draft.fromAddress}:${draft.unsignedPayload}')}:local';
@@ -198,6 +205,8 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     }
     final signed = const EvmLocalSigner().signLegacyNativeTransfer(
       mnemonic: mnemonic,
+      fromAddress: draft.fromAddress,
+      derivation: secpDerivation,
       to: draft.toAddress,
       valueWei: valueWei,
       nonce: nonce,

@@ -191,7 +191,11 @@ class TransactionEngine {
       preview: previewOnly,
     );
     var record = await _saveIntent(store, prepared);
-    final signed = await adapter.signTransaction(draft: draft, mnemonic: mnemonic);
+    final signed = await adapter.signTransaction(
+      draft: draft,
+      mnemonic: mnemonic,
+      secpDerivation: _walletEngine.wallet?.secpDerivation ?? SecpDerivation.legacyDigestLength,
+    );
     final chainReference = solanaSignatureFromWire(signed);
     if (!previewOnly && chainReference != null) {
       record = await _saveIntent(
@@ -305,7 +309,11 @@ class TransactionEngine {
       amount: quote.fromAsset == 'USD' ? quote.toAmount : quote.fromAmount,
       memo: quote.routeSummary,
     );
-    final signed = await adapter.signTransaction(draft: draft, mnemonic: mnemonic);
+    final signed = await adapter.signTransaction(
+      draft: draft,
+      mnemonic: mnemonic,
+      secpDerivation: _walletEngine.wallet?.secpDerivation ?? SecpDerivation.legacyDigestLength,
+    );
     final submission = await adapter.broadcast(draft: draft, signedPayload: signed);
     _assertBroadcastGate(submission);
     return submission;

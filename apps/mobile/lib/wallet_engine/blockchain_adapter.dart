@@ -1,6 +1,9 @@
+import '../crypto/hd_derivation.dart';
 import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
 import 'models.dart';
+
+export '../crypto/hd_derivation.dart' show SecpDerivation;
 
 /// A local reference. It is not a blockchain transaction id.
 String previewReference(String material) => 'preview:${WalletCrypto.shortHash(material)}';
@@ -12,6 +15,7 @@ abstract class BlockchainAdapter {
   WalletAddressRecord deriveAddress({
     required String mnemonic,
     required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   });
 
   Future<double> getBalance({
@@ -42,6 +46,7 @@ abstract class BlockchainAdapter {
   Future<String> signTransaction({
     required TransactionDraft draft,
     required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   });
 
   Future<TransactionSubmissionResult> broadcast({
@@ -90,12 +95,18 @@ class PreviewBlockchainAdapter implements BlockchainAdapter {
   WalletAddressRecord deriveAddress({
     required String mnemonic,
     required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) {
     final network = chain.assetNetwork;
     final path = WalletCrypto.derivationPathFor(network, accountIndex: accountIndex);
     return WalletAddressRecord(
       chain: chain,
-      address: WalletCrypto.deriveAddressForNetwork(mnemonic, network, index: accountIndex),
+      address: WalletCrypto.deriveAddressForNetwork(
+        mnemonic,
+        network,
+        index: accountIndex,
+        derivation: secpDerivation,
+      ),
       derivationPath: path,
       label: '${chain.label} main',
     );
@@ -224,6 +235,7 @@ class PreviewBlockchainAdapter implements BlockchainAdapter {
   Future<String> signTransaction({
     required TransactionDraft draft,
     required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) async {
     // Preview signature — never include mnemonic material in the digest.
     return 'signed:${WalletCrypto.shortHash('${draft.fromAddress}:${draft.unsignedPayload}')}:preview';

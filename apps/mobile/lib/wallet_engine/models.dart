@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../crypto/hd_derivation.dart';
 import '../portfolio/models.dart';
 
 enum ChainId {
@@ -165,6 +166,7 @@ class WalletVaultRecord {
     this.backupConfirmed = false,
     this.phraseVerifiedAt,
     this.lastSecurityReviewAt,
+    this.secpDerivation = SecpDerivation.bip32,
   });
 
   final String walletId;
@@ -176,6 +178,10 @@ class WalletVaultRecord {
   final bool backupConfirmed;
   final DateTime? phraseVerifiedAt;
   final DateTime? lastSecurityReviewAt;
+
+  /// HMAC width used when this vault's secp256k1 addresses were created.
+  /// Records written before the field existed are read as [SecpDerivation.legacyDigestLength].
+  final SecpDerivation secpDerivation;
 
   WalletAccountRecord? get activeAccount {
     final id = activeAccountId;
@@ -197,6 +203,7 @@ class WalletVaultRecord {
     bool? backupConfirmed,
     DateTime? phraseVerifiedAt,
     DateTime? lastSecurityReviewAt,
+    SecpDerivation? secpDerivation,
   }) {
     return WalletVaultRecord(
       walletId: walletId,
@@ -208,6 +215,7 @@ class WalletVaultRecord {
       backupConfirmed: backupConfirmed ?? this.backupConfirmed,
       phraseVerifiedAt: phraseVerifiedAt ?? this.phraseVerifiedAt,
       lastSecurityReviewAt: lastSecurityReviewAt ?? this.lastSecurityReviewAt,
+      secpDerivation: secpDerivation ?? this.secpDerivation,
     );
   }
 
@@ -220,6 +228,7 @@ class WalletVaultRecord {
         'backupConfirmed': backupConfirmed,
         'phraseVerifiedAt': phraseVerifiedAt?.toIso8601String(),
         'lastSecurityReviewAt': lastSecurityReviewAt?.toIso8601String(),
+        'secpDerivation': secpDerivation.name,
         'accounts': accounts.map((item) => item.toJson()).toList(),
       };
 
@@ -241,6 +250,7 @@ class WalletVaultRecord {
       backupConfirmed: json['backupConfirmed'] == true,
       phraseVerifiedAt: DateTime.tryParse((json['phraseVerifiedAt'] as String?) ?? ''),
       lastSecurityReviewAt: DateTime.tryParse((json['lastSecurityReviewAt'] as String?) ?? ''),
+      secpDerivation: SecpDerivation.fromStored(json['secpDerivation']),
       accounts: ((json['accounts'] as List<Object?>?) ?? const [])
           .whereType<Map>()
           .map((item) => WalletAccountRecord.fromJson(Map<String, Object?>.from(item)))
@@ -256,6 +266,7 @@ class WalletVaultRecord {
       accounts: const [],
       createdAt: DateTime.now(),
       supportedChains: List<ChainId>.from(ChainId.values),
+      secpDerivation: SecpDerivation.legacyDigestLength,
     );
   }
 }

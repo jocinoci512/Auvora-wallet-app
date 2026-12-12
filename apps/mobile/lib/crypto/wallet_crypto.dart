@@ -82,13 +82,19 @@ class WalletCrypto {
   /// Uses BIP32 / SLIP-0010 when [ReleaseConfig.derivationMode] is
   /// [DerivationMode.bip32Partial] or [DerivationMode.production].
   /// Falls back to the Closed Beta preview SHA scheme only for `previewSha`.
-  static String deriveAddressForNetwork(String mnemonic, AssetNetwork network, {int index = 0}) {
+  static String deriveAddressForNetwork(
+    String mnemonic,
+    AssetNetwork network, {
+    int index = 0,
+    SecpDerivation derivation = SecpDerivation.bip32,
+  }) {
     final normalized = normalizeMnemonic(mnemonic);
     if (ReleaseConfig.derivationMode != DerivationMode.previewSha) {
       return HdDerivation.deriveAddress(
         mnemonic: normalized,
         network: network,
         accountIndex: index,
+        derivation: derivation,
       );
     }
     final seed = bip39.mnemonicToSeed(normalized);

@@ -217,10 +217,21 @@ class TronLocalSigner {
     required String mnemonic,
     required TronTransactionData txData,
     int accountIndex = 0,
+    String? expectedAddress,
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
+    final width = expectedAddress == null || expectedAddress.trim().isEmpty
+        ? derivation
+        : HdDerivation.derivationMatchingAddress(
+            mnemonic: mnemonic,
+            network: AssetNetwork.tron,
+            address: expectedAddress,
+            accountIndex: accountIndex,
+          );
     final privateKey = HdDerivation.deriveTronPrivateKey(
       mnemonic: mnemonic,
       accountIndex: accountIndex,
+      derivation: width,
     );
 
     final rawDataBytes = serializeRawData(txData);

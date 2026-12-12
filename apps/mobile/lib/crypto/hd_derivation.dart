@@ -9,6 +9,26 @@ import 'package:pointycastle/export.dart';
 import '../portfolio/models.dart';
 import '../release/network_env.dart';
 
+/// Which secp256k1 HMAC width a wallet was created with.
+///
+/// [bip32] is the SHA-512 block size (128) and matches other wallets.
+/// [legacyDigestLength] is the 64-byte digest length used by Auvora builds
+/// through source 3b09098 and the installed production v37. Solana is
+/// SLIP-0010 and is the same in both.
+enum SecpDerivation {
+  legacyDigestLength,
+  bip32;
+
+  int get hmacLength => this == SecpDerivation.bip32 ? 128 : 64;
+
+  /// Missing or unrecognized stored values stay on the previous width.
+  /// Only an explicit `bip32` stamp selects the corrected path.
+  static SecpDerivation fromStored(Object? raw) {
+    if (raw == SecpDerivation.bip32.name) return SecpDerivation.bip32;
+    return SecpDerivation.legacyDigestLength;
+  }
+}
+
 /// BIP32 / SLIP-0010 HD derivation for supported Auvora chains.
 ///
 /// Paths (mainnet):
@@ -41,9 +61,10 @@ class HdDerivation {
     required String mnemonic,
     int accountIndex = 0,
     String passphrase = '',
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
     final seed = seedFromMnemonic(mnemonic, passphrase: passphrase);
-    final node = _deriveSecpPath(seed, "m/44'/60'/$accountIndex'/0/0");
+    final node = _deriveSecpPath(seed, "m/44'/60'/$accountIndex'/0/0", derivation);
     return Uint8List.fromList(node.privateKey);
   }
 
@@ -66,11 +87,15 @@ class HdDerivation {
     required String mnemonic,
     int accountIndex = 0,
     String passphrase = '',
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
     final seed = seedFromMnemonic(mnemonic, passphrase: passphrase);
     final coinType = AuvoraNetworkEnv.isTestnet ? 1 : 0;
-    final node =
-        _deriveSecpPath(seed, "m/84'/$coinType'/$accountIndex'/0/0");
+    final node = _deriveSecpPath(
+      seed,
+      "m/84'/$coinType'/$accountIndex'/0/0",
+      derivation,
+    );
     return Uint8List.fromList(node.privateKey);
   }
 
@@ -84,9 +109,10 @@ class HdDerivation {
     required String mnemonic,
     int accountIndex = 0,
     String passphrase = '',
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
     final seed = seedFromMnemonic(mnemonic, passphrase: passphrase);
-    final node = _deriveSecpPath(seed, "m/44'/195'/$accountIndex'/0/0");
+    final node = _deriveSecpPath(seed, "m/44'/195'/$accountIndex'/0/0", derivation);
     return Uint8List.fromList(node.privateKey);
   }
 
@@ -101,25 +127,60 @@ class HdDerivation {
     required AssetNetwork network,
     int accountIndex = 0,
     String passphrase = '',
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
     final seed = seedFromMnemonic(mnemonic, passphrase: passphrase);
     switch (network) {
       case AssetNetwork.ethereum:
       case AssetNetwork.bnbSmartChain:
       case AssetNetwork.polygon:
-        final node = _deriveSecpPath(seed, "m/44'/60'/$accountIndex'/0/0");
+        final node = _deriveSecpPath(seed, "m/44'/60'/$accountIndex'/0/0", derivation);
         return _ethereumAddress(node.privateKey);
       case AssetNetwork.bitcoin:
         final coinType = AuvoraNetworkEnv.isTestnet ? 1 : 0;
-        final node =
-            _deriveSecpPath(seed, "m/84'/$coinType'/$accountIndex'/0/0");
+        final node = _deriveSecpPath(
+          seed,
+          "m/84'/$coinType'/$accountIndex'/0/0",
+          derivation,
+        );
         return _bitcoinBech32Address(node.privateKey);
       case AssetNetwork.tron:
-        final node = _deriveSecpPath(seed, "m/44'/195'/$accountIndex'/0/0");
+        final node = _deriveSecpPath(seed, "m/44'/195'/$accountIndex'/0/0", derivation);
         return _tronAddress(node.privateKey);
       case AssetNetwork.solana:
         return _solanaAddress(seed, accountIndex);
     }
+  }
+
+  /// Selects the HMAC width whose address equals [address].
+  ///
+  /// Refuses to sign when neither width matches. Solana does not use this HMAC.
+  static SecpDerivation derivationMatchingAddress({
+    required String mnemonic,
+    required AssetNetwork network,
+    required String address,
+    int accountIndex = 0,
+  }) {
+    if (network == AssetNetwork.solana) return SecpDerivation.bip32;
+    final expected = address.trim();
+    if (expected.isEmpty) {
+      throw StateError('The signing key does not match this wallet address. Nothing was signed.');
+    }
+    for (final candidate in const [SecpDerivation.bip32, SecpDerivation.legacyDigestLength]) {
+      final derived = deriveAddress(
+        mnemonic: mnemonic,
+        network: network,
+        accountIndex: accountIndex,
+        derivation: candidate,
+      );
+      if (_sameAddress(network, derived, expected)) return candidate;
+    }
+    throw StateError('The signing key does not match this wallet address. Nothing was signed.');
+  }
+
+  static bool _sameAddress(AssetNetwork network, String derived, String expected) {
+    if (network == AssetNetwork.tron) return derived == expected;
+    return derived.toLowerCase() == expected.toLowerCase();
   }
 
   static String derivationPath(AssetNetwork network, {int accountIndex = 0}) {
@@ -136,14 +197,14 @@ class HdDerivation {
     };
   }
 
-  static _SecpNode _deriveSecpPath(Uint8List seed, String path) {
-    var node = _SecpNode.fromSeed(seed);
+  static _SecpNode _deriveSecpPath(Uint8List seed, String path, SecpDerivation derivation) {
+    var node = _SecpNode.fromSeed(seed, derivation: derivation);
     final parts = path.replaceFirst('m/', '').split('/');
     for (final part in parts) {
       final hardened = part.endsWith("'");
       final index =
           int.parse(hardened ? part.substring(0, part.length - 1) : part);
-      node = node.deriveChild(hardened ? (index + 0x80000000) : index);
+      node = node.deriveChild(hardened ? (index + 0x80000000) : index, derivation: derivation);
     }
     return node;
   }
@@ -379,11 +440,10 @@ class _SecpNode {
   final Uint8List privateKey;
   final Uint8List chainCode;
 
-  factory _SecpNode.fromSeed(Uint8List seed) {
-    // SHA-512 block size is 128 bytes. Passing the 64-byte digest length
-    // makes BIP-32 keys that do not match other wallets.
+  factory _SecpNode.fromSeed(Uint8List seed, {required SecpDerivation derivation}) {
+    // BIP-32 uses the SHA-512 block size, 128. The previous builds passed 64.
     final digest = SHA512Digest();
-    final hmac = HMac(digest, digest.byteLength)
+    final hmac = HMac(digest, derivation.hmacLength)
       ..init(KeyParameter(Uint8List.fromList(utf8.encode('Bitcoin seed'))));
     hmac.update(seed, 0, seed.length);
     final out = Uint8List(64);
@@ -391,7 +451,7 @@ class _SecpNode {
     return _SecpNode(out.sublist(0, 32), out.sublist(32));
   }
 
-  _SecpNode deriveChild(int index) {
+  _SecpNode deriveChild(int index, {required SecpDerivation derivation}) {
     final data = Uint8List(37);
     if (index >= 0x80000000) {
       data[0] = 0;
@@ -405,7 +465,7 @@ class _SecpNode {
     data[36] = index & 0xff;
 
     final digest = SHA512Digest();
-    final hmac = HMac(digest, digest.byteLength)..init(KeyParameter(chainCode));
+    final hmac = HMac(digest, derivation.hmacLength)..init(KeyParameter(chainCode));
     hmac.update(data, 0, data.length);
     final out = Uint8List(64);
     hmac.doFinal(out, 0);
@@ -414,7 +474,7 @@ class _SecpNode {
     final childKey = (il + HdDerivation._bytesToBigInt(privateKey)) %
         HdDerivation._curveOrder;
     if (il >= HdDerivation._curveOrder || childKey == BigInt.zero) {
-      return deriveChild(index + 1);
+      return deriveChild(index + 1, derivation: derivation);
     }
     return _SecpNode(HdDerivation._bigIntTo32(childKey), out.sublist(32));
   }

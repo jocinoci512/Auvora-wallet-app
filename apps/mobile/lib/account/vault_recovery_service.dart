@@ -313,10 +313,16 @@ class VaultRecoveryService extends ChangeNotifier {
     final phrase = recoveryPhrase.trim();
     final derived = <String>{};
     for (final network in NetworkCatalog.receiveNetworks) {
-      try {
-        final address = HdDerivation.deriveAddress(mnemonic: phrase, network: network);
-        if (address.isNotEmpty) derived.add(address.toLowerCase());
-      } catch (_) {}
+      for (final derivation in SecpDerivation.values) {
+        try {
+          final address = HdDerivation.deriveAddress(
+            mnemonic: phrase,
+            network: network,
+            derivation: derivation,
+          );
+          if (address.isNotEmpty) derived.add(address.toLowerCase());
+        } catch (_) {}
+      }
     }
 
     final mismatches = <String>[];

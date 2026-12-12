@@ -203,6 +203,7 @@ class _LiveSolanaFeeAdapter implements BlockchainAdapter {
   WalletAddressRecord deriveAddress({
     required String mnemonic,
     required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) {
     throw UnsupportedError('This screen test does not derive keys.');
   }
@@ -237,6 +238,7 @@ class _LiveSolanaFeeAdapter implements BlockchainAdapter {
   @override
   Future<String> signTransaction({
     required TransactionDraft draft,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
     required String mnemonic,
   }) {
     throw UnsupportedError('This screen test must not sign.');

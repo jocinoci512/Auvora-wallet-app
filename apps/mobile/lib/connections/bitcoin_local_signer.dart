@@ -183,10 +183,21 @@ class BitcoinLocalSigner {
     required String recipientAddress,
     required String changeAddress,
     int accountIndex = 0,
+    String? expectedAddress,
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
+    final width = expectedAddress == null || expectedAddress.trim().isEmpty
+        ? derivation
+        : HdDerivation.derivationMatchingAddress(
+            mnemonic: mnemonic,
+            network: AssetNetwork.bitcoin,
+            address: expectedAddress,
+            accountIndex: accountIndex,
+          );
     final privateKeyBytes = HdDerivation.deriveBitcoinPrivateKey(
       mnemonic: mnemonic,
       accountIndex: accountIndex,
+      derivation: width,
     );
     final pubKeyBytes = HdDerivation.bitcoinPublicKey(privateKeyBytes);
 

@@ -23,12 +23,29 @@ class EvmLocalSigner {
   EthPrivateKey credentialsFromMnemonic(
     String mnemonic, {
     int accountIndex = 0,
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
     final keyBytes = HdDerivation.deriveEvmPrivateKey(
       mnemonic: mnemonic,
       accountIndex: accountIndex,
+      derivation: derivation,
     );
     return EthPrivateKey(keyBytes);
+  }
+
+  /// Uses the HMAC width that reproduces [fromAddress]. Refuses a mismatch.
+  EthPrivateKey credentialsForAddress(
+    String mnemonic, {
+    required String fromAddress,
+    int accountIndex = 0,
+  }) {
+    final matched = HdDerivation.derivationMatchingAddress(
+      mnemonic: mnemonic,
+      network: AssetNetwork.ethereum,
+      address: fromAddress,
+      accountIndex: accountIndex,
+    );
+    return credentialsFromMnemonic(mnemonic, accountIndex: accountIndex, derivation: matched);
   }
 
   String addressFromMnemonic(String mnemonic, {int accountIndex = 0}) {
@@ -56,10 +73,12 @@ class EvmLocalSigner {
     required String mnemonic,
     required String typedDataJson,
     int accountIndex = 0,
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
     final keyBytes = HdDerivation.deriveEvmPrivateKey(
       mnemonic: mnemonic,
       accountIndex: accountIndex,
+      derivation: derivation,
     );
     final privateKeyHex = hex.encode(keyBytes);
     return EthSigUtil.signTypedData(
@@ -113,6 +132,8 @@ class EvmLocalSigner {
     required int chainId,
     int gasLimit = 21000,
     int accountIndex = 0,
+    String? fromAddress,
+    SecpDerivation derivation = SecpDerivation.bip32,
   }) {
     if (EvmTestnetBroadcast.mainnetChainIds.contains(chainId)) {
       throw StateError('Refusing to sign a mainnet chain id.');
@@ -120,7 +141,13 @@ class EvmLocalSigner {
     if (!EvmTestnetBroadcast.allowlistedTestnetChainIds.contains(chainId)) {
       throw StateError('Refusing to sign an unknown chain id.');
     }
-    final credentials = credentialsFromMnemonic(mnemonic, accountIndex: accountIndex);
+    final credentials = fromAddress == null || fromAddress.trim().isEmpty
+        ? credentialsFromMnemonic(mnemonic, accountIndex: accountIndex, derivation: derivation)
+        : credentialsForAddress(
+            mnemonic,
+            fromAddress: fromAddress,
+            accountIndex: accountIndex,
+          );
     // web3dart RLP encoding rejects null `data`; native transfers must use empty bytes.
     final tx = Transaction(
       to: EthereumAddress.fromHex(to),

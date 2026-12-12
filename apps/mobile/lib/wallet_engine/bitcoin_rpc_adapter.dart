@@ -51,6 +51,7 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
   WalletAddressRecord deriveAddress({
     required String mnemonic,
     required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) {
     return WalletAddressRecord(
       chain: chain,
@@ -58,6 +59,7 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
         mnemonic,
         AssetNetwork.bitcoin,
         index: accountIndex,
+        derivation: secpDerivation,
       ),
       derivationPath: WalletCrypto.derivationPathFor(
         AssetNetwork.bitcoin,
@@ -286,6 +288,7 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
   Future<String> signTransaction({
     required TransactionDraft draft,
     required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) async {
     _rejectUnsignedInputs(draft.unsignedPayload);
     if (!BitcoinTestnetBroadcast.enabledNow) {
@@ -321,6 +324,8 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
     const signer = BitcoinLocalSigner();
     final result = signer.signP2wpkhTransaction(
       mnemonic: mnemonic,
+      derivation: secpDerivation,
+      expectedAddress: draft.fromAddress,
       selection: selection,
       recipientAddress: draft.toAddress,
       changeAddress: draft.fromAddress,

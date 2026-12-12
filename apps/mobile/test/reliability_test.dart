@@ -381,8 +381,16 @@ class _FailingAdapter implements BlockchainAdapter {
   String get providerCode => _inner.providerCode;
 
   @override
-  WalletAddressRecord deriveAddress({required String mnemonic, required int accountIndex}) =>
-      _inner.deriveAddress(mnemonic: mnemonic, accountIndex: accountIndex);
+  WalletAddressRecord deriveAddress({
+    required String mnemonic,
+    required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
+  }) =>
+      _inner.deriveAddress(
+        mnemonic: mnemonic,
+        accountIndex: accountIndex,
+        secpDerivation: secpDerivation,
+      );
 
   @override
   Future<double> getBalance({
@@ -433,8 +441,13 @@ class _FailingAdapter implements BlockchainAdapter {
   Future<String> signTransaction({
     required TransactionDraft draft,
     required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) =>
-      _inner.signTransaction(draft: draft, mnemonic: mnemonic);
+      _inner.signTransaction(
+        draft: draft,
+        mnemonic: mnemonic,
+        secpDerivation: secpDerivation,
+      );
 
   @override
   Future<TransactionSubmissionResult> broadcast({

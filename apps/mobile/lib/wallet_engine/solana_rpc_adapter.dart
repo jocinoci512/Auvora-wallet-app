@@ -36,6 +36,7 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
   WalletAddressRecord deriveAddress({
     required String mnemonic,
     required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) {
     return WalletAddressRecord(
       chain: chain,
@@ -175,6 +176,7 @@ class SolanaRpcBlockchainAdapter implements BlockchainAdapter {
   Future<String> signTransaction({
     required TransactionDraft draft,
     required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
   }) async {
     if (!SolanaTestnetBroadcast.enabledNow) {
       return 'signed:${WalletCrypto.shortHash('${draft.fromAddress}:${draft.unsignedPayload}')}:local';

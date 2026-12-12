@@ -8,6 +8,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../account/vault_crypto.dart';
+import '../crypto/hd_derivation.dart';
 import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
 import '../release/network_env.dart';
@@ -251,7 +252,10 @@ class WalletController extends ChangeNotifier {
     if (wallet == null) {
       final legacyMnemonic = await _secure.read(key: _kMnemonic);
       if (legacyMnemonic != null && engine != null) {
-        wallet = await engine.importWallet(legacyMnemonic);
+        wallet = await engine.importWallet(
+          legacyMnemonic,
+          secpDerivation: SecpDerivation.legacyDigestLength,
+        );
         await _secure.delete(key: _kMnemonic);
       }
     }
@@ -449,7 +453,15 @@ class WalletController extends ChangeNotifier {
     notifyListeners();
     try {
       if (engine != null) {
-        wallet = await engine.importWallet(normalized, backupConfirmed: draftBackupConfirmed);
+        // Import keeps the HMAC used by wallets created through 3b09098.
+        // A wallet created in this flow uses standard BIP-32 and stamps it.
+        wallet = await engine.importWallet(
+          normalized,
+          backupConfirmed: draftBackupConfirmed,
+          secpDerivation: stage == AppStage.createVerify
+              ? SecpDerivation.bip32
+              : SecpDerivation.legacyDigestLength,
+        );
         address = wallet?.primaryAddress();
         // Keep signing session locked until passcode is set.
         engine.setSessionUnlocked(false);
@@ -606,6 +618,7 @@ class WalletController extends ChangeNotifier {
     for (final v in engine.vaults) {
       final mnemonic = await engine.keyStore.readMnemonic(walletId: v.walletId);
       if (mnemonic == null || mnemonic.isEmpty) continue;
+      final record = await engine.keyStore.readWallet(walletId: v.walletId);
       entries.add(
         VaultWalletEntry(
           walletId: v.walletId,
@@ -614,6 +627,7 @@ class WalletController extends ChangeNotifier {
           metadata: {
             'backupConfirmed': v.backupConfirmed,
             'createdAt': v.createdAt.toIso8601String(),
+            'secpDerivation': (record?.secpDerivation ?? SecpDerivation.legacyDigestLength).name,
           },
         ),
       );
@@ -635,6 +649,7 @@ class WalletController extends ChangeNotifier {
         phrase,
         backupConfirmed: entry.metadata?['backupConfirmed'] == true,
         name: (entry.label?.trim().isNotEmpty ?? false) ? entry.label!.trim() : 'Restored wallet',
+        secpDerivation: SecpDerivation.fromStored(entry.metadata?['secpDerivation']),
       );
       imported += 1;
     }
