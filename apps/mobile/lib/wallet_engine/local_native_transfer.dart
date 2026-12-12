@@ -1,0 +1,111 @@
+import 'package:convert/convert.dart';
+
+import '../connections/evm_local_signer.dart';
+import 'evm_json_rpc.dart';
+import 'evm_receipt_confirmer.dart';
+import 'evm_testnet_broadcast.dart';
+import 'transfer_intent_store.dart';
+
+/// Native-value transfer on the isolated Anvil chain, recorded in the journal.
+///
+/// The signed bytes are sent once and are not returned. A recorded intent
+/// cannot be broadcast again.
+class LocalNativeTransfer {
+  LocalNativeTransfer({EvmJsonRpcClient? rpc, EvmLocalSigner? signer})
+      : _rpc = rpc ?? EvmJsonRpcClient(),
+        _signer = signer ?? const EvmLocalSigner();
+
+  final EvmJsonRpcClient _rpc;
+  final EvmLocalSigner _signer;
+
+  static void assertIsolated({required String rpcUrl, required int chainId}) {
+    if (EvmTestnetBroadcast.mainnetChainIds.contains(chainId) || chainId != 31337) {
+      throw StateError('Refusing to broadcast outside the local test chain.');
+    }
+    final host = Uri.tryParse(rpcUrl)?.host.toLowerCase() ?? '';
+    if (host != '127.0.0.1' && host != 'localhost') {
+      throw StateError('Refusing to broadcast outside the local test chain.');
+    }
+  }
+
+  Future<({String hash, BigInt feeWei, TransferIntent intent})> send({
+    required TransferIntentStore journal,
+    required String intentId,
+    required String rpcUrl,
+    required int chainId,
+    required String mnemonic,
+    required String fromAddress,
+    required String to,
+    required BigInt valueWei,
+  }) async {
+    assertIsolated(rpcUrl: rpcUrl, chainId: chainId);
+    if (valueWei <= BigInt.zero) {
+      throw StateError('Enter an amount greater than zero. Nothing was signed.');
+    }
+    final existing = await journal.read(intentId);
+    if (existing != null && existing.blocksAnotherBroadcast) {
+      throw StateError('This transfer is already recorded. It was not submitted again.');
+    }
+    final nonce = await _rpc.ethGetTransactionCount(rpcUrl, fromAddress);
+    final gasPrice = await _rpc.ethGasPrice(rpcUrl);
+    const gasLimit = 21000;
+    final quotedFee = gasPrice * BigInt.from(gasLimit);
+    var intent = await journal.save(
+      TransferIntent(
+        intentId: intentId,
+        walletAddress: fromAddress,
+        network: 'ethereum',
+        asset: 'ETH',
+        destination: to,
+        amountMinor: valueWei.toString(),
+        feeMinor: quotedFee.toString(),
+        feeLive: true,
+        state: TransferIntentState.signed,
+        networkIdentity: 'chain:$chainId',
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final signed = _signer.signLegacyNativeTransfer(
+      mnemonic: mnemonic,
+      fromAddress: fromAddress,
+      to: to,
+      valueWei: valueWei,
+      nonce: nonce,
+      gasPriceWei: gasPrice,
+      chainId: chainId,
+      gasLimit: gasLimit,
+    );
+    final hash = await _rpc.ethSendRawTransaction(rpcUrl, '0x${hex.encode(signed)}');
+    intent = await journal.save(
+      intent.copyWith(
+        state: TransferIntentState.submitted,
+        chainReference: hash,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final receipt = await _confirmedReceipt(rpcUrl, hash);
+    final feeWei = receipt.gasUsed * receipt.effectiveGasPrice;
+    intent = await journal.save(
+      intent.copyWith(
+        state: TransferIntentState.confirmed,
+        feeMinor: feeWei.toString(),
+        feeLive: true,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    return (hash: hash, feeWei: feeWei, intent: intent);
+  }
+
+  Future<EvmTransactionReceipt> _confirmedReceipt(String rpcUrl, String hash) async {
+    for (var attempt = 0; attempt < 8; attempt++) {
+      final raw = await _rpc.ethGetTransactionReceiptRaw(rpcUrl, hash);
+      if (raw != null) {
+        final receipt = EvmReceiptConfirmer.parseReceipt(raw);
+        if (receipt != null && receipt.success) return receipt;
+        throw StateError('The local transfer failed on chain. It was not submitted again.');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+    throw StateError('The local transfer was not confirmed.');
+  }
+}
