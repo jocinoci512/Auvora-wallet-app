@@ -57,11 +57,12 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
           return series;
         },
       );
-      if (!mounted || !result.current || result.range != _range) return;
+      final loaded = result;
+      if (!mounted || !loaded.current || loaded.range != _range) return;
       setState(() {
-        _chartLive = result.series.length >= 2;
-        _series = _chartLive ? [for (final point in result.series) point.close] : const [];
-        _times = _chartLive ? [for (final point in result.series) point.at] : const [];
+        _chartLive = loaded.series.length >= 2;
+        _series = _chartLive ? [for (final point in loaded.series) point.close] : const [];
+        _times = _chartLive ? [for (final point in loaded.series) point.at] : const [];
       });
     } finally {
       if (mounted && result?.current != false) setState(() => _loadingChart = false);
