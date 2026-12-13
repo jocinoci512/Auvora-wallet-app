@@ -120,7 +120,7 @@ jobs:
       - name: Test QA Send screen
         # Compiles only this screen test with the QA package defines. The main suite stays on production defaults.
         run: |
-          flutter test --tags qa-send-screen --dart-define=AUVORA_QA_APP=true --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=AUVORA_QA_LOCAL_SOLANA=true --dart-define=TESTNET_BROADCAST_ENABLED=true test/send_flow_screen_presign_test.dart test/qa_funding_unlock_test.dart
+          flutter test --tags qa-send-screen --dart-define=AUVORA_QA_APP=true --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=AUVORA_QA_LOCAL_SOLANA=true --dart-define=TESTNET_BROADCAST_ENABLED=true test/send_flow_screen_presign_test.dart
           flutter test --dart-define=AUVORA_QA_APP=true --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=AUVORA_QA_LOCAL_SOLANA=true --dart-define=TESTNET_BROADCAST_ENABLED=true test/solana_live_fee_quote_test.dart
 
       - name: Establish CI Solana identity

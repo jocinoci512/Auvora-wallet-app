@@ -27,6 +27,15 @@ void main() {
       QaAppIdentity.isQaApp &&
       ReleaseConfig.canBroadcastTestnet;
 
+  test('QA testnet unlocks funding while mainnet broadcast stays off', () {
+    if (!QaAppIdentity.isQaApp || !ReleaseConfig.canBroadcastTestnet) {
+      markTestSkipped('QA funding unlock is compiled only with QA testnet defines.');
+      return;
+    }
+    expect(ReleaseConfig.liveBroadcastEnabled, isFalse);
+    expect(ReleaseConfig.allowFundingAddresses, isTrue);
+  }, tags: ['qa-send-screen']);
+
   testWidgets(
     'Send screen stops before signing when the install is not the QA package',
     (tester) async {
