@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../release/qa_app_identity.dart';
-import '../../release/release_config.dart';
+import '../../portfolio/models.dart';
+import '../../release/qa_disposable_wallet.dart';
 import '../../state/wallet_controller.dart';
 import '../widgets/passcode_entry.dart';
 
@@ -14,12 +14,12 @@ Future<bool> authenticateConnectionsAction(
   WalletController wallet, {
   required String reason,
 }) async {
-  // The QA app is already unlocked for this session. Production builds still
-  // require a fresh biometric or PIN for every approval.
-  if (QaAppIdentity.isQaApp &&
-      wallet.unlocked &&
-      ReleaseConfig.canBroadcastTestnet &&
-      !ReleaseConfig.liveBroadcastEnabled) {
+  // Only the designated disposable QA wallet may reuse an unlocked session.
+  // The Primary wallet and every production build still require a fresh check.
+  if (wallet.unlocked &&
+      QaDisposableWallet.allowsUnlockedSession(
+        wallet.addressFor(AssetNetwork.ethereum),
+      )) {
     return true;
   }
   if (wallet.biometricsEnabled) {

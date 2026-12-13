@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import 'bitcoin_testnet_broadcast.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
@@ -48,6 +49,9 @@ class BitcoinReceiptConfirmer {
     if (!BitcoinTestnetBroadcast.enabledNow || !isLiveBitcoinTxid(txid)) {
       return null;
     }
+    if (AuvoraQaBitcoinRegtest.isActive) {
+      return _pollRegtest(txid: txid, isCancelled: isCancelled);
+    }
 
     final urls = RpcEndpoints.urlsFor(ChainId.bitcoin);
     final baseUrl = urls.isNotEmpty
@@ -79,6 +83,59 @@ class BitcoinReceiptConfirmer {
         }
       } catch (_) {
         // Transient network error: continue polling
+      }
+      await Future<void>.delayed(pollInterval);
+    }
+    return null;
+  }
+
+  Future<BitcoinTransactionReceipt?> _pollRegtest({
+    required String txid,
+    bool Function()? isCancelled,
+  }) async {
+    final user = AuvoraQaBitcoinRegtest.rpcUser;
+    final password = AuvoraQaBitcoinRegtest.rpcPassword;
+    if (user.isEmpty || password.isEmpty) return null;
+    final deadline = DateTime.now().add(pollTimeout);
+    var attempts = 0;
+    while (DateTime.now().isBefore(deadline) && attempts < maxAttempts) {
+      if (isCancelled?.call() == true) return null;
+      attempts++;
+      try {
+        final response = await _http
+            .post(
+              Uri.parse(AuvoraQaBitcoinRegtest.rpcUrl),
+              headers: {
+                'content-type': 'application/json',
+                'authorization':
+                    'Basic ${base64Encode(utf8.encode('$user:$password'))}',
+              },
+              body: jsonEncode({
+                'jsonrpc': '1.0',
+                'id': 'auvora',
+                'method': 'getrawtransaction',
+                'params': [txid, true],
+              }),
+            )
+            .timeout(const Duration(seconds: 8));
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['result'] is Map) {
+          final result = Map<String, dynamic>.from(decoded['result'] as Map);
+          final confirmations = (result['confirmations'] as num?)?.toInt() ?? 0;
+          if (confirmations >= 1) {
+            final height = (result['blockheight'] as num?)?.toInt() ?? 0;
+            final fee = result['fee'];
+            final feeSat = fee is num ? (fee * 100000000).round() : 0;
+            return BitcoinTransactionReceipt(
+              success: true,
+              confirmations: confirmations,
+              blockHeight: height,
+              feeSatoshis: feeSat,
+            );
+          }
+        }
+      } catch (_) {
+        // Keep polling until the timeout. Do not treat a missing receipt as success.
       }
       await Future<void>.delayed(pollInterval);
     }

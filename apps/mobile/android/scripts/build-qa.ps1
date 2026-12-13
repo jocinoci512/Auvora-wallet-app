@@ -38,7 +38,10 @@ $DartDefines = @(
   'AUVORA_QA_BITCOIN_BROADCAST=true',
   'AUVORA_QA_BITCOIN_RPC_USER=auvora',
   'AUVORA_QA_BITCOIN_RPC_PASSWORD=auvora-regtest',
-  'AUVORA_QA_TRON_BROADCAST=true'
+  'AUVORA_QA_TRON_BROADCAST=true',
+  'AUVORA_QA_LOCAL_ERC20=0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0',
+  'AUVORA_QA_LOCAL_BEP20=0x5fbdb2315678afecb367f032d93f642f64180aa3',
+  'AUVORA_QA_LOCAL_POLYGON_USDC=0x5fbdb2315678afecb367f032d93f642f64180aa3'
   # Solana stays deferred: do not enable AUVORA_QA_LOCAL_SOLANA until validators are approved again.
 )
 

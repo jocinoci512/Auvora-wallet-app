@@ -16,6 +16,7 @@ import '../intelligence/intelligence_controller.dart';
 import '../intelligence/models.dart';
 import '../portfolio/models.dart';
 import '../portfolio/portfolio_controller.dart';
+import '../release/qa_disposable_wallet.dart';
 import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_local_erc20.dart';
 import '../release/auvora_qa_local_evm.dart';
@@ -102,6 +103,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   bool _submitting = false;
   String? _pinError;
   PortfolioTx? _result;
+  bool _submissionPreview = false;
   bool _doubleTapGuard = false;
   String? _transferIntentId;
   bool _offline = false;
@@ -349,6 +351,15 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       _pendingReviewId = null;
     }
     setState(() => _step = s);
+    if (s == _SendStep.asset) {
+      unawaited(
+        context.read<PortfolioController>().refresh(
+              _wallet.address,
+              soft: true,
+              accountAddresses: _wallet.networkAddresses,
+            ),
+      );
+    }
     if (s == _SendStep.amount || s == _SendStep.review || s == _SendStep.ready) {
       unawaited(_refreshLiveEvmFee());
       unawaited(_refreshLiveSolanaFee());
@@ -1856,7 +1867,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           style: TextStyle(color: AetherColors.muted, height: 1.45),
         ),
         const SizedBox(height: 16),
-        if (_isolatedQaSend(asset) && _wallet.unlocked)
+        if (_isolatedQaSend(asset) &&
+            _wallet.unlocked &&
+            QaDisposableWallet.allowsUnlockedSession(
+              _wallet.addressFor(AssetNetwork.ethereum),
+            ))
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: FilledButton(
@@ -2087,23 +2102,25 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
             : snap.assets;
         await _portfolio.applyLocalSnapshot(assets: nextAssets, prependTx: tx);
       }
-      if (ReleaseConfig.canBroadcastTestnet && EvmReceiptConfirmer.isLiveEvmTxHash(tx.hash)) {
-        unawaited(_portfolio.confirmLiveEvmTransaction(txId: tx.id));
-      } else if (ReleaseConfig.canBroadcastTestnet &&
-          SolanaReceiptConfirmer.isLiveSolanaSignature(tx.hash)) {
-        unawaited(_portfolio.confirmLiveSolanaTransaction(txId: tx.id));
-      } else if (ReleaseConfig.canBroadcastTestnet &&
-          BitcoinReceiptConfirmer.isLiveBitcoinTxid(tx.hash)) {
-        unawaited(_portfolio.confirmLiveBitcoinTransaction(txId: tx.id));
-      } else if (ReleaseConfig.canBroadcastTestnet &&
-          TronReceiptConfirmer.isLiveTronTxid(tx.hash)) {
-        unawaited(_portfolio.confirmLiveTronTransaction(txId: tx.id));
+      var recorded = tx;
+      if (!result.submission.preview && ReleaseConfig.canBroadcastTestnet) {
+        if (EvmReceiptConfirmer.isLiveEvmTxHash(tx.hash)) {
+          await _portfolio.confirmLiveEvmTransaction(txId: tx.id);
+        } else if (SolanaReceiptConfirmer.isLiveSolanaSignature(tx.hash)) {
+          await _portfolio.confirmLiveSolanaTransaction(txId: tx.id);
+        } else if (BitcoinReceiptConfirmer.isLiveBitcoinTxid(tx.hash)) {
+          await _portfolio.confirmLiveBitcoinTransaction(txId: tx.id);
+        } else if (TronReceiptConfirmer.isLiveTronTxid(tx.hash)) {
+          await _portfolio.confirmLiveTronTransaction(txId: tx.id);
+        }
+        recorded = _portfolio.txById(tx.id) ?? tx;
       }
       await _book.rememberRecipient(address: _toCtrl.text.trim(), network: asset.network);
       HapticFeedback.mediumImpact();
       if (!mounted) return;
       setState(() {
-        _result = tx;
+        _result = recorded;
+        _submissionPreview = result.submission.preview;
         _progress = _TxProgressPhase.recorded;
       });
       await Future<void>.delayed(reduce ? Duration.zero : const Duration(milliseconds: 500));
@@ -2231,6 +2248,86 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     );
   }
 
+  ({String title, String message, String referenceLabel, String banner, bool confirmed})
+      _transferOutcome(PortfolioTx tx) {
+    if (_submissionPreview || tx.status == TxStatus.preview) {
+      return (
+        title: 'Preview',
+        message: 'Nothing was signed or broadcast. Status: ${tx.status.label}.',
+        referenceLabel: 'Preview reference',
+        banner: 'This transfer was not sent to a public network.',
+        confirmed: false,
+      );
+    }
+    final network = AuvoraNetworkEnv.displayName(tx.network);
+    final verified = tx.confirmedAt != null || (tx.blockNumber != null && tx.blockNumber! > 0);
+    switch (tx.status) {
+      case TxStatus.completed:
+        if (!verified) {
+          return (
+            title: 'Submitted',
+            message:
+                'The transfer is recorded on this device. A receipt has not confirmed it on $network.',
+            referenceLabel: 'Transaction',
+            banner: 'Not confirmed. Public mainnet stays off.',
+            confirmed: false,
+          );
+        }
+        return (
+          title: 'Confirmed',
+          message:
+              'A verified receipt accepted this transfer on $network. Public mainnet stays off.',
+          referenceLabel: 'Transaction',
+          banner: 'Confirmed on the isolated test network only.',
+          confirmed: true,
+        );
+      case TxStatus.confirming:
+        return (
+          title: 'Pending',
+          message: 'Waiting for a verified receipt on $network. This is not confirmed.',
+          referenceLabel: 'Transaction',
+          banner: 'Pending. A receipt has not confirmed this transfer.',
+          confirmed: false,
+        );
+      case TxStatus.pending:
+        return (
+          title: 'Submitted',
+          message:
+              'This device signed and submitted the transfer on $network. It is not confirmed yet.',
+          referenceLabel: 'Transaction',
+          banner: 'Submitted. Waiting for a receipt. This is not confirmed.',
+          confirmed: false,
+        );
+      case TxStatus.failed:
+        return (
+          title: 'Failed',
+          message: 'The network did not accept this transfer. Nothing further was broadcast.',
+          referenceLabel: 'Transaction',
+          banner: 'Failed. The receipt did not succeed.',
+          confirmed: false,
+        );
+      case TxStatus.unknown:
+        return (
+          title: 'Unknown',
+          message:
+              'This device does not know whether $network accepted the transfer. It was not submitted again.',
+          referenceLabel: 'Reference',
+          banner: 'Unknown. Do not treat this as confirmed.',
+          confirmed: false,
+        );
+      case TxStatus.cancelled:
+      case TxStatus.expired:
+      case TxStatus.preview:
+        return (
+          title: tx.status.label,
+          message: 'This transfer did not complete. Status: ${tx.status.label}.',
+          referenceLabel: 'Reference',
+          banner: 'Not confirmed.',
+          confirmed: false,
+        );
+    }
+  }
+
   Widget _doneStep() {
     if (_pendingReviewId != null) {
       return ListView(
@@ -2274,36 +2371,29 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     }
     final tx = _result!;
     final asset = _asset!;
-    final submitted = !tx.hash.startsWith('preview:');
+    final outcome = _transferOutcome(tx);
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
       children: [
         const Icon(Icons.check_circle_outline_rounded, size: 48, color: Color(0xFF067647)),
         const SizedBox(height: 12),
-        Text(
-          submitted ? 'Transfer submitted' : 'Transfer preview recorded',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        Text(outcome.title, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text(
-          submitted
-              ? 'This device signed and submitted the transfer on ${AuvoraNetworkEnv.displayName(asset.network)}. Public mainnet stays off. Status: ${tx.status.label}.'
-              : 'This is a preview on this device — not a live network broadcast. Status: ${tx.status.label}.',
+          outcome.message,
           style: const TextStyle(color: AetherColors.muted, height: 1.45),
         ),
         const SizedBox(height: 16),
         _kv('Amount', '${tx.amount} ${asset.ticker}'),
         _kv('To', tx.to),
         _kv('Network', AuvoraNetworkEnv.displayName(asset.network)),
-        Text(submitted ? 'Transaction' : 'Preview reference', style: const TextStyle(color: AetherColors.muted)),
+        Text(outcome.referenceLabel, style: const TextStyle(color: AetherColors.muted)),
         const SizedBox(height: 4),
         SelectableText(tx.hash, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 12),
         SoftBanner(
-          tone: BannerTone.warn,
-          message: submitted
-              ? 'Confirmed on the isolated test network only. It was not sent to a public mainnet.'
-              : 'This transfer was not sent to a public network. Sending will be available in a later release.',
+          tone: outcome.confirmed ? BannerTone.info : BannerTone.warn,
+          message: outcome.banner,
         ),
         if (context.watch<IntelligenceController>().pendingTip case final tip?) ...[
           const SizedBox(height: 12),

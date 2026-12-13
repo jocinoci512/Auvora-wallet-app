@@ -66,15 +66,17 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
   }) async {
     if (assetSymbol.toUpperCase() != chain.nativeTicker.toUpperCase()) {
-      if (AuvoraQaLocalErc20.isActive &&
-          chain == ChainId.ethereum &&
-          assetSymbol.toUpperCase() == 'USDT') {
+      final localToken = AuvoraQaLocalErc20.lookup(
+        network: chain.assetNetwork,
+        ticker: assetSymbol,
+      );
+      if (localToken != null) {
         final minor = await _rpc.getTokenBalance(
           chain: chain,
           holder: address.address,
-          contract: AuvoraQaLocalErc20.contract,
+          contract: localToken.contract,
         );
-        return double.parse(formatTokenUnits(minor, AuvoraQaLocalErc20.decimals));
+        return double.parse(formatTokenUnits(minor, localToken.decimals));
       }
       final token = verifiedEvmToken(chainKey: _catalogChain(chain), symbol: assetSymbol);
       if (token == null || token.contractOrMint.startsWith('preview-')) {

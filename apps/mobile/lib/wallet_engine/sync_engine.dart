@@ -8,8 +8,10 @@ import '../portfolio/portfolio_progress.dart';
 import '../reliability/cache_store.dart';
 import '../reliability/retry.dart';
 import '../reliability/startup_timing.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_erc20.dart';
+import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import 'asset_registry.dart';
@@ -396,6 +398,20 @@ class SyncEngine {
     return snap;
   }
 
+  bool _isolatedTestNative(ChainId chain, String symbol) {
+    final ticker = symbol.toUpperCase();
+    if (AuvoraQaBitcoinRegtest.isActive &&
+        chain == ChainId.bitcoin &&
+        ticker == 'BTC') {
+      return true;
+    }
+    if (!AuvoraQaLocalEvm.isActive) return false;
+    if (chain == ChainId.ethereum && ticker == 'ETH') return true;
+    if (chain == ChainId.bnbSmartChain && ticker == 'BNB') return true;
+    if (chain == ChainId.polygon && (ticker == 'POL' || ticker == 'MATIC')) return true;
+    return false;
+  }
+
   Future<({
     int rpcRequests,
     int rpcFailures,
@@ -431,10 +447,13 @@ class SyncEngine {
     final localTestSol = AuvoraQaLocalSolana.isActive &&
         chain == ChainId.solana &&
         asset.symbol.toUpperCase() == 'SOL';
-    final localTestUsdt = AuvoraQaLocalErc20.isActive &&
-        chain == ChainId.ethereum &&
-        asset.symbol.toUpperCase() == 'USDT';
-    final excludedValue = localTestSol || localTestUsdt;
+    final localTestUsdt = AuvoraQaLocalErc20.lookup(
+          network: chain.assetNetwork,
+          ticker: asset.symbol,
+        ) !=
+        null;
+    final localIsolatedNative = _isolatedTestNative(chain, asset.symbol);
+    final excludedValue = localTestSol || localTestUsdt || localIsolatedNative;
     final mainnetTokenRead = !localTestSol &&
         !localTestUsdt &&
         asset.contractAddress != null &&
@@ -445,7 +464,9 @@ class SyncEngine {
         ? 'Solana (local test)'
         : localTestUsdt
             ? 'USDT (local test)'
-            : mainnetTokenRead
+            : localIsolatedNative
+                ? '${asset.displayName} (isolated test)'
+                : mainnetTokenRead
                 ? '${asset.displayName} · mainnet read'
                 : asset.displayName;
     final holdingPrice = excludedValue ? 0.0 : quote.priceUsd;

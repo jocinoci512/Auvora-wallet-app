@@ -11,22 +11,44 @@ abstract final class AuvoraQaLocalErc20 {
     defaultValue: '',
   );
 
+  static const String bscContract = String.fromEnvironment(
+    'AUVORA_QA_LOCAL_BEP20',
+    defaultValue: '',
+  );
+
+  static const String polygonContract = String.fromEnvironment(
+    'AUVORA_QA_LOCAL_POLYGON_USDC',
+    defaultValue: '',
+  );
+
   static const int decimals = 6;
 
   static const String officialEthereumUsdt = '0xdac17f958d2ee523a2206206994597c13d831ec7';
 
-  static bool get isActive {
-    if (!AuvoraQaLocalEvm.isActive) return false;
-    final value = contract.trim();
-    if (!value.startsWith('0x') || value.length != 42) return false;
-    return value.toLowerCase() != officialEthereumUsdt;
+  static bool _usable(String value) {
+    final trimmed = value.trim();
+    if (!trimmed.startsWith('0x') || trimmed.length != 42) return false;
+    return trimmed.toLowerCase() != officialEthereumUsdt;
   }
 
-  static ({String contract, int decimals})? forAsset(AssetHolding asset) {
-    if (!isActive) return null;
-    if (asset.network != AssetNetwork.ethereum || asset.ticker.toUpperCase() != 'USDT') {
-      return null;
-    }
-    return (contract: contract.trim(), decimals: decimals);
+  static bool get isActive => AuvoraQaLocalEvm.isActive && _usable(contract);
+
+  static ({String contract, int decimals})? lookup({
+    required AssetNetwork network,
+    required String ticker,
+  }) {
+    if (!AuvoraQaLocalEvm.isActive) return null;
+    final symbol = ticker.toUpperCase();
+    final selected = switch (network) {
+      AssetNetwork.ethereum when symbol == 'USDT' => contract,
+      AssetNetwork.bnbSmartChain when symbol == 'USDT' => bscContract,
+      AssetNetwork.polygon when symbol == 'USDC' => polygonContract,
+      _ => '',
+    };
+    if (!_usable(selected)) return null;
+    return (contract: selected.trim(), decimals: decimals);
   }
+
+  static ({String contract, int decimals})? forAsset(AssetHolding asset) =>
+      lookup(network: asset.network, ticker: asset.ticker);
 }
