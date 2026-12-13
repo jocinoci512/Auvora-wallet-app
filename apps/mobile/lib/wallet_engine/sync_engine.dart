@@ -6,6 +6,7 @@ import '../portfolio/models.dart';
 import '../reliability/cache_store.dart';
 import '../reliability/retry.dart';
 import '../reliability/startup_timing.dart';
+import '../release/auvora_qa_local_erc20.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import 'asset_registry.dart';
@@ -325,6 +326,121 @@ class SyncEngine {
   }
 
   Future<({
+    int rpcRequests,
+    int rpcFailures,
+    bool nativeFailed,
+    AssetHolding holding,
+  })> _loadChainAsset({
+    required AssetDefinition asset,
+    required ChainId chain,
+    required WalletAddressRecord address,
+    required BlockchainAdapter adapter,
+    required Map<String, AssetHolding> priorById,
+    required Map<String, PricePoint> quotes,
+    required void Function() onRetry,
+  }) async {
+    final holdingId = _assetRegistry.holdingId(asset, chain);
+    final priorHolding = priorById[holdingId] ?? () {
+      for (final candidate in priorById.values) {
+        if (candidate.ticker == asset.symbol && candidate.network == chain.assetNetwork) {
+          return candidate;
+        }
+      }
+      return null;
+    }();
+    final quote = quotes[asset.symbol] ??
+        PricePoint(
+          symbol: asset.symbol,
+          priceUsd: 0,
+          change24hPct: 0,
+          sparkline7d: const [0, 0, 0, 0, 0, 0, 0],
+          updatedAt: DateTime.now(),
+          stale: true,
+        );
+    final localTestSol = AuvoraQaLocalSolana.isActive &&
+        chain == ChainId.solana &&
+        asset.symbol.toUpperCase() == 'SOL';
+    final localTestUsdt = AuvoraQaLocalErc20.isActive &&
+        chain == ChainId.ethereum &&
+        asset.symbol.toUpperCase() == 'USDT';
+    final excludedValue = localTestSol || localTestUsdt;
+    final mainnetTokenRead = !localTestSol &&
+        !localTestUsdt &&
+        asset.contractAddress != null &&
+        !asset.contractAddress!.startsWith('preview-') &&
+        ((AuvoraQaLocalSolana.isActive && chain == ChainId.solana) ||
+            (AuvoraNetworkEnv.isTestnet && chain == ChainId.tron));
+    final holdingName = localTestSol
+        ? 'Solana (local test)'
+        : localTestUsdt
+            ? 'USDT (local test)'
+            : mainnetTokenRead
+                ? '${asset.displayName} · mainnet read'
+                : asset.displayName;
+    final holdingPrice = excludedValue ? 0.0 : quote.priceUsd;
+    final holdingChange = excludedValue ? 0.0 : quote.change24hPct;
+    try {
+      final balance = await withRetry(
+        () => adapter.getBalance(address: address, assetSymbol: asset.symbol),
+        maxAttempts: 2,
+        retryIf: (error) {
+          final text = error.toString();
+          if (error is ArgumentError) return false;
+          return !text.contains('not available') && !text.contains('does not support');
+        },
+        onRetry: (_, __) => onRetry(),
+      );
+      return (
+        rpcRequests: 1,
+        rpcFailures: 0,
+        nativeFailed: false,
+        holding: AssetHolding(
+          id: holdingId,
+          name: holdingName,
+          ticker: asset.symbol,
+          network: chain.assetNetwork,
+          balance: balance,
+          priceUsd: holdingPrice,
+          change24hPct: holdingChange,
+          marketValueExcluded: excludedValue,
+          color: _colorFor(chain),
+          sparkline: quote.sparkline7d,
+          balanceUnavailable: false,
+        ),
+      );
+    } catch (_) {
+      final native = asset.symbol.toUpperCase() == chain.nativeTicker.toUpperCase();
+      final holding = priorHolding != null
+          ? priorHolding.copyWith(
+              name: holdingName,
+              priceUsd: holdingPrice,
+              change24hPct: holdingChange,
+              marketValueExcluded: excludedValue,
+              balanceUnavailable: true,
+            )
+          : AssetHolding(
+              id: holdingId,
+              name: holdingName,
+              ticker: asset.symbol,
+              network: chain.assetNetwork,
+              balance: 0,
+              priceUsd: holdingPrice,
+              change24hPct: holdingChange,
+              marketValueExcluded: excludedValue,
+              color: _colorFor(chain),
+              sparkline: quote.sparkline7d,
+              balanceUnavailable: true,
+            );
+      return (
+        rpcRequests: 0,
+        rpcFailures: 1,
+        nativeFailed: native,
+        holding: holding,
+      );
+    }
+  }
+
+  Future<({
     String chainKey,
     bool failed,
     int rpcRequests,
@@ -345,123 +461,27 @@ class SyncEngine {
         if (a.network == chain.assetNetwork) a.id: a,
     };
 
+    final loaded = await Future.wait([
+      for (final asset in defs)
+        _loadChainAsset(
+          asset: asset,
+          chain: chain,
+          address: address,
+          adapter: adapter,
+          priorById: priorById,
+          quotes: quotes,
+          onRetry: onRetry,
+        ),
+    ]);
     var rpcRequests = 0;
     var rpcFailures = 0;
     var nativeFailed = false;
     final chainAssets = <AssetHolding>[];
-
-    for (final asset in defs) {
-      final holdingId = _assetRegistry.holdingId(asset, chain);
-      final priorHolding = priorById[holdingId] ?? () {
-        for (final a in priorById.values) {
-          if (a.ticker == asset.symbol && a.network == chain.assetNetwork) return a;
-        }
-        return null;
-      }();
-      final quote = quotes[asset.symbol] ??
-          PricePoint(
-            symbol: asset.symbol,
-            priceUsd: 0,
-            change24hPct: 0,
-            sparkline7d: const [0, 0, 0, 0, 0, 0, 0],
-            updatedAt: DateTime.now(),
-            stale: true,
-          );
-
-      final localTestSol = AuvoraQaLocalSolana.isActive &&
-          chain == ChainId.solana &&
-          asset.symbol.toUpperCase() == 'SOL';
-      final mainnetTokenRead = !localTestSol &&
-          asset.contractAddress != null &&
-          !asset.contractAddress!.startsWith('preview-') &&
-          ((AuvoraQaLocalSolana.isActive && chain == ChainId.solana) ||
-              (AuvoraNetworkEnv.isTestnet && chain == ChainId.tron));
-      final holdingName = localTestSol
-          ? 'Solana (local test)'
-          : mainnetTokenRead
-              ? '${asset.displayName} · mainnet read'
-              : asset.displayName;
-      final holdingPrice = localTestSol ? 0.0 : quote.priceUsd;
-      final holdingChange = localTestSol ? 0.0 : quote.change24hPct;
-
-      try {
-        final balance = await withRetry(
-          () => adapter.getBalance(address: address, assetSymbol: asset.symbol),
-          maxAttempts: 2,
-          // Unsupported token paths throw before any network call. Retrying
-          // them only delays sync. Transient RPC errors still retry once.
-          retryIf: (error) {
-            final text = error.toString();
-            if (error is ArgumentError) return false;
-            return !text.contains('not available') && !text.contains('does not support');
-          },
-          onRetry: (_, __) => onRetry(),
-        );
-        rpcRequests += 1;
-        chainAssets.add(
-          AssetHolding(
-            id: holdingId,
-            name: holdingName,
-            ticker: asset.symbol,
-            network: chain.assetNetwork,
-            balance: balance,
-            priceUsd: holdingPrice,
-            change24hPct: holdingChange,
-            marketValueExcluded: localTestSol,
-            color: _colorFor(chain),
-            sparkline: quote.sparkline7d,
-            balanceUnavailable: false,
-          ),
-        );
-      } catch (_) {
-        rpcFailures += 1;
-        if (asset.symbol.toUpperCase() == chain.nativeTicker.toUpperCase()) {
-          nativeFailed = true;
-        }
-        // Preserve last known balance — never invent a confirmed zero on RPC failure.
-        if (priorHolding != null) {
-          chainAssets.add(
-            priorHolding.copyWith(
-              name: holdingName,
-              priceUsd: holdingPrice,
-              change24hPct: holdingChange,
-              marketValueExcluded: localTestSol,
-              balanceUnavailable: true,
-            ),
-          );
-        } else if (asset.symbol.toUpperCase() == chain.nativeTicker.toUpperCase()) {
-          chainAssets.add(
-            AssetHolding(
-              id: holdingId,
-              name: holdingName,
-              ticker: asset.symbol,
-              network: chain.assetNetwork,
-              balance: 0,
-              priceUsd: holdingPrice,
-              change24hPct: holdingChange,
-              marketValueExcluded: localTestSol,
-              color: _colorFor(chain),
-              sparkline: quote.sparkline7d,
-              balanceUnavailable: true,
-            ),
-          );
-        } else {
-          chainAssets.add(
-            AssetHolding(
-              id: holdingId,
-              name: holdingName,
-              ticker: asset.symbol,
-              network: chain.assetNetwork,
-              balance: 0,
-              priceUsd: holdingPrice,
-              change24hPct: holdingChange,
-              color: _colorFor(chain),
-              sparkline: quote.sparkline7d,
-              balanceUnavailable: true,
-            ),
-          );
-        }
-      }
+    for (final item in loaded) {
+      rpcRequests += item.rpcRequests;
+      rpcFailures += item.rpcFailures;
+      if (item.nativeFailed) nativeFailed = true;
+      chainAssets.add(item.holding);
     }
 
     List<PortfolioTx> history = const [];

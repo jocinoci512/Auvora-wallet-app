@@ -17,6 +17,7 @@ import '../intelligence/models.dart';
 import '../portfolio/models.dart';
 import '../portfolio/portfolio_controller.dart';
 import '../release/auvora_qa_local_evm.dart';
+import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import '../release/qa_app_identity.dart';
@@ -31,6 +32,7 @@ import '../transfer/address_validation.dart';
 import '../transfer/domain_resolution.dart';
 import '../transfer/customer_transfer_status.dart';
 import '../transfer/large_transfer_policy.dart';
+import '../transfer/live_quote_key.dart';
 import '../transfer/local_qa_transfer_display.dart';
 import '../transfer/transfer_prepare_client.dart';
 import '../engine/quote_engine.dart';
@@ -106,6 +108,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   FeeEstimate? _liveEvmFee;
   /// Live Local Solana QA fee (null until fetched / non-Solana-QA).
   FeeEstimate? _liveSolanaFee;
+  LiveQuoteKey? _liveSolanaQuoteKey;
+  int _feeGeneration = 0;
   bool _feeRefreshing = false;
   bool _feeRefreshQueued = false;
   String? _resolvedFromName;
@@ -328,9 +332,35 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         AuvoraQaLocalSolana.isActive;
   }
 
+  LiveQuoteKey _quoteKeyFor(AssetHolding asset) {
+    return LiveQuoteKey(
+      amountText: _amountCtrl.text.trim(),
+      recipient: _toCtrl.text.trim(),
+      assetId: asset.id,
+      networkName: asset.network.name,
+    );
+  }
+
+  FeeEstimate? get _acceptedLiveSolanaFee {
+    final asset = _asset;
+    final quoted = _liveSolanaQuoteKey;
+    final fee = _liveSolanaFee;
+    if (asset == null || quoted == null || fee == null) return null;
+    if (!quoted.matches(_quoteKeyFor(asset))) return null;
+    return fee;
+  }
+
+  bool get _solanaFeeReady {
+    final fee = _acceptedLiveSolanaFee;
+    return fee != null && fee.isLive && !fee.rpcUnavailable;
+  }
+
   FeeEstimate _feeFor(AssetHolding asset) {
     if (_usesLiveEvmFee && _liveEvmFee != null) return _liveEvmFee!;
-    if (_usesLiveSolanaFee && _liveSolanaFee != null) return _liveSolanaFee!;
+    if (_usesLiveSolanaFee) {
+      final accepted = _acceptedLiveSolanaFee;
+      if (accepted != null) return accepted;
+    }
     return estimateFee(asset: asset, amount: _parsedAmount(asset), speed: _feeSpeed);
   }
 
@@ -348,6 +378,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     final asset = _asset!;
     final from = _wallet.addressFor(asset.network) ?? _wallet.address;
     if (from == null || from.isEmpty) return;
+    final generation = ++_feeGeneration;
+    final quotedFor = _quoteKeyFor(asset);
     setState(() => _feeRefreshing = true);
     try {
       final layer = context.read<BlockchainLayer>();
@@ -356,18 +388,20 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       final estimate = adapter is SolanaRpcBlockchainAdapter
           ? await adapter.quoteLiveLocalFee(
               fromAddress: from,
-              toAddress: _toCtrl.text.trim(),
+              toAddress: quotedFor.recipient,
               amount: _parsedAmount(asset),
-              amountText: _amountCtrl.text,
+              amountText: quotedFor.amountText,
             )
           : await adapter.estimateFee(
               from: WalletAddressRecord(chain: chain, address: from, derivationPath: 'preview'),
               assetSymbol: asset.ticker,
               amount: _parsedAmount(asset),
             );
-      if (!mounted) return;
+      if (!mounted || generation != _feeGeneration) return;
+      final currentAsset = _asset;
+      if (currentAsset == null || !quotedFor.matches(_quoteKeyFor(currentAsset))) return;
       setState(() {
-        _feeRefreshing = false;
+        _liveSolanaQuoteKey = quotedFor;
         _liveSolanaFee = FeeEstimate(
           feeCrypto: estimate.networkFee,
           feeUsd: 0,
@@ -379,9 +413,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         );
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _feeGeneration) return;
+      final currentAsset = _asset;
+      if (currentAsset == null || !quotedFor.matches(_quoteKeyFor(currentAsset))) return;
       setState(() {
-        _feeRefreshing = false;
+        _liveSolanaQuoteKey = quotedFor;
         _liveSolanaFee = FeeEstimate(
           feeCrypto: 0,
           feeUsd: 0,
@@ -393,6 +429,9 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         );
       });
     } finally {
+      if (mounted && generation == _feeGeneration) {
+        setState(() => _feeRefreshing = false);
+      }
       if (_feeRefreshQueued && mounted) {
         _feeRefreshQueued = false;
         unawaited(_refreshLiveSolanaFee());
@@ -542,12 +581,21 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                     child: _StepDots(index: _stepIndex, total: total, animate: !reduce),
                   ),
-                  if (SolanaTestnetBroadcast.enabledNow && AuvoraQaLocalSolana.isActive)
+                  if (SolanaTestnetBroadcast.enabledNow && AuvoraQaIsolatedSolana.isActive)
                     const Padding(
                       padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
                       child: SoftBanner(
                         tone: BannerTone.info,
-                        message: 'Isolated Solana QA · no real value · mainnet OFF',
+                        message:
+                            'Isolated Solana QA on port 8898 · no real value · preserved ledger is not used · mainnet OFF',
+                      ),
+                    )
+                  else if (SolanaTestnetBroadcast.enabledNow && AuvoraQaLocalSolana.isActive)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: SoftBanner(
+                        tone: BannerTone.info,
+                        message: 'Local Solana QA on port 8899 · no real value · mainnet OFF',
                       ),
                     )
                   else if (SolanaTestnetBroadcast.enabledNow)
@@ -1327,10 +1375,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                       (_liveEvmFee == null ||
                           _liveEvmFee!.rpcUnavailable ||
                           !_liveEvmFee!.isLive)) &&
-                  !(_usesLiveSolanaFee &&
-                      (_liveSolanaFee == null ||
-                          _liveSolanaFee!.rpcUnavailable ||
-                          !_liveSolanaFee!.isLive))
+                  !(_usesLiveSolanaFee && !_solanaFeeReady)
               ? () => _prepareFromReview()
               : null,
           child: Text(_submitting ? 'Checking…' : 'Continue'),
@@ -1404,10 +1449,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         FilledButton(
           onPressed: _wallet.hasPin &&
                   !(_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) &&
-                  !(_usesLiveSolanaFee &&
-                      (_liveSolanaFee == null ||
-                          _liveSolanaFee!.rpcUnavailable ||
-                          !_liveSolanaFee!.isLive))
+                  !(_usesLiveSolanaFee && !_solanaFeeReady)
               ? () async {
                   await _refreshLiveEvmFee();
                   await _refreshLiveSolanaFee();
@@ -1421,10 +1463,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                     );
                     return;
                   }
-                  if (_usesLiveSolanaFee &&
-                      (_liveSolanaFee == null ||
-                          _liveSolanaFee!.rpcUnavailable ||
-                          !_liveSolanaFee!.isLive)) {
+                  if (_usesLiveSolanaFee && !_solanaFeeReady) {
                     _showBlocked(
                       SendFailureReport.preSign(
                         stage: SendFailureStage.feeUnavailable,
@@ -1813,10 +1852,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         );
         return;
       }
-      if (_usesLiveSolanaFee &&
-          (_liveSolanaFee == null ||
-              _liveSolanaFee!.rpcUnavailable ||
-              !_liveSolanaFee!.isLive)) {
+      if (_usesLiveSolanaFee && !_solanaFeeReady) {
         _showBlocked(
           SendFailureReport.preSign(
             stage: SendFailureStage.feeUnavailable,

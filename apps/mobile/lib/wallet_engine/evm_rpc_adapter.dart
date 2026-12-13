@@ -3,6 +3,7 @@ import 'package:convert/convert.dart';
 import '../connections/evm_local_signer.dart';
 import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
+import '../release/auvora_qa_local_erc20.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/network_env.dart';
 import '../release/release_config.dart';
@@ -65,6 +66,16 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
     required String assetSymbol,
   }) async {
     if (assetSymbol.toUpperCase() != chain.nativeTicker.toUpperCase()) {
+      if (AuvoraQaLocalErc20.isActive &&
+          chain == ChainId.ethereum &&
+          assetSymbol.toUpperCase() == 'USDT') {
+        final minor = await _rpc.getTokenBalance(
+          chain: chain,
+          holder: address.address,
+          contract: AuvoraQaLocalErc20.contract,
+        );
+        return double.parse(formatTokenUnits(minor, AuvoraQaLocalErc20.decimals));
+      }
       final token = verifiedEvmToken(chainKey: _catalogChain(chain), symbol: assetSymbol);
       if (token == null || token.contractOrMint.startsWith('preview-')) {
         throw RpcBalanceException(
