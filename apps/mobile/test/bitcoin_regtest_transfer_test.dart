@@ -83,6 +83,24 @@ void main() {
       final feeSat = (result.tx.fee! * 100000000).round();
 
       await _rpc(user, password, 'generatetoaddress', [1, miner]);
+      final decoded = await _rpc(user, password, 'getrawtransaction', [
+        result.submission.hash,
+        true,
+      ]);
+      expect(decoded, isA<Map>());
+      final vout = (decoded as Map)['vout'];
+      expect(vout, isA<List>());
+      var changeSat = 0;
+      for (final output in vout as List) {
+        if (output is! Map) continue;
+        final script = output['scriptPubKey'];
+        final value = output['value'];
+        if (script is! Map || value is! num) continue;
+        final address = script['address']?.toString();
+        final sats = btcToSats(value);
+        if (address == to && sats == amountSat) continue;
+        if (address == from) changeSat = sats;
+      }
       final confirmed = await LocalBitcoinTransfer().confirm(
         journal: TransferIntentStore(FileIntentKeyValue(directory)),
         intentId: 'regtest-btc-1',
@@ -90,8 +108,11 @@ void main() {
         rpcUser: user,
         rpcPassword: password,
         txid: result.submission.hash,
+        recipient: to,
+        changeAddress: from,
         amountSat: amountSat,
         feeSat: feeSat,
+        changeSat: changeSat,
       );
       expect(confirmed.confirmations, greaterThanOrEqualTo(1));
       expect(confirmed.feeSat, feeSat);
@@ -107,6 +128,7 @@ void main() {
       final stored = await TransferIntentStore(FileIntentKeyValue(directory)).read('regtest-btc-1');
       expect(stored?.state, TransferIntentState.confirmed);
       expect(stored?.feeMinor, '$feeSat');
+      expect(stored?.feeLive, isFalse);
       expect(stored?.blockchainIdentity, LocalBitcoinTransfer.regtestGenesis);
       expect(
         () => engine().submitSend(

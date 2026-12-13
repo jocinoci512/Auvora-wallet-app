@@ -181,7 +181,7 @@ class TransactionEngine {
     if (amountMinor > balanceMinor) {
       throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
     }
-    if (_localEvmActive() && asset.network == AssetNetwork.ethereum && asset.ticker.toUpperCase() == 'ETH') {
+    if (_localEvmActive() && _isIsolatedNativeAsset(asset)) {
       return _submitIsolatedNative(
         asset: asset,
         to: to,
@@ -410,7 +410,29 @@ class TransactionEngine {
     return submission;
   }
 
-  /// Isolated Anvil native send. Refuses every chain other than local 31337.
+  bool _isIsolatedNativeAsset(AssetHolding asset) {
+    final ticker = asset.ticker.toUpperCase();
+    return switch (asset.network) {
+      AssetNetwork.ethereum => ticker == 'ETH',
+      AssetNetwork.bnbSmartChain => ticker == 'BNB',
+      AssetNetwork.polygon => ticker == 'POL' || ticker == 'MATIC',
+      _ => false,
+    };
+  }
+
+  ({String rpcUrl, int chainId}) _localEvmEndpointFor(AssetNetwork network) {
+    final mappedRpc = AuvoraQaLocalEvm.rpcUrlFor(network);
+    final mappedChain = AuvoraQaLocalEvm.chainIdFor(network);
+    if (mappedRpc != null && mappedChain != null) {
+      return (rpcUrl: mappedRpc, chainId: mappedChain);
+    }
+    if (network == AssetNetwork.ethereum) {
+      return (rpcUrl: _localEvmRpcUrl, chainId: _localEvmChainId);
+    }
+    throw QuoteException('This local EVM network is not configured. Nothing was signed.');
+  }
+
+  /// Isolated Anvil native send. Each network keeps a distinct disposable chain id.
   Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _submitIsolatedNative({
     required AssetHolding asset,
     required String to,
@@ -422,18 +444,21 @@ class TransactionEngine {
   }) async {
     final store = await _intentStore();
     final id = intentId ?? TransferIntentIds.create();
+    final endpoint = _localEvmEndpointFor(asset.network);
     try {
-      LocalNativeTransfer.assertIsolated(rpcUrl: _localEvmRpcUrl, chainId: _localEvmChainId);
+      LocalNativeTransfer.assertIsolated(rpcUrl: endpoint.rpcUrl, chainId: endpoint.chainId);
       final result = await _localNative.send(
         journal: store,
         intentId: id,
-        rpcUrl: _localEvmRpcUrl,
-        chainId: _localEvmChainId,
+        rpcUrl: endpoint.rpcUrl,
+        chainId: endpoint.chainId,
         mnemonic: mnemonic,
         fromAddress: fromAddress,
         to: to,
         valueWei: amountMinor,
         accountIndex: _localAccountIndex,
+        network: AuvoraQaLocalEvm.networkKeyFor(asset.network),
+        asset: AuvoraQaLocalEvm.nativeAssetFor(asset.network),
       );
       return _isolatedCustomerResult(
         asset: asset,
@@ -606,7 +631,7 @@ class TransactionEngine {
     }
   }
 
-  /// Isolated Anvil ERC20 send. Official catalog contracts are refused.
+  /// Isolated Anvil token send. Official catalog contracts are refused.
   Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _submitIsolatedErc20({
     required AssetHolding asset,
     required String to,
@@ -616,10 +641,11 @@ class TransactionEngine {
     required String contract,
     required int decimals,
   }) async {
+    final endpoint = _localEvmEndpointFor(asset.network);
     try {
       LocalErc20Broadcast.assertIsolated(
-        rpcUrl: _localEvmRpcUrl,
-        chainId: _localEvmChainId,
+        rpcUrl: endpoint.rpcUrl,
+        chainId: endpoint.chainId,
         contract: contract,
       );
     } on StateError catch (error) {
@@ -659,14 +685,16 @@ class TransactionEngine {
       final result = await _localErc20.send(
         journal: store,
         intentId: id,
-        rpcUrl: _localEvmRpcUrl,
-        chainId: _localEvmChainId,
+        rpcUrl: endpoint.rpcUrl,
+        chainId: endpoint.chainId,
         contract: contract,
         mnemonic: mnemonic,
         fromAddress: fromAddress,
         to: to,
         amountMinor: amountMinor,
         accountIndex: _localAccountIndex,
+        network: AuvoraQaLocalEvm.networkKeyFor(asset.network),
+        asset: asset.ticker.toUpperCase(),
       );
       return _isolatedCustomerResult(
         asset: asset,

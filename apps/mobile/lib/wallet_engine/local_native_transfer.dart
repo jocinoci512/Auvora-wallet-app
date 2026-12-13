@@ -19,8 +19,12 @@ class LocalNativeTransfer {
   final EvmJsonRpcClient _rpc;
   final EvmLocalSigner _signer;
 
+  /// Disposable Anvil identities only. Mainnet ids 1/56/137 stay refused.
+  static const Set<int> approvedIsolatedChainIds = {31337, 97, 80002};
+
   static void assertIsolated({required String rpcUrl, required int chainId}) {
-    if (EvmTestnetBroadcast.mainnetChainIds.contains(chainId) || chainId != 31337) {
+    if (EvmTestnetBroadcast.mainnetChainIds.contains(chainId) ||
+        !approvedIsolatedChainIds.contains(chainId)) {
       throw StateError('Refusing to broadcast outside the local test chain.');
     }
     final host = Uri.tryParse(rpcUrl)?.host.toLowerCase() ?? '';
@@ -39,6 +43,8 @@ class LocalNativeTransfer {
     required String to,
     required BigInt valueWei,
     int accountIndex = 0,
+    String network = 'ethereum',
+    String asset = 'ETH',
   }) async {
     assertIsolated(rpcUrl: rpcUrl, chainId: chainId);
     final reportedChain = await _rpc.ethChainId(rpcUrl);
@@ -81,8 +87,8 @@ class LocalNativeTransfer {
       TransferIntent(
         intentId: intentId,
         walletAddress: fromAddress,
-        network: 'ethereum',
-        asset: 'ETH',
+        network: network,
+        asset: asset,
         destination: to,
         amountMinor: valueWei.toString(),
         feeMinor: quotedFee.toString(),

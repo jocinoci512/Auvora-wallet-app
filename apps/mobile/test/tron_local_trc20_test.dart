@@ -9,6 +9,7 @@ import 'package:auvora_wallet/connections/tron_local_signer.dart';
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/engine/quote_engine.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
+import 'package:auvora_wallet/release/auvora_qa_tron_local.dart';
 import 'package:auvora_wallet/wallet_engine/blockchain_adapter.dart';
 import 'package:auvora_wallet/wallet_engine/key_store.dart';
 import 'package:auvora_wallet/wallet_engine/transaction_engine.dart';
@@ -39,6 +40,11 @@ void main() {
         markTestSkipped('Local Tron node on port 9090 is not available.');
         return;
       }
+      AuvoraQaTronLocal.clearTrustedGenesisForTests();
+      addTearDown(AuvoraQaTronLocal.clearTrustedGenesisForTests);
+      // Establish trust outside the transfer signer (independent of broadcast).
+      final trusted = await _genesis(rpc);
+      AuvoraQaTronLocal.establishTrustedGenesis(trusted);
 
       final from = HdDerivation.deriveAddress(mnemonic: phrase, network: AssetNetwork.tron);
       final to = HdDerivation.deriveAddress(
@@ -152,14 +158,30 @@ Future<bool> _ready(String rpc) async {
   }
 }
 
-Future<String> _fundingKey(String rpc) async {
-  final response = await http.get(Uri.parse('$rpc/admin/accounts-json')).timeout(const Duration(seconds: 10));
-  if (response.statusCode != 200) {
-    throw StateError('The local Tron node did not provide a funding account.');
+Future<String> _genesis(String rpc) async {
+  final block = await _post(rpc, '/wallet/getblockbynum', {'num': 0});
+  final id = block['blockID'];
+  if (id is! String || id.length != 64) {
+    throw StateError('The local Tron genesis was incomplete.');
   }
-  final key = _firstKey(jsonDecode(response.body));
-  if (key == null) throw StateError('The local Tron node did not provide a funding account.');
-  return key;
+  return id.toLowerCase();
+}
+
+Future<String> _fundingKey(String rpc) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 90));
+  while (DateTime.now().isBefore(deadline)) {
+    final response = await http.get(Uri.parse('$rpc/admin/accounts-json')).timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
+      try {
+        final key = _firstKey(jsonDecode(response.body));
+        if (key != null) return key;
+      } on FormatException {
+        // Quickstart sometimes returns an empty 200 before accounts exist.
+      }
+    }
+    await Future<void>.delayed(const Duration(seconds: 2));
+  }
+  throw StateError('The local Tron node did not provide a funding account.');
 }
 
 Future<void> _fund(String rpc, String key, String address) async {

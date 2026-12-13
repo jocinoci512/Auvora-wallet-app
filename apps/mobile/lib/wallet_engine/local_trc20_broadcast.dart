@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../connections/tron_local_signer.dart';
 import '../portfolio/models.dart';
+import '../release/auvora_qa_tron_local.dart';
 import 'transfer_intent_store.dart';
 import 'tron_node_transaction.dart';
 import 'tron_testnet_broadcast.dart';
@@ -57,7 +58,11 @@ class LocalTrc20Broadcast {
     if (tokenBalance < amountMinor) {
       throw StateError('The token balance is not enough. Nothing was signed.');
     }
-    final genesis = await _establishedGenesis(rpcUrl);
+    final trustedGenesis = AuvoraQaTronLocal.requireTrustedGenesis();
+    final observedGenesis = await _genesisBlock(rpcUrl);
+    if (observedGenesis != trustedGenesis) {
+      throw StateError('The Tron chain identity did not match the trusted identity. Nothing was signed.');
+    }
     final energyFee = await _energyFeeSun(rpcUrl);
     final energy = await _energyUsed(rpcUrl, fromAddress, contract, to, amountMinor);
     final quotedFee = energy < 0 ? 0 : energy * energyFee;
@@ -97,8 +102,8 @@ class LocalTrc20Broadcast {
         recipientBase58: to,
         amount: amountMinor,
         tokenContractBase58: contract,
-        connectedGenesisBlockId: await _genesisBlock(rpcUrl),
-        approvedGenesisBlockId: genesis,
+        connectedGenesisBlockId: observedGenesis,
+        approvedGenesisBlockId: trustedGenesis,
         maxFeeLimitSun: feeLimit,
         nowMs: DateTime.now().millisecondsSinceEpoch,
       );
@@ -118,7 +123,7 @@ class LocalTrc20Broadcast {
           feeLive: energy >= 0,
           state: TransferIntentState.signed,
           networkIdentity: contract,
-          blockchainIdentity: genesis,
+          blockchainIdentity: trustedGenesis,
           updatedAt: DateTime.now(),
         ),
       );
@@ -396,15 +401,6 @@ extension on LocalTrc20Broadcast {
     });
     final balance = account['balance'];
     return balance is num ? balance.toInt() : 0;
-  }
-
-  Future<String> _establishedGenesis(String rpcUrl) async {
-    final first = await _genesisBlock(rpcUrl);
-    final second = await _genesisBlock(rpcUrl);
-    if (first != second) {
-      throw StateError('The Tron chain identity changed. Nothing was signed.');
-    }
-    return first;
   }
 
   Future<String> _genesisBlock(String rpcUrl) async {

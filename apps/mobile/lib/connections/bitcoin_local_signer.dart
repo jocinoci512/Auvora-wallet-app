@@ -20,12 +20,25 @@ class BitcoinUtxo {
     required this.vout,
     required this.valueSatoshis,
     this.scriptPubKey,
+    this.height,
+    this.coinbase = false,
+    this.confirmations,
   });
 
   final String txid;
   final int vout;
   final int valueSatoshis;
   final Uint8List? scriptPubKey;
+  final int? height;
+  final bool coinbase;
+  final int? confirmations;
+
+  /// Coinbase needs 100 confirmations. Ordinary outputs need at least one.
+  bool get isMature {
+    final depth = confirmations;
+    if (depth == null) return false;
+    return coinbase ? depth >= 100 : depth >= 1;
+  }
 
   factory BitcoinUtxo.fromJson(Map<String, dynamic> json) {
     return BitcoinUtxo(
@@ -34,6 +47,9 @@ class BitcoinUtxo {
       valueSatoshis: (json['value'] as num?)?.toInt() ??
           (json['valueSatoshis'] as num?)?.toInt() ??
           0,
+      height: (json['height'] as num?)?.toInt(),
+      coinbase: json['coinbase'] == true,
+      confirmations: (json['confirmations'] as num?)?.toInt(),
     );
   }
 
@@ -41,6 +57,9 @@ class BitcoinUtxo {
         'txid': txid,
         'vout': vout,
         'valueSatoshis': valueSatoshis,
+        if (height != null) 'height': height,
+        'coinbase': coinbase,
+        if (confirmations != null) 'confirmations': confirmations,
       };
 }
 

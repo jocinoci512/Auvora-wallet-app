@@ -8,7 +8,8 @@ import 'transfer_intent_store.dart';
 /// A native Bitcoin transfer on a loopback regtest node.
 ///
 /// Public chains are refused. The fee recorded after confirmation is the
-/// difference between the selected inputs and the outputs, not a fee cap.
+/// difference between the selected inputs and the outputs. A fixed sat/vB
+/// estimate is never described as a live network quote.
 class LocalBitcoinTransfer {
   LocalBitcoinTransfer({http.Client? httpClient, BitcoinLocalSigner? signer})
       : _http = httpClient ?? http.Client(),
@@ -17,12 +18,18 @@ class LocalBitcoinTransfer {
   final http.Client _http;
   final BitcoinLocalSigner _signer;
 
+  /// Reserved while a selection is being signed for an address.
+  static final Set<String> _lockedOutpoints = <String>{};
+
   static const String mainnetGenesis =
       '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f';
   static const String testnetGenesis =
       '000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943';
   static const String regtestGenesis =
       '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206';
+
+  /// Local estimate only. It is not a live mempool quote.
+  static const int estimatedSatPerVb = 2;
 
   static void assertIsolated(String rpcUrl) {
     final host = Uri.tryParse(rpcUrl)?.host.toLowerCase() ?? '';
@@ -55,7 +62,7 @@ class LocalBitcoinTransfer {
     final selection = BitcoinLocalSigner.selectCoins(
       utxos: utxos,
       targetSatoshis: amountSat,
-      satPerVb: 2,
+      satPerVb: estimatedSatPerVb,
     );
     final inputSum = selection.inputs.fold<int>(0, (sum, input) => sum + input.valueSatoshis);
     final outputSum = selection.amountSatoshis + selection.changeSatoshis;
@@ -65,60 +72,89 @@ class LocalBitcoinTransfer {
 
     late String txid;
     late TransferIntent intent;
+    final lockKeys = [
+      for (final input in selection.inputs) '${input.txid}:${input.vout}',
+    ];
     await journal.exclusive(() async {
-      final existing = await journal.read(intentId);
-      if (existing != null && existing.blocksAnotherBroadcast) {
-        throw StateError('This transfer is already recorded. It was not submitted again.');
+      for (final key in lockKeys) {
+        if (_lockedOutpoints.contains(key)) {
+          throw StateError('A selected Bitcoin input is already reserved. Nothing was signed.');
+        }
       }
-      final signed = _signer.signP2wpkhTransaction(
-        mnemonic: mnemonic,
-        selection: selection,
-        recipientAddress: to,
-        changeAddress: fromAddress,
-        accountIndex: accountIndex,
-        expectedAddress: fromAddress,
-      );
-      txid = signed.txid;
-      intent = await journal.save(
-        TransferIntent(
-          intentId: intentId,
-          walletAddress: fromAddress,
-          network: 'bitcoin',
-          asset: 'BTC',
-          destination: to,
-          amountMinor: '$amountSat',
-          feeMinor: '${selection.feeSatoshis}',
-          feeLive: true,
-          state: TransferIntentState.signed,
-          chainReference: txid,
-          networkIdentity: regtestGenesis,
-          blockchainIdentity: regtestGenesis,
-          updatedAt: DateTime.now(),
-        ),
-      );
-      Object? accepted;
+      for (final key in lockKeys) {
+        _lockedOutpoints.add(key);
+      }
       try {
-        accepted = await _rpc(rpcUrl, rpcUser, rpcPassword, 'sendrawtransaction', [signed.rawTxHex]);
-      } on StateError catch (error) {
-        await journal.save(
-          intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
+        final existing = await journal.read(intentId);
+        if (existing != null && existing.blocksAnotherBroadcast) {
+          throw StateError('This transfer is already recorded. It was not submitted again.');
+        }
+        // Re-read after the lock so a concurrent spend is refused.
+        final fresh = await _unspent(rpcUrl, rpcUser, rpcPassword, fromAddress);
+        final available = {
+          for (final item in fresh) '${item.txid}:${item.vout}',
+        };
+        for (final key in lockKeys) {
+          if (!available.contains(key)) {
+            throw StateError('A selected Bitcoin input is no longer spendable. Nothing was signed.');
+          }
+        }
+        final signed = _signer.signP2wpkhTransaction(
+          mnemonic: mnemonic,
+          selection: selection,
+          recipientAddress: to,
+          changeAddress: fromAddress,
+          accountIndex: accountIndex,
+          expectedAddress: fromAddress,
         );
-        throw StateError('The transfer outcome is uncertain. It was not submitted again. ${error.message}');
-      } catch (_) {
-        await journal.save(
-          intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
+        txid = signed.txid;
+        intent = await journal.save(
+          TransferIntent(
+            intentId: intentId,
+            walletAddress: fromAddress,
+            network: 'bitcoin',
+            asset: 'BTC',
+            destination: to,
+            amountMinor: '$amountSat',
+            feeMinor: '${selection.feeSatoshis}',
+            feeLive: false,
+            state: TransferIntentState.signed,
+            chainReference: txid,
+            networkIdentity: regtestGenesis,
+            blockchainIdentity: regtestGenesis,
+            updatedAt: DateTime.now(),
+          ),
         );
-        throw StateError('The transfer outcome is uncertain. It was not submitted again.');
+        Object? accepted;
+        try {
+          accepted = await _rpc(rpcUrl, rpcUser, rpcPassword, 'sendrawtransaction', [signed.rawTxHex]);
+        } on StateError catch (error) {
+          await journal.save(
+            intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
+          );
+          throw StateError('The transfer outcome is uncertain. It was not submitted again. ${error.message}');
+        } catch (_) {
+          await journal.save(
+            intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
+          );
+          throw StateError('The transfer outcome is uncertain. It was not submitted again.');
+        }
+        if (accepted is! String || accepted.toLowerCase() != txid.toLowerCase()) {
+          await journal.save(
+            intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
+          );
+          throw StateError(
+            'The Bitcoin network identifier did not match this transfer. It was not submitted again.',
+          );
+        }
+        intent = await journal.save(
+          intent.copyWith(state: TransferIntentState.submitted, updatedAt: DateTime.now()),
+        );
+      } finally {
+        for (final key in lockKeys) {
+          _lockedOutpoints.remove(key);
+        }
       }
-      if (accepted is! String || accepted.toLowerCase() != txid.toLowerCase()) {
-        await journal.save(
-          intent.copyWith(state: TransferIntentState.unknown, updatedAt: DateTime.now()),
-        );
-        throw StateError('The Bitcoin network identifier did not match this transfer. It was not submitted again.');
-      }
-      intent = await journal.save(
-        intent.copyWith(state: TransferIntentState.submitted, updatedAt: DateTime.now()),
-      );
     });
     return (
       txid: txid,
@@ -136,8 +172,11 @@ class LocalBitcoinTransfer {
     required String rpcUser,
     required String rpcPassword,
     required String txid,
+    required String recipient,
+    required String changeAddress,
     required int amountSat,
     required int feeSat,
+    required int changeSat,
   }) async {
     assertIsolated(rpcUrl);
     await _requireRegtest(rpcUrl, rpcUser, rpcPassword);
@@ -154,14 +193,63 @@ class LocalBitcoinTransfer {
     if (outputs is! List) {
       throw StateError('The Bitcoin receipt was not available.');
     }
-    var paid = 0;
+    var recipientMatched = false;
+    var changeMatched = changeSat == 0;
+    var paidRecipient = 0;
+    var paidChange = 0;
     for (final output in outputs) {
       if (output is! Map) continue;
       final value = output['value'];
-      if (value is num && btcToSats(value) == amountSat) paid += 1;
+      final address = _outputAddress(output);
+      if (value is! num || address == null) continue;
+      final sats = btcToSats(value);
+      if (address == recipient && sats == amountSat) {
+        recipientMatched = true;
+        paidRecipient += 1;
+      }
+      if (changeSat > 0 && address == changeAddress && sats == changeSat) {
+        changeMatched = true;
+        paidChange += 1;
+      }
     }
-    if (paid != 1) {
-      throw StateError('The Bitcoin amount in the receipt did not match.');
+    if (!recipientMatched || paidRecipient != 1) {
+      throw StateError('The Bitcoin recipient output did not match.');
+    }
+    if (!changeMatched || (changeSat > 0 && paidChange != 1)) {
+      throw StateError('The Bitcoin change output did not match.');
+    }
+    final vin = decoded['vin'];
+    if (vin is! List || vin.isEmpty) {
+      throw StateError('The Bitcoin receipt was not available.');
+    }
+    var inputSum = 0;
+    for (final input in vin) {
+      if (input is! Map) {
+        throw StateError('The Bitcoin receipt was not available.');
+      }
+      final prev = input['txid'];
+      final n = input['vout'];
+      if (prev is! String || n is! num) {
+        throw StateError('The Bitcoin receipt was not available.');
+      }
+      final previous = await _rpc(rpcUrl, rpcUser, rpcPassword, 'getrawtransaction', [prev, true]);
+      if (previous is! Map) {
+        throw StateError('The Bitcoin receipt was not available.');
+      }
+      final previousOutputs = previous['vout'];
+      if (previousOutputs is! List || n.toInt() >= previousOutputs.length) {
+        throw StateError('The Bitcoin receipt was not available.');
+      }
+      final spent = previousOutputs[n.toInt()];
+      if (spent is! Map || spent['value'] is! num) {
+        throw StateError('The Bitcoin receipt was not available.');
+      }
+      inputSum += btcToSats(spent['value'] as num);
+    }
+    final outputSum = amountSat + changeSat;
+    final actualFee = inputSum - outputSum;
+    if (actualFee != feeSat || actualFee <= 0) {
+      throw StateError('The confirmed Bitcoin fee did not match the signed fee.');
     }
     final reportedFee = decoded['fee'];
     if (reportedFee is num && btcToSats(reportedFee) != feeSat) {
@@ -169,6 +257,9 @@ class LocalBitcoinTransfer {
     }
     final current = await journal.read(intentId);
     if (current == null || current.chainReference?.toLowerCase() != txid.toLowerCase()) {
+      throw StateError('The stored transfer does not match this confirmation.');
+    }
+    if (current.destination != recipient || current.amountMinor != '$amountSat') {
       throw StateError('The stored transfer does not match this confirmation.');
     }
     await journal.save(
@@ -227,11 +318,48 @@ extension on LocalBitcoinTransfer {
       final vout = row['vout'];
       final amount = row['amount'];
       final height = row['height'];
-      if (txid is! String || vout is! num || amount is! num) continue;
-      if (height is num && tipHeight - height.toInt() < 100) continue;
-      utxos.add(BitcoinUtxo(txid: txid, vout: vout.toInt(), valueSatoshis: btcToSats(amount)));
+      if (txid is! String || vout is! num || amount is! num || height is! num) {
+        throw StateError('Bitcoin input information was incomplete. Nothing was signed.');
+      }
+      final coinbase = await _isCoinbase(rpcUrl, user, password, txid);
+      final confirmations = tipHeight - height.toInt() + 1;
+      final utxo = BitcoinUtxo(
+        txid: txid,
+        vout: vout.toInt(),
+        valueSatoshis: btcToSats(amount),
+        height: height.toInt(),
+        coinbase: coinbase,
+        confirmations: confirmations,
+      );
+      if (!utxo.isMature) continue;
+      utxos.add(utxo);
     }
     return utxos;
+  }
+
+  Future<bool> _isCoinbase(String rpcUrl, String user, String password, String txid) async {
+    final decoded = await _rpc(rpcUrl, user, password, 'getrawtransaction', [txid, true]);
+    if (decoded is! Map) {
+      throw StateError('Bitcoin input information was incomplete. Nothing was signed.');
+    }
+    final vin = decoded['vin'];
+    if (vin is! List || vin.isEmpty) {
+      throw StateError('Bitcoin input information was incomplete. Nothing was signed.');
+    }
+    final first = vin.first;
+    return first is Map && first.containsKey('coinbase');
+  }
+
+  String? _outputAddress(Map output) {
+    final script = output['scriptPubKey'];
+    if (script is! Map) return null;
+    final address = script['address'];
+    if (address is String && address.isNotEmpty) return address;
+    final addresses = script['addresses'];
+    if (addresses is List && addresses.isNotEmpty && addresses.first is String) {
+      return addresses.first as String;
+    }
+    return null;
   }
 
   Future<Object?> _rpc(

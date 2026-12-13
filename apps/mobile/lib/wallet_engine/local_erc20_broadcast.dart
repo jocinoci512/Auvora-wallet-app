@@ -7,6 +7,7 @@ import '../connections/evm_local_signer.dart';
 import 'evm_json_rpc.dart';
 import 'evm_receipt_confirmer.dart';
 import 'evm_testnet_broadcast.dart';
+import 'local_native_transfer.dart';
 import 'token_balance.dart';
 import 'token_transfer.dart';
 import 'transfer_intent_store.dart';
@@ -29,7 +30,8 @@ class LocalErc20Broadcast {
     required int chainId,
     required String contract,
   }) {
-    if (EvmTestnetBroadcast.mainnetChainIds.contains(chainId) || chainId != 31337) {
+    if (EvmTestnetBroadcast.mainnetChainIds.contains(chainId) ||
+        !LocalNativeTransfer.approvedIsolatedChainIds.contains(chainId)) {
       throw StateError('Refusing to broadcast a token outside the local test chain.');
     }
     final host = Uri.tryParse(rpcUrl)?.host.toLowerCase() ?? '';
@@ -56,6 +58,8 @@ class LocalErc20Broadcast {
     required String to,
     required BigInt amountMinor,
     int accountIndex = 0,
+    String network = 'ethereum',
+    String asset = 'TEST',
   }) async {
     assertIsolated(rpcUrl: rpcUrl, chainId: chainId, contract: contract);
     final reportedChain = await _rpc.ethChainId(rpcUrl);
@@ -110,8 +114,8 @@ class LocalErc20Broadcast {
       TransferIntent(
         intentId: intentId,
         walletAddress: fromAddress,
-        network: 'ethereum',
-        asset: 'TEST',
+        network: network,
+        asset: asset,
         destination: to,
         amountMinor: amountMinor.toString(),
         feeMinor: quotedFee.toString(),

@@ -156,13 +156,22 @@ Future<bool> _nodeReady(String rpc) async {
 }
 
 Future<void> _fund(String rpc, String address) async {
-  final response = await http
-      .get(Uri.parse('$rpc/admin/accounts-json'))
-      .timeout(const Duration(seconds: 10));
-  if (response.statusCode != 200) {
-    throw StateError('The local Tron node did not provide a funding account.');
+  String? key;
+  final deadline = DateTime.now().add(const Duration(seconds: 90));
+  while (DateTime.now().isBefore(deadline)) {
+    final response = await http
+        .get(Uri.parse('$rpc/admin/accounts-json'))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200 && response.body.trim().isNotEmpty) {
+      try {
+        key = _firstPrivateKey(jsonDecode(response.body));
+      } on FormatException {
+        key = null;
+      }
+    }
+    if (key != null) break;
+    await Future<void>.delayed(const Duration(seconds: 2));
   }
-  final key = _firstPrivateKey(jsonDecode(response.body));
   if (key == null) {
     throw StateError('The local Tron node did not provide a funding account.');
   }
