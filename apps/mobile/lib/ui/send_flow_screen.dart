@@ -969,7 +969,12 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                                 '${a.ticker} · ${a.network.label}',
                                 style: const TextStyle(color: AetherColors.muted, fontSize: 13),
                               ),
-                              if (OfficialTokenTransfer.identityFor(network: a.network, symbol: a.ticker) !=
+                              if (AuvoraQaLocalErc20.forAsset(a) != null)
+                                const Text(
+                                  'Isolated test token. Not an official contract. No monetary value.',
+                                  style: TextStyle(color: AetherColors.muted, fontSize: 12, height: 1.3),
+                                )
+                              else if (OfficialTokenTransfer.identityFor(network: a.network, symbol: a.ticker) !=
                                   null)
                                 const Text(
                                   'Official contract. Signed on this device. Nothing is broadcast.',
@@ -2162,7 +2167,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       case _TxProgressPhase.pending:
         title = liveTestnet ? 'Submitted' : 'Recording locally';
         body = liveTestnet
-            ? 'The TESTNET network accepted the transaction hash. Waiting for confirmation.'
+            ? 'Submitted on this device. Waiting for a receipt. This is not confirmed.'
             : 'Waiting for the on-device transaction engine to accept the preview request.';
         icon = Icons.hourglass_top_rounded;
       case _TxProgressPhase.confirming:
@@ -2219,10 +2224,14 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
               Expanded(
                 child: Text(
                   switch (phases[i]) {
-                    _TxProgressPhase.broadcasting => 'Preparing preview',
-                    _TxProgressPhase.pending => 'Recording locally',
-                    _TxProgressPhase.confirming => 'Finalizing preview',
-                    _TxProgressPhase.recorded => 'Confirmed (preview)',
+                    _TxProgressPhase.broadcasting =>
+                      liveTestnet ? 'Signing' : 'Preparing preview',
+                    _TxProgressPhase.pending =>
+                      liveTestnet ? 'Submitted' : 'Recording locally',
+                    _TxProgressPhase.confirming =>
+                      liveTestnet ? 'Pending receipt' : 'Finalizing preview',
+                    _TxProgressPhase.recorded =>
+                      liveTestnet ? 'Receipt checked' : 'Preview recorded',
                   },
                   style: TextStyle(
                     fontWeight: i == idx ? FontWeight.w700 : FontWeight.w500,

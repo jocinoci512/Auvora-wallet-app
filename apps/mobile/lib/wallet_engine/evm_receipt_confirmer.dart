@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../release/auvora_qa_local_evm.dart';
+import '../release/release_config.dart';
 import '../portfolio/models.dart';
 import 'evm_json_rpc.dart';
 import 'evm_live_fee_quote.dart';
@@ -117,7 +118,7 @@ class EvmReceiptConfirmer {
     required String txHash,
     bool Function()? isCancelled,
   }) async {
-    if (!EvmTestnetBroadcast.enabledNow) return null;
+    if (!_isolatedReceiptsEnabled) return null;
     final normalized = txHash.trim().toLowerCase();
     if (!RegExp(r'^0x[a-f0-9]{64}$').hasMatch(normalized)) return null;
 
@@ -150,7 +151,7 @@ class EvmReceiptConfirmer {
     required ChainId chain,
     required String txHash,
   }) async {
-    if (!EvmTestnetBroadcast.enabledNow) return null;
+    if (!_isolatedReceiptsEnabled) return null;
     final normalized = txHash.trim().toLowerCase();
     if (!RegExp(r'^0x[a-f0-9]{64}$').hasMatch(normalized)) return null;
     try {
@@ -162,6 +163,11 @@ class EvmReceiptConfirmer {
       return null;
     }
   }
+
+  static bool get _isolatedReceiptsEnabled =>
+      (EvmTestnetBroadcast.enabledNow || AuvoraQaLocalEvm.isActive) &&
+      ReleaseConfig.canBroadcastTestnet &&
+      !ReleaseConfig.liveBroadcastEnabled;
 
   static bool isLiveEvmTxHash(String hash) =>
       RegExp(r'^0x[a-fA-F0-9]{64}$').hasMatch(hash.trim());
