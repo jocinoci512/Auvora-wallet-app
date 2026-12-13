@@ -36,6 +36,8 @@ $DartDefines = @(
   'ETH_RPC_URL=http://127.0.0.1:8545',
   'AUVORA_QA_BITCOIN_REGTEST=true',
   'AUVORA_QA_BITCOIN_BROADCAST=true',
+  'AUVORA_QA_BITCOIN_RPC_USER=auvora',
+  'AUVORA_QA_BITCOIN_RPC_PASSWORD=auvora-regtest',
   'AUVORA_QA_TRON_BROADCAST=true'
   # Solana stays deferred: do not enable AUVORA_QA_LOCAL_SOLANA until validators are approved again.
 )

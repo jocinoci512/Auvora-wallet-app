@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../connections/bitcoin_local_signer.dart';
 import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/network_env.dart';
 import '../release/release_config.dart';
 import 'asset_amount.dart';
@@ -78,6 +79,10 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
       throw ArgumentError('Bitcoin adapter does not support $assetSymbol');
     }
 
+    if (AuvoraQaBitcoinRegtest.isActive) {
+      return _regtestBalance(address.address);
+    }
+
     try {
       final uri = Uri.parse('$_baseUrl/api/address/${address.address}');
       final response = await _http.get(uri).timeout(const Duration(seconds: 8));
@@ -110,6 +115,50 @@ class BitcoinRpcBlockchainAdapter implements BlockchainAdapter {
     } catch (_) {
       throw RpcBalanceException('Bitcoin balance is unavailable.', endpoint: _baseUrl);
     }
+  }
+
+  Future<double> _regtestBalance(String address) async {
+    final user = AuvoraQaBitcoinRegtest.rpcUser;
+    final password = AuvoraQaBitcoinRegtest.rpcPassword;
+    if (user.isEmpty || password.isEmpty) {
+      throw RpcBalanceException(
+        'Bitcoin regtest is not configured.',
+        endpoint: AuvoraQaBitcoinRegtest.rpcUrl,
+      );
+    }
+    final response = await _http
+        .post(
+          Uri.parse(AuvoraQaBitcoinRegtest.rpcUrl),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Basic ${base64Encode(utf8.encode('$user:$password'))}',
+          },
+          body: jsonEncode({
+            'jsonrpc': '1.0',
+            'id': 'auvora',
+            'method': 'scantxoutset',
+            'params': [
+              'start',
+              ['addr($address)'],
+            ],
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map || decoded['error'] != null || decoded['result'] is! Map) {
+      throw RpcBalanceException(
+        'Bitcoin regtest balance is unavailable.',
+        endpoint: AuvoraQaBitcoinRegtest.rpcUrl,
+      );
+    }
+    final total = (decoded['result'] as Map)['total_amount'];
+    if (total is! num) {
+      throw RpcBalanceException(
+        'Bitcoin regtest balance is unavailable.',
+        endpoint: AuvoraQaBitcoinRegtest.rpcUrl,
+      );
+    }
+    return total.toDouble();
   }
 
   @override

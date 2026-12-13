@@ -16,6 +16,8 @@ import '../intelligence/intelligence_controller.dart';
 import '../intelligence/models.dart';
 import '../portfolio/models.dart';
 import '../portfolio/portfolio_controller.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
+import '../release/auvora_qa_local_erc20.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_solana.dart';
@@ -144,6 +146,34 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   bool get _qaValuationEnabled =>
       AuvoraApiConfig.allowLocalApi && AuvoraNetworkEnv.isTestnet;
 
+  /// Isolated QA broadcast. Cloud account review does not apply, and mainnet stays off.
+  bool _isolatedQaSend(AssetHolding asset) {
+    if (!QaAppIdentity.isQaApp ||
+        !ReleaseConfig.canBroadcastTestnet ||
+        ReleaseConfig.liveBroadcastEnabled) {
+      return false;
+    }
+    final ticker = asset.ticker.toUpperCase();
+    if (asset.network == AssetNetwork.bitcoin &&
+        AuvoraQaBitcoinRegtest.isActive &&
+        ticker == 'BTC') {
+      return true;
+    }
+    if (AuvoraQaLocalEvm.isActive) {
+      if (asset.network == AssetNetwork.ethereum && ticker == 'ETH') return true;
+      if (asset.network == AssetNetwork.bnbSmartChain && ticker == 'BNB') return true;
+      if (asset.network == AssetNetwork.polygon && (ticker == 'POL' || ticker == 'MATIC')) {
+        return true;
+      }
+    }
+    if (TronTestnetBroadcast.enabledNow &&
+        asset.network == AssetNetwork.tron &&
+        ticker == 'TRX') {
+      return true;
+    }
+    return AuvoraQaLocalErc20.forAsset(asset) != null;
+  }
+
   bool _localNativeSol(AssetHolding asset) => SolanaQaIdentity.localNativeSolOnDevicePrepare(
         qaApp: QaAppIdentity.isQaApp,
         localSolanaActive: AuvoraQaLocalSolana.isActive,
@@ -170,7 +200,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     if (_qaValuationEnabled) {
       _hideUnsupported = false;
       // Local QA uses real on-chain amounts; keep crypto mode (no USD entry).
-      _fiatMode = !(AuvoraQaLocalEvm.isActive || AuvoraQaLocalSolana.isActive);
+      _fiatMode = !(AuvoraQaLocalEvm.isActive ||
+          AuvoraQaLocalSolana.isActive ||
+          AuvoraQaBitcoinRegtest.isActive ||
+          TronTestnetBroadcast.enabledNow);
     }
     _toCtrl.addListener(() => setState(() {}));
     _amountCtrl.addListener(() {
@@ -706,6 +739,15 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                         tone: BannerTone.warn,
                         message:
                             'Only the verified local Solana validator can accept a broadcast. Mainnet stays off.',
+                      ),
+                    )
+                  else if (ReleaseConfig.canBroadcastTestnet)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: SoftBanner(
+                        tone: BannerTone.info,
+                        message:
+                            'Test-network sending is on for this build. Public mainnet sending stays off.',
                       ),
                     )
                   else if (!ReleaseConfig.liveBroadcastEnabled)
@@ -1683,6 +1725,14 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     }
     if (!mounted) return;
     final reviewAsset = _asset;
+    if (reviewAsset != null && _isolatedQaSend(reviewAsset)) {
+      setState(() {
+        _submitting = false;
+        _pendingReviewId = null;
+        _step = _SendStep.ready;
+      });
+      return;
+    }
     if (reviewAsset != null && _localNativeSol(reviewAsset)) {
       setState(() => _submitting = true);
       final access = await SolanaQaIdentity.readAccess();
@@ -1806,6 +1856,19 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           style: TextStyle(color: AetherColors.muted, height: 1.45),
         ),
         const SizedBox(height: 16),
+        if (_isolatedQaSend(asset) && _wallet.unlocked)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: FilledButton(
+              onPressed: _submitting
+                  ? null
+                  : () async {
+                      _wallet.unlockSessionForTransfer();
+                      await _submit();
+                    },
+              child: const Text('Confirm with this unlocked session'),
+            ),
+          ),
         if (_wallet.biometricsEnabled)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
@@ -1878,6 +1941,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       final asset = _asset!;
       final amount = _parsedAmount(asset);
       final localSol = _localNativeSol(asset);
+      final isolatedQa = _isolatedQaSend(asset);
       if (localSol) {
         final access = await SolanaQaIdentity.readAccess();
         if (!mounted) return;
@@ -1885,7 +1949,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           _showBlocked(_localSolFailure(access));
           return;
         }
-      } else {
+      } else if (!isolatedQa) {
         _prepareIdempotencyKey ??= const Uuid().v4();
         if (!account.isConfigured) {
           throw StateError(
@@ -2210,29 +2274,36 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     }
     final tx = _result!;
     final asset = _asset!;
+    final submitted = !tx.hash.startsWith('preview:');
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
       children: [
         const Icon(Icons.check_circle_outline_rounded, size: 48, color: Color(0xFF067647)),
         const SizedBox(height: 12),
-        Text('Transfer preview recorded', style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          submitted ? 'Transfer submitted' : 'Transfer preview recorded',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         const SizedBox(height: 8),
         Text(
-          'This is a preview on this device — not a live network broadcast. Status: ${tx.status.label}.',
+          submitted
+              ? 'This device signed and submitted the transfer on ${AuvoraNetworkEnv.displayName(asset.network)}. Public mainnet stays off. Status: ${tx.status.label}.'
+              : 'This is a preview on this device — not a live network broadcast. Status: ${tx.status.label}.',
           style: const TextStyle(color: AetherColors.muted, height: 1.45),
         ),
         const SizedBox(height: 16),
         _kv('Amount', '${tx.amount} ${asset.ticker}'),
         _kv('To', tx.to),
         _kv('Network', AuvoraNetworkEnv.displayName(asset.network)),
-        const Text('Preview reference', style: TextStyle(color: AetherColors.muted)),
+        Text(submitted ? 'Transaction' : 'Preview reference', style: const TextStyle(color: AetherColors.muted)),
         const SizedBox(height: 4),
         SelectableText(tx.hash, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 12),
-        const SoftBanner(
+        SoftBanner(
           tone: BannerTone.warn,
-          message:
-              'This transfer was not sent to a public network. Sending will be available in a later release.',
+          message: submitted
+              ? 'Confirmed on the isolated test network only. It was not sent to a public mainnet.'
+              : 'This transfer was not sent to a public network. Sending will be available in a later release.',
         ),
         if (context.watch<IntelligenceController>().pendingTip case final tip?) ...[
           const SizedBox(height: 12),

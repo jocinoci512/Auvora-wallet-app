@@ -15,9 +15,25 @@ abstract final class AuvoraQaBitcoinRegtest {
 
   static const String rpcUrl = 'http://127.0.0.1:18443';
 
-  static String get rpcUser => Platform.environment['AUVORA_QA_BITCOIN_RPC_USER'] ?? '';
+  static const String _rpcUserDefine = String.fromEnvironment(
+    'AUVORA_QA_BITCOIN_RPC_USER',
+    defaultValue: '',
+  );
 
-  static String get rpcPassword => Platform.environment['AUVORA_QA_BITCOIN_RPC_PASSWORD'] ?? '';
+  static const String _rpcPasswordDefine = String.fromEnvironment(
+    'AUVORA_QA_BITCOIN_RPC_PASSWORD',
+    defaultValue: '',
+  );
+
+  static String get rpcUser {
+    if (_rpcUserDefine.isNotEmpty) return _rpcUserDefine;
+    return Platform.environment['AUVORA_QA_BITCOIN_RPC_USER'] ?? '';
+  }
+
+  static String get rpcPassword {
+    if (_rpcPasswordDefine.isNotEmpty) return _rpcPasswordDefine;
+    return Platform.environment['AUVORA_QA_BITCOIN_RPC_PASSWORD'] ?? '';
+  }
 
   static bool get isActive =>
       _enabled && AuvoraNetworkEnv.isTestnet && !ReleaseConfig.liveBroadcastEnabled;

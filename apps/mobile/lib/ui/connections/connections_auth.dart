@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../release/qa_app_identity.dart';
+import '../../release/release_config.dart';
 import '../../state/wallet_controller.dart';
 import '../widgets/passcode_entry.dart';
 
@@ -12,6 +14,14 @@ Future<bool> authenticateConnectionsAction(
   WalletController wallet, {
   required String reason,
 }) async {
+  // The QA app is already unlocked for this session. Production builds still
+  // require a fresh biometric or PIN for every approval.
+  if (QaAppIdentity.isQaApp &&
+      wallet.unlocked &&
+      ReleaseConfig.canBroadcastTestnet &&
+      !ReleaseConfig.liveBroadcastEnabled) {
+    return true;
+  }
   if (wallet.biometricsEnabled) {
     final ok = await wallet.authenticateForTransfer(reason: reason);
     if (ok) return true;

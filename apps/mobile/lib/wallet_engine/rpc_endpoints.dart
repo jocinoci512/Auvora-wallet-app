@@ -1,4 +1,5 @@
 import '../release/auvora_ci_solana.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
@@ -12,12 +13,29 @@ import 'models.dart';
 /// (`ETH_RPC_URL`, …) or inject Alchemy when `ALCHEMY_API_KEY` is set.
 /// Live mainnet broadcast remains gated by [ReleaseConfig.liveBroadcastEnabled].
 abstract final class RpcEndpoints {
+  static const bool _localTronBroadcast = bool.fromEnvironment(
+    'AUVORA_QA_TRON_BROADCAST',
+    defaultValue: false,
+  );
+
   /// Ordered failover list per chain (primary first).
   static List<String> urlsFor(ChainId chain) {
     // Isolated QA: Ethereum traffic goes ONLY to Auvora Local EVM QA (Anvil).
     // Never silently fall through to public Sepolia / mainnet hosts.
     if (AuvoraQaLocalEvm.isActive && chain == ChainId.ethereum) {
       return [AuvoraQaLocalEvm.effectiveRpcUrl];
+    }
+    if (AuvoraQaLocalEvm.isActive && chain == ChainId.bnbSmartChain) {
+      return [AuvoraQaLocalEvm.bscRpcUrl];
+    }
+    if (AuvoraQaLocalEvm.isActive && chain == ChainId.polygon) {
+      return [AuvoraQaLocalEvm.polygonRpcUrl];
+    }
+    if (AuvoraQaBitcoinRegtest.isActive && chain == ChainId.bitcoin) {
+      return [AuvoraQaBitcoinRegtest.rpcUrl];
+    }
+    if (_localTronBroadcast && chain == ChainId.tron) {
+      return const ['http://127.0.0.1:9090'];
     }
     if (AuvoraQaIsolatedSolana.isActive && chain == ChainId.solana) {
       return [AuvoraQaIsolatedSolana.rpcUrl];
