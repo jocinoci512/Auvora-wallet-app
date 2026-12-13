@@ -18,6 +18,18 @@ abstract final class TronTestnetBroadcast {
     if (RpcEndpoints.looksLikeMainnetUrl(rpcUrl)) {
       throw StateError('Refusing Tron mainnet RPC host.');
     }
+    if (!isAllowedBroadcastHost(rpcUrl)) {
+      throw StateError('Refusing Tron broadcast outside Nile or a local node.');
+    }
+  }
+
+  /// Nile and a loopback node only. Public mainnet and other testnets are refused.
+  static bool isAllowedBroadcastHost(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty) return false;
+    final host = uri.host.toLowerCase();
+    if (host == '127.0.0.1' || host == 'localhost') return true;
+    return host == 'nile.trongrid.io' || host == 'tron-nile.g.alchemy.com';
   }
 
   static const bool _laneEnabled = bool.fromEnvironment(

@@ -211,14 +211,11 @@ class TronLocalSigner {
     return bb.toBytes();
   }
 
-  /// Sign a Tron transaction client-side.
-  /// Returns txID (SHA256 hex of raw_data), raw_data_hex, and signature list.
-  Map<String, dynamic> signTransaction({
+  Uint8List _privateKey({
     required String mnemonic,
-    required TronTransactionData txData,
-    int accountIndex = 0,
-    String? expectedAddress,
-    SecpDerivation derivation = SecpDerivation.bip32,
+    required int accountIndex,
+    required String? expectedAddress,
+    required SecpDerivation derivation,
   }) {
     final width = expectedAddress == null || expectedAddress.trim().isEmpty
         ? derivation
@@ -228,10 +225,46 @@ class TronLocalSigner {
             address: expectedAddress,
             accountIndex: accountIndex,
           );
-    final privateKey = HdDerivation.deriveTronPrivateKey(
+    return HdDerivation.deriveTronPrivateKey(
       mnemonic: mnemonic,
       accountIndex: accountIndex,
       derivation: width,
+    );
+  }
+
+  /// Signs the exact raw-data bytes a node returned. The bytes are not rebuilt.
+  String signatureForRawData({
+    required String mnemonic,
+    required String rawDataHex,
+    int accountIndex = 0,
+    String? expectedAddress,
+    SecpDerivation derivation = SecpDerivation.bip32,
+  }) {
+    final privateKey = _privateKey(
+      mnemonic: mnemonic,
+      accountIndex: accountIndex,
+      expectedAddress: expectedAddress,
+      derivation: derivation,
+    );
+    final raw = Uint8List.fromList(hex.decode(rawDataHex));
+    final txHash = Uint8List.fromList(crypto.sha256.convert(raw).bytes);
+    return _signSecp256k1WithRecovery(txHash, privateKey);
+  }
+
+  /// Sign a Tron transaction client-side.
+  /// Returns txID (SHA256 hex of raw_data), raw_data_hex, and signature list.
+  Map<String, dynamic> signTransaction({
+    required String mnemonic,
+    required TronTransactionData txData,
+    int accountIndex = 0,
+    String? expectedAddress,
+    SecpDerivation derivation = SecpDerivation.bip32,
+  }) {
+    final privateKey = _privateKey(
+      mnemonic: mnemonic,
+      accountIndex: accountIndex,
+      expectedAddress: expectedAddress,
+      derivation: derivation,
     );
 
     final rawDataBytes = serializeRawData(txData);

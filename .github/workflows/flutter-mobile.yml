@@ -99,7 +99,7 @@ jobs:
         env:
           AUVORA_REQUIRE_ANVIL: 'true'
           AUVORA_REQUIRE_SOLANA: 'true'
-        run: flutter test --exclude-tags golden --exclude-tags qa-send-screen --exclude-tags isolated-solana-engine
+        run: flutter test --exclude-tags golden --exclude-tags qa-send-screen --exclude-tags isolated-solana-engine --exclude-tags isolated-tron-engine
 
       - name: Test QA Send screen
         # Compiles only this screen test with the QA package defines. The main suite stays on production defaults.
@@ -148,6 +148,24 @@ jobs:
               raise SystemExit(f"CI Solana identity changed across restart: {genesis!r} != {expected!r}")
           print(f"CI Solana genesis still {genesis}")
           PY
+
+      - name: Start isolated Tron chain
+        # Disposable private chain on this runner. It does not use Nile, mainnet, or a customer key.
+        run: |
+          docker run -d --name auvora-ci-tron --memory 3g -p 127.0.0.1:9090:9090 -e useDefaultPrivateKey=true trontools/quickstart
+          for _ in $(seq 1 40); do
+            if curl -sf -X POST http://127.0.0.1:9090/wallet/getnowblock -H 'content-type: application/json' -d '{}' | grep -q blockID; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
+
+      - name: Test isolated TRX transfer
+        # This step is the acceptance run. The excluded tag in the main suite is not a pass.
+        env:
+          AUVORA_REQUIRE_TRON: 'true'
+        run: flutter test --tags isolated-tron-engine --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=TESTNET_BROADCAST_ENABLED=true --dart-define=AUVORA_QA_TRON_BROADCAST=true test/tron_local_transfer_test.dart
 
       - name: Test Solana transaction engine
         # This step is the acceptance run. The excluded tag in the main suite is not a pass.

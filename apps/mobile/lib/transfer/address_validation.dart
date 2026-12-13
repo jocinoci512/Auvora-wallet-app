@@ -240,6 +240,7 @@ class FeeEstimate {
     this.isLive = false,
     this.gasPriceWei,
     this.gasLimit,
+    this.feeMinorUnits,
     this.rpcUnavailable = false,
   });
 
@@ -252,6 +253,9 @@ class FeeEstimate {
   final bool isLive;
   final BigInt? gasPriceWei;
   final int? gasLimit;
+
+  /// Exact fee in the chain's minor unit, when the quote came from the network.
+  final String? feeMinorUnits;
   final bool rpcUnavailable;
 }
 

@@ -27,10 +27,11 @@ class TronTransactionReceipt {
 }
 
 class TronReceiptConfirmer {
-  TronReceiptConfirmer({http.Client? httpClient})
+  TronReceiptConfirmer({http.Client? httpClient, this.baseUrl})
       : _http = httpClient ?? http.Client();
 
   final http.Client _http;
+  final String? baseUrl;
 
   static const Duration pollInterval = Duration(seconds: 3);
   static const Duration pollTimeout = Duration(seconds: 90);
@@ -51,8 +52,11 @@ class TronReceiptConfirmer {
       return null;
     }
 
+    final configured = baseUrl?.trim();
     final urls = RpcEndpoints.urlsFor(ChainId.tron);
-    final baseUrl = urls.isNotEmpty ? urls.first : 'https://nile.trongrid.io';
+    final endpoint = configured != null && configured.isNotEmpty
+        ? configured
+        : (urls.isNotEmpty ? urls.first : 'https://nile.trongrid.io');
 
     final deadline = DateTime.now().add(pollTimeout);
     var attempts = 0;
@@ -62,7 +66,7 @@ class TronReceiptConfirmer {
       attempts++;
 
       try {
-        final uri = Uri.parse('$baseUrl/wallet/gettransactioninfobyid');
+        final uri = Uri.parse('$endpoint/wallet/gettransactioninfobyid');
         final response = await _http.post(
           uri,
           headers: {'Content-Type': 'application/json'},

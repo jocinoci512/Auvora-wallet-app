@@ -1,6 +1,9 @@
 import 'package:auvora_wallet/connections/tron_local_signer.dart';
+import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/wallet_engine/tron_receipt_confirmer.dart';
+import 'package:auvora_wallet/wallet_engine/tron_rpc_adapter.dart';
 import 'package:auvora_wallet/wallet_engine/tron_testnet_broadcast.dart';
+import 'package:convert/convert.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -124,6 +127,138 @@ void main() {
       expect(signed['txID'], isNotNull);
       final contractType = (signed['raw_data'] as Map<String, dynamic>)['contract'][0]['type'];
       expect(contractType, 'TriggerSmartContract');
+    });
+
+    test('a node raw-data signature matches the locally serialized signature', () {
+      const signer = TronLocalSigner();
+      final from = signer.addressFromMnemonic(testMnemonic);
+      final to = signer.addressFromMnemonic(testMnemonic, accountIndex: 1);
+      final txData = TronTransactionData(
+        refBlockBytes: '00ab',
+        refBlockHash: '0011223344556677',
+        expirationMs: 1725700060000,
+        timestampMs: 1725700000000,
+        ownerAddressHex: TronLocalSigner.addressToHex(from),
+        toAddressHex: TronLocalSigner.addressToHex(to),
+        amountSun: 1000000,
+      );
+      final raw = TronLocalSigner.serializeRawData(txData);
+      final signature = signer.signatureForRawData(
+        mnemonic: testMnemonic,
+        rawDataHex: hex.encode(raw),
+        expectedAddress: from,
+      );
+      final signed = signer.signTransaction(
+        mnemonic: testMnemonic,
+        txData: txData,
+        expectedAddress: from,
+      );
+      expect(signature, (signed['signature'] as List).single);
+    });
+
+    test('account creation uses the legacy fee when the newer parameter is absent', () {
+      expect(
+        tronCreateAccountFeeSun(systemContractFeeSun: 0, legacyCreateFeeSun: 100000),
+        100000,
+      );
+      expect(
+        tronCreateAccountFeeSun(systemContractFeeSun: 1000000, legacyCreateFeeSun: 100000),
+        1000000,
+      );
+    });
+
+    test('native fee uses bandwidth and account creation from the node inputs', () {
+      expect(
+        quoteTronNativeFeeSun(
+          freeNetLimit: 600,
+          freeNetUsed: 0,
+          netLimit: 0,
+          netUsed: 0,
+          sunPerBandwidth: 1000,
+          bandwidthPoints: 270,
+          recipientActivated: false,
+          createAccountFeeSun: 1000000,
+        ),
+        1000000,
+      );
+      expect(
+        quoteTronNativeFeeSun(
+          freeNetLimit: 0,
+          freeNetUsed: 0,
+          netLimit: 0,
+          netUsed: 0,
+          sunPerBandwidth: 1000,
+          bandwidthPoints: 270,
+          recipientActivated: true,
+          createAccountFeeSun: 1000000,
+        ),
+        270000,
+      );
+    });
+
+    test('native history keeps only this account transfer rows', () {
+      const owner = 'TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH';
+      final ownerHex = TronLocalSigner.addressToHex(owner);
+      final other = TronLocalSigner.addressToHex(
+        const TronLocalSigner().addressFromMnemonic(testMnemonic, accountIndex: 1),
+      );
+      final rows = parseTronNativeHistory(
+        ownerBase58: owner,
+        payload: {
+          'data': [
+            {
+              'txID': '9c0b1e19d45a9071c84d72bc1ea354c4f3e62f6cf6cfbb60df58f2eb89bc2132',
+              'blockNumber': 12,
+              'block_timestamp': 1700000000000,
+              'ret': [
+                {'contractRet': 'SUCCESS'},
+              ],
+              'raw_data': {
+                'contract': [
+                  {
+                    'type': 'TransferContract',
+                    'parameter': {
+                      'value': {
+                        'amount': 1000000,
+                        'owner_address': ownerHex,
+                        'to_address': other,
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            {
+              'txID': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+              'raw_data': {
+                'contract': [
+                  {
+                    'type': 'TriggerSmartContract',
+                    'parameter': {'value': {}},
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      );
+      expect(rows, hasLength(1));
+      expect(rows.single.type, TxType.send);
+      expect(rows.single.amount, 1);
+      expect(rows.single.status, TxStatus.completed);
+      expect(rows.single.from, owner);
+    });
+
+    test('broadcast host allowlist refuses a non-Nile public host', () {
+      expect(
+        () => TronTestnetBroadcast.assertAllowed(
+          canBroadcastTestnet: true,
+          liveBroadcastEnabled: false,
+          isTestnetEnv: true,
+          rpcUrl: 'https://shasta.trongrid.io',
+        ),
+        throwsA(isA<StateError>()),
+      );
     });
 
     test('mainnet broadcast gate rejects mainnet RPC host', () {

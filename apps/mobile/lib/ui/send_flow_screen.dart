@@ -45,6 +45,7 @@ import '../wallet_engine/solana_qa_identity.dart';
 import '../wallet_engine/solana_rpc_adapter.dart';
 import '../wallet_engine/solana_receipt_confirmer.dart';
 import '../wallet_engine/tron_receipt_confirmer.dart';
+import '../wallet_engine/tron_testnet_broadcast.dart';
 import '../wallet_engine/evm_testnet_broadcast.dart';
 import '../wallet_engine/solana_testnet_broadcast.dart';
 import '../wallet_engine/models.dart';
@@ -109,7 +110,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   /// Live Local Solana QA fee (null until fetched / non-Solana-QA).
   FeeEstimate? _liveSolanaFee;
   LiveQuoteKey? _liveSolanaQuoteKey;
+  FeeEstimate? _liveTronFee;
+  LiveQuoteKey? _liveTronQuoteKey;
   int _feeGeneration = 0;
+  int _tronFeeGeneration = 0;
   bool _feeRefreshing = false;
   bool _feeRefreshQueued = false;
   String? _resolvedFromName;
@@ -174,6 +178,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       if ((_step == _SendStep.amount || _step == _SendStep.review) &&
           _amountCtrl.text.trim().isNotEmpty) {
         unawaited(_refreshLiveSolanaFee());
+        unawaited(_refreshLiveTronFee());
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -314,6 +319,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     if (s == _SendStep.amount || s == _SendStep.review || s == _SendStep.ready) {
       unawaited(_refreshLiveEvmFee());
       unawaited(_refreshLiveSolanaFee());
+      unawaited(_refreshLiveTronFee());
     }
   }
 
@@ -322,6 +328,14 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     return asset != null &&
         asset.network == AssetNetwork.ethereum &&
         EvmTestnetBroadcast.enabledNow;
+  }
+
+  bool get _usesLiveTronFee {
+    final asset = _asset;
+    return asset != null &&
+        asset.network == AssetNetwork.tron &&
+        asset.ticker.toUpperCase() == 'TRX' &&
+        TronTestnetBroadcast.enabledNow;
   }
 
   bool get _usesLiveSolanaFee {
@@ -350,6 +364,15 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     return fee;
   }
 
+  bool get _tronFeeReady {
+    final asset = _asset;
+    final quoted = _liveTronQuoteKey;
+    final fee = _liveTronFee;
+    if (asset == null || quoted == null || fee == null) return false;
+    if (!quoted.matches(_quoteKeyFor(asset))) return false;
+    return fee.isLive && !fee.rpcUnavailable && fee.feeMinorUnits != null;
+  }
+
   bool get _solanaFeeReady {
     final fee = _acceptedLiveSolanaFee;
     return fee != null && fee.isLive && !fee.rpcUnavailable;
@@ -360,6 +383,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     if (_usesLiveSolanaFee) {
       final accepted = _acceptedLiveSolanaFee;
       if (accepted != null) return accepted;
+    }
+    if (_usesLiveTronFee) {
+      final quoted = _liveTronQuoteKey;
+      final fee = _liveTronFee;
+      if (quoted != null && fee != null && quoted.matches(_quoteKeyFor(asset))) return fee;
     }
     return estimateFee(asset: asset, amount: _parsedAmount(asset), speed: _feeSpeed);
   }
@@ -435,6 +463,62 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       if (_feeRefreshQueued && mounted) {
         _feeRefreshQueued = false;
         unawaited(_refreshLiveSolanaFee());
+      }
+    }
+  }
+
+  Future<void> _refreshLiveTronFee() async {
+    if (!_usesLiveTronFee || _asset == null || !mounted) return;
+    if (_amountCtrl.text.trim().isEmpty) return;
+    final asset = _asset!;
+    final from = _wallet.addressFor(asset.network) ?? _wallet.address;
+    if (from == null || from.isEmpty) return;
+    final generation = ++_tronFeeGeneration;
+    final quotedFor = _quoteKeyFor(asset);
+    setState(() => _feeRefreshing = true);
+    try {
+      final layer = context.read<BlockchainLayer>();
+      final chain = ChainIdMeta.fromAssetNetwork(asset.network);
+      final estimate = await layer.adapterFor(chain).estimateFee(
+            from: WalletAddressRecord(chain: chain, address: from, derivationPath: 'preview'),
+            assetSymbol: asset.ticker,
+            amount: _parsedAmount(asset),
+            toAddress: quotedFor.recipient,
+          );
+      if (!mounted || generation != _tronFeeGeneration) return;
+      final currentAsset = _asset;
+      if (currentAsset == null || !quotedFor.matches(_quoteKeyFor(currentAsset))) return;
+      setState(() {
+        _liveTronQuoteKey = quotedFor;
+        _liveTronFee = FeeEstimate(
+          feeCrypto: estimate.networkFee,
+          feeUsd: 0,
+          feeAsset: 'TRX',
+          arrivalLabel: estimate.arrivalLabel,
+          speed: _feeSpeed,
+          isLive: estimate.isLive,
+          feeMinorUnits: estimate.feeMinorUnits,
+          rpcUnavailable: !estimate.isLive,
+        );
+      });
+    } catch (_) {
+      if (!mounted || generation != _tronFeeGeneration) return;
+      final currentAsset = _asset;
+      if (currentAsset == null || !quotedFor.matches(_quoteKeyFor(currentAsset))) return;
+      setState(() {
+        _liveTronQuoteKey = quotedFor;
+        _liveTronFee = const FeeEstimate(
+          feeCrypto: 0,
+          feeUsd: 0,
+          feeAsset: 'TRX',
+          arrivalLabel: 'Network fee unavailable — reconnect and refresh',
+          isLive: false,
+          rpcUnavailable: true,
+        );
+      });
+    } finally {
+      if (mounted && generation == _tronFeeGeneration) {
+        setState(() => _feeRefreshing = false);
       }
     }
   }
@@ -515,6 +599,23 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   }
 
   TransactionFeeEstimate? _confirmedFeeQuote() {
+    final tron = _liveTronFee;
+    if (_usesLiveTronFee &&
+        tron != null &&
+        tron.isLive &&
+        tron.feeMinorUnits != null &&
+        _liveTronQuoteKey != null &&
+        _asset != null &&
+        _liveTronQuoteKey!.matches(_quoteKeyFor(_asset!))) {
+      return TransactionFeeEstimate(
+        networkFee: tron.feeCrypto,
+        networkFeeAsset: tron.feeAsset,
+        networkFeeUsd: 0,
+        arrivalLabel: tron.arrivalLabel,
+        feeMinorUnits: tron.feeMinorUnits,
+        isLive: true,
+      );
+    }
     final fee = _liveEvmFee;
     if (fee == null || !fee.isLive || fee.gasPriceWei == null) return null;
     return TransactionFeeEstimate(
@@ -1428,7 +1529,9 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                   ? 'Auvora Local Solana QA broadcast is ON. Signing submits only to the local QA validator. Mainnet stays OFF.'
                   : AuvoraQaLocalEvm.isActive
                       ? 'Auvora Local EVM QA broadcast is ON. Signing submits only to the local QA chain. Mainnet stays OFF.'
-                      : 'TESTNET broadcast is ON for this QA build. Signing submits to the selected testnet. Mainnet broadcast stays OFF.')
+                      : TronTestnetBroadcast.enabledNow && asset.network == AssetNetwork.tron
+                          ? 'TRX test broadcast is ON. Signing submits only to the configured test node. Mainnet stays OFF.'
+                          : 'TESTNET broadcast is ON for this QA build. Signing submits to the selected testnet. Mainnet broadcast stays OFF.')
               : 'Outgoing transfers are not sent to public networks in this release. Review carefully before you continue.',
         ),
         if (AuvoraQaLocalEvm.isActive && fee.isLive) ...[
@@ -1449,16 +1552,27 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         FilledButton(
           onPressed: _wallet.hasPin &&
                   !(_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) &&
-                  !(_usesLiveSolanaFee && !_solanaFeeReady)
+                  !(_usesLiveSolanaFee && !_solanaFeeReady) &&
+                  !(_usesLiveTronFee && !_tronFeeReady)
               ? () async {
                   await _refreshLiveEvmFee();
                   await _refreshLiveSolanaFee();
+                  await _refreshLiveTronFee();
                   if (!mounted) return;
                   if (_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) {
                     _showBlocked(
                       SendFailureReport.preSign(
                         stage: SendFailureStage.feeUnavailable,
                         message: 'Live network fee could not be refreshed. Nothing was signed.',
+                      ),
+                    );
+                    return;
+                  }
+                  if (_usesLiveTronFee && !_tronFeeReady) {
+                    _showBlocked(
+                      SendFailureReport.preSign(
+                        stage: SendFailureStage.feeUnavailable,
+                        message: 'Live Nile fee could not be refreshed. Nothing was signed.',
                       ),
                     );
                     return;
@@ -1841,8 +1955,18 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       // Refresh live fee so signed gas/fee matches the last confirmation screen.
       await _refreshLiveEvmFee();
       await _refreshLiveSolanaFee();
+      await _refreshLiveTronFee();
       if (!mounted) return;
       if (!mounted) return;
+      if (_usesLiveTronFee && !_tronFeeReady) {
+        _showBlocked(
+          SendFailureReport.preSign(
+            stage: SendFailureStage.feeUnavailable,
+            message: 'Live Nile fee could not be refreshed. Nothing was signed.',
+          ),
+        );
+        return;
+      }
       if (_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) {
         _showBlocked(
           SendFailureReport.preSign(

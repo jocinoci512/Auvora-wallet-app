@@ -20,6 +20,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
   TronRpcBlockchainAdapter({
     required this.providerCode,
     required this.explorerBaseUrl,
+    this.baseUrl,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
 
@@ -30,9 +31,12 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
   final String providerCode;
 
   final String explorerBaseUrl;
+  final String? baseUrl;
   final http.Client _http;
 
   String get _baseUrl {
+    final override = baseUrl?.trim();
+    if (override != null && override.isNotEmpty) return override;
     final urls = RpcEndpoints.urlsFor(ChainId.tron);
     if (urls.isNotEmpty) return urls.first;
     return AuvoraNetworkEnv.isTestnet
@@ -144,7 +148,25 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
   Future<List<PortfolioTx>> getHistory({
     required WalletAddressRecord address,
   }) async {
-    return const [];
+    final uri = Uri.parse('$_baseUrl/v1/accounts/${address.address}/transactions').replace(
+      queryParameters: const {
+        'only_confirmed': 'true',
+        'limit': '20',
+        'order_by': 'block_timestamp,desc',
+      },
+    );
+    final response = await _http.get(uri).timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      throw RpcBalanceException('Tron history is unavailable.', endpoint: _baseUrl);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw RpcBalanceException('Tron history response was invalid.', endpoint: _baseUrl);
+    }
+    return parseTronNativeHistory(
+      ownerBase58: address.address,
+      payload: Map<String, dynamic>.from(decoded),
+    );
   }
 
   @override
@@ -154,6 +176,48 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     required double amount,
     String? toAddress,
   }) async {
+    if (assetSymbol.toUpperCase() != 'TRX' || toAddress == null || toAddress.trim().isEmpty) {
+      return _staticFee();
+    }
+    try {
+      final resources = await _post('/wallet/getaccountresource', {
+        'address': from.address,
+        'visible': true,
+      });
+      final recipient = await _post('/wallet/getaccount', {
+        'address': toAddress.trim(),
+        'visible': true,
+      });
+      final parameters = await _post('/wallet/getchainparameters', {});
+      final chain = parameters['chainParameter'];
+      final feeSun = quoteTronNativeFeeSun(
+        freeNetLimit: _intField(resources, 'freeNetLimit'),
+        freeNetUsed: _intField(resources, 'freeNetUsed'),
+        netLimit: _intField(resources, 'NetLimit'),
+        netUsed: _intField(resources, 'NetUsed'),
+        sunPerBandwidth: _chainParameter(chain, 'getTransactionFee', 1000),
+        bandwidthPoints: tronNativeTransferBandwidth,
+        recipientActivated: tronAccountActivated(recipient),
+        createAccountFeeSun: tronCreateAccountFeeSun(
+          systemContractFeeSun: _chainParameter(chain, 'getCreateNewAccountFeeInSystemContract', 0),
+          legacyCreateFeeSun: _chainParameter(chain, 'getCreateAccountFee', 1000000),
+        ),
+      );
+      return TransactionFeeEstimate(
+        networkFee: feeSun / TronLocalSigner.sunPerTrx,
+        networkFeeAsset: 'TRX',
+        networkFeeUsd: 0,
+        arrivalLabel: 'Usually under a minute',
+        explorerBaseUrl: explorerBaseUrl,
+        feeMinorUnits: '$feeSun',
+        isLive: true,
+      );
+    } catch (_) {
+      return _staticFee();
+    }
+  }
+
+  TransactionFeeEstimate _staticFee() {
     final feeTrx = TronLocalSigner.estimateTrxFee(hasBandwidth: false);
     return TransactionFeeEstimate(
       networkFee: feeTrx,
@@ -184,28 +248,56 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     final ownerHex = TronLocalSigner.addressToHex(from.address);
     final toHex = TronLocalSigner.addressToHex(toAddress);
 
-    final header = await _latestBlockHeader();
-    final refBlockBytes = header.refBlockBytes;
-    final refBlockHash = header.refBlockHash;
-
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final expiration = now + 60000; // 60s expiration
-
-    final fee = await estimateFee(from: from, assetSymbol: assetSymbol, amount: amount);
+    final fee = await estimateFee(
+      from: from,
+      assetSymbol: assetSymbol,
+      amount: amount,
+      toAddress: toAddress,
+    );
     if (TronTestnetBroadcast.enabledNow && !fee.isLive) {
       throw ArgumentError('A live Tron fee is not available. Nothing was signed.');
     }
+    if (TronTestnetBroadcast.enabledNow && assetSymbol.toUpperCase() != 'TRX') {
+      throw ArgumentError('Transfers for this asset are not available yet. Nothing was signed.');
+    }
 
-    final payload = jsonEncode({
-      'type': 'tron-trx-transfer',
-      'ownerHex': ownerHex,
-      'toHex': toHex,
-      'amountSun': amountSun,
-      'refBlockBytes': refBlockBytes,
-      'refBlockHash': refBlockHash,
-      'expirationMs': expiration,
-      'timestampMs': now,
-    });
+    final String payload;
+    if (TronTestnetBroadcast.enabledNow) {
+      TronTestnetBroadcast.assertAllowed(
+        canBroadcastTestnet: ReleaseConfig.canBroadcastTestnet,
+        liveBroadcastEnabled: ReleaseConfig.liveBroadcastEnabled,
+        isTestnetEnv: AuvoraNetworkEnv.isTestnet,
+        rpcUrl: _baseUrl,
+      );
+      final created = await _post('/wallet/createtransaction', {
+        'owner_address': from.address,
+        'to_address': toAddress,
+        'amount': amountSun,
+        'visible': true,
+      });
+      final txId = created['txID'];
+      final rawDataHex = created['raw_data_hex'];
+      if (txId is! String || txId.length != 64 || rawDataHex is! String || rawDataHex.isEmpty) {
+        throw ArgumentError('The Tron network did not build this transfer. Nothing was signed.');
+      }
+      payload = jsonEncode({
+        'type': 'tron-node-transfer',
+        'transaction': created,
+      });
+    } else {
+      final header = await _latestBlockHeader();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      payload = jsonEncode({
+        'type': 'tron-trx-transfer',
+        'ownerHex': ownerHex,
+        'toHex': toHex,
+        'amountSun': amountSun,
+        'refBlockBytes': header.refBlockBytes,
+        'refBlockHash': header.refBlockHash,
+        'expirationMs': now + 60000,
+        'timestampMs': now,
+      });
+    }
 
     return TransactionDraft(
       chain: chain,
@@ -280,6 +372,21 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     );
 
     final parsed = jsonDecode(draft.unsignedPayload) as Map<String, dynamic>;
+    if (parsed['type'] == 'tron-node-transfer') {
+      final transaction = Map<String, dynamic>.from(parsed['transaction'] as Map);
+      final rawDataHex = transaction['raw_data_hex'];
+      if (rawDataHex is! String || rawDataHex.isEmpty) {
+        throw ArgumentError('The Tron network did not build this transfer. Nothing was signed.');
+      }
+      final signature = const TronLocalSigner().signatureForRawData(
+        mnemonic: mnemonic,
+        rawDataHex: rawDataHex,
+        derivation: secpDerivation,
+        expectedAddress: draft.fromAddress,
+      );
+      transaction['signature'] = [signature];
+      return jsonEncode(transaction);
+    }
     final txData = TronTransactionData(
       refBlockBytes: parsed['refBlockBytes'] as String,
       refBlockHash: parsed['refBlockHash'] as String,
@@ -378,6 +485,28 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     }
   }
 
+  Future<Map<String, dynamic>> _post(String path, Object body) async {
+    final response = await _http
+        .post(
+          Uri.parse('$_baseUrl$path'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) {
+      throw RpcBalanceException('Tron network data is unavailable.', endpoint: _baseUrl);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw RpcBalanceException('Tron network data was invalid.', endpoint: _baseUrl);
+    }
+    final data = Map<String, dynamic>.from(decoded);
+    if (data['Error'] != null) {
+      throw RpcBalanceException('Tron network data was invalid.', endpoint: _baseUrl);
+    }
+    return data;
+  }
+
   @override
   Future<EndpointHealth> ping() async {
     return EndpointHealth(
@@ -389,4 +518,123 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
       failoverCount: 0,
     );
   }
+}
+
+/// Bandwidth a native TRX transfer consumes. Quoted only when free bandwidth is short.
+const int tronNativeTransferBandwidth = 270;
+
+/// Newer chains publish the system-contract fee. Older private chains publish only the legacy fee.
+int tronCreateAccountFeeSun({
+  required int systemContractFeeSun,
+  required int legacyCreateFeeSun,
+}) {
+  return systemContractFeeSun > 0 ? systemContractFeeSun : legacyCreateFeeSun;
+}
+
+int quoteTronNativeFeeSun({
+  required int freeNetLimit,
+  required int freeNetUsed,
+  required int netLimit,
+  required int netUsed,
+  required int sunPerBandwidth,
+  required int bandwidthPoints,
+  required bool recipientActivated,
+  required int createAccountFeeSun,
+}) {
+  final available = (freeNetLimit - freeNetUsed) + (netLimit - netUsed);
+  var fee = available >= bandwidthPoints ? 0 : bandwidthPoints * sunPerBandwidth;
+  if (!recipientActivated) fee += createAccountFeeSun;
+  return fee;
+}
+
+bool tronAccountActivated(Map<String, dynamic> account) {
+  if (account.isEmpty || account['Error'] != null) return false;
+  return account['address'] != null || account['create_time'] != null || account['balance'] != null;
+}
+
+int _intField(Map<String, dynamic> data, String key) {
+  final value = data[key];
+  return value is num ? value.toInt() : 0;
+}
+
+int _chainParameter(Object? parameters, String key, int fallback) {
+  if (parameters is! List) return fallback;
+  for (final item in parameters) {
+    if (item is Map && item['key'] == key && item['value'] is num) {
+      return (item['value'] as num).toInt();
+    }
+  }
+  return fallback;
+}
+
+List<PortfolioTx> parseTronNativeHistory({
+  required String ownerBase58,
+  required Map<String, dynamic> payload,
+}) {
+  final rows = payload['data'];
+  if (rows is! List) {
+    throw const FormatException('Tron history response was invalid.');
+  }
+  final txs = <PortfolioTx>[];
+  for (final row in rows) {
+    if (row is! Map) continue;
+    final tx = _nativeTransferRow(ownerBase58, Map<String, dynamic>.from(row));
+    if (tx != null) txs.add(tx);
+  }
+  return txs;
+}
+
+PortfolioTx? _nativeTransferRow(String ownerBase58, Map<String, dynamic> row) {
+  final hash = row['txID'];
+  if (hash is! String || hash.length != 64) return null;
+  final raw = row['raw_data'];
+  if (raw is! Map) return null;
+  final contracts = raw['contract'];
+  if (contracts is! List || contracts.isEmpty || contracts.first is! Map) return null;
+  final contract = Map<String, dynamic>.from(contracts.first as Map);
+  if (contract['type'] != 'TransferContract') return null;
+  final parameter = contract['parameter'];
+  if (parameter is! Map) return null;
+  final value = parameter['value'];
+  if (value is! Map) return null;
+  final amount = value['amount'];
+  if (amount is! num) return null;
+  String party(Object? rawAddress) {
+    if (rawAddress is! String || rawAddress.isEmpty) {
+      throw const FormatException('Tron history response was invalid.');
+    }
+    if (rawAddress.startsWith('T') && rawAddress.length == 34) return rawAddress;
+    final body = rawAddress.startsWith('0x') ? rawAddress.substring(2) : rawAddress;
+    final hex21 = body.length == 40 ? '41$body' : body;
+    return TronLocalSigner.hexToAddress(hex21);
+  }
+
+  final from = party(value['owner_address']);
+  final to = party(value['to_address']);
+  if (from != ownerBase58 && to != ownerBase58) return null;
+  final ret = row['ret'];
+  final contractRet = ret is List && ret.isNotEmpty && ret.first is Map
+      ? (ret.first as Map)['contractRet']
+      : null;
+  final success = contractRet == null || contractRet == 'SUCCESS';
+  final timestampMs = row['block_timestamp'];
+  final timestamp = timestampMs is num
+      ? DateTime.fromMillisecondsSinceEpoch(timestampMs.toInt(), isUtc: true)
+      : DateTime.now().toUtc();
+  final block = row['blockNumber'];
+  return PortfolioTx(
+    id: hash,
+    type: from == ownerBase58 ? TxType.send : TxType.receive,
+    status: success ? TxStatus.completed : TxStatus.failed,
+    network: AssetNetwork.tron,
+    assetTicker: 'TRX',
+    amount: amount.toInt() / TronLocalSigner.sunPerTrx,
+    amountUsd: 0,
+    timestamp: timestamp,
+    from: from,
+    to: to,
+    hash: hash,
+    blockNumber: block is num ? block.toInt() : null,
+    confirmedAt: success ? timestamp : null,
+  );
 }
