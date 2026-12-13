@@ -319,6 +319,27 @@ void main() {
     expect(live.assets.every((asset) => asset.balance == 0), isTrue);
   });
 
+  test('a slow history request does not replace a balance that already loaded', () async {
+    final layer = BlockchainLayer(
+      adapters: [
+        _SlowHistoryAdapter(
+          PreviewBlockchainAdapter(
+            chain: ChainId.ethereum,
+            providerCode: 'eth-sim',
+            explorerBaseUrl: 'https://etherscan.io/tx/',
+          ),
+        ),
+      ],
+    );
+    final sync = await _startedSync(layer);
+    sync.historyTimeout = const Duration(milliseconds: 40);
+    final live = await sync.loadPortfolio();
+    final eth = live.assets.where((asset) => asset.ticker == 'ETH');
+    expect(eth, isNotEmpty);
+    expect(eth.single.balance, 1.5);
+    expect(eth.single.balanceUnavailable, isFalse);
+  });
+
   test('SyncEngine reports a missing cache, then a saved cache, then recovery', () async {
     final layer = BlockchainLayer(
       adapters: [
@@ -371,6 +392,99 @@ Future<SyncEngine> _startedSync(BlockchainLayer layer, {NetworkManager? network}
     priceService: PriceService(),
     networkManager: resolved,
   );
+}
+
+class _SlowHistoryAdapter implements BlockchainAdapter {
+  _SlowHistoryAdapter(this._inner);
+
+  final BlockchainAdapter _inner;
+
+  @override
+  ChainId get chain => _inner.chain;
+
+  @override
+  String get providerCode => _inner.providerCode;
+
+  @override
+  WalletAddressRecord deriveAddress({
+    required String mnemonic,
+    required int accountIndex,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
+  }) =>
+      _inner.deriveAddress(
+        mnemonic: mnemonic,
+        accountIndex: accountIndex,
+        secpDerivation: secpDerivation,
+      );
+
+  @override
+  Future<double> getBalance({
+    required WalletAddressRecord address,
+    required String assetSymbol,
+  }) async {
+    if (assetSymbol.toUpperCase() == 'ETH') return 1.5;
+    return _inner.getBalance(address: address, assetSymbol: assetSymbol);
+  }
+
+  @override
+  Future<List<PortfolioTx>> getHistory({required WalletAddressRecord address}) async {
+    await Future<void>.delayed(const Duration(seconds: 2));
+    return _inner.getHistory(address: address);
+  }
+
+  @override
+  Future<TransactionFeeEstimate> estimateFee({
+    required WalletAddressRecord from,
+    required String assetSymbol,
+    required double amount,
+    String? toAddress,
+  }) =>
+      _inner.estimateFee(
+        from: from,
+        assetSymbol: assetSymbol,
+        amount: amount,
+        toAddress: toAddress,
+      );
+
+  @override
+  Future<TransactionDraft> buildTransaction({
+    required WalletAddressRecord from,
+    required String toAddress,
+    required String assetSymbol,
+    required double amount,
+    String? memo,
+    String? amountText,
+  }) =>
+      _inner.buildTransaction(
+        from: from,
+        toAddress: toAddress,
+        assetSymbol: assetSymbol,
+        amount: amount,
+        memo: memo,
+        amountText: amountText,
+      );
+
+  @override
+  Future<String> signTransaction({
+    required TransactionDraft draft,
+    required String mnemonic,
+    SecpDerivation secpDerivation = SecpDerivation.bip32,
+  }) =>
+      _inner.signTransaction(
+        draft: draft,
+        mnemonic: mnemonic,
+        secpDerivation: secpDerivation,
+      );
+
+  @override
+  Future<TransactionSubmissionResult> broadcast({
+    required TransactionDraft draft,
+    required String signedPayload,
+  }) =>
+      _inner.broadcast(draft: draft, signedPayload: signedPayload);
+
+  @override
+  Future<EndpointHealth> ping() => _inner.ping();
 }
 
 class _FailingAdapter implements BlockchainAdapter {

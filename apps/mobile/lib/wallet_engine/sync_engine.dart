@@ -125,6 +125,9 @@ class SyncEngine {
 
   int _syncGeneration = 0;
 
+  /// Per-network history deadline. Tests can shorten it.
+  Duration historyTimeout = const Duration(seconds: 8);
+
   Future<PortfolioSnapshot> loadPortfolio({
     bool empty = false,
     void Function(PortfolioSnapshot snapshot)? onProgress,
@@ -202,11 +205,18 @@ class SyncEngine {
     }
 
     final account = wallet.activeAccount!;
+    final capturedWalletId = wallet.walletId;
+    final capturedAccountId = account.id;
     var rpcRequests = 0;
     var rpcFailures = 0;
     var retries = 0;
 
     final generation = ++_syncGeneration;
+    bool stillCurrent() {
+      return generation == _syncGeneration &&
+          _walletEngine.wallet?.walletId == capturedWalletId &&
+          _walletEngine.wallet?.activeAccount?.id == capturedAccountId;
+    }
     final quotesFuture = () async {
       try {
         return await withRetry(
@@ -246,7 +256,7 @@ class SyncEngine {
             prior: prior,
             onRetry: () => retries += 1,
             onBalances: (assets, failed) {
-              if (generation != _syncGeneration) return;
+              if (!stillCurrent()) return;
               published = mergeChainIntoPortfolio(
                 current: published,
                 update: ChainUpdate(
@@ -260,22 +270,8 @@ class SyncEngine {
               );
               onProgress?.call(published);
             },
-          ).timeout(
-            const Duration(seconds: 8),
-            onTimeout: () => (
-              chainKey: address.chain.key,
-              failed: true,
-              rpcRequests: 0,
-              rpcFailures: 1,
-              assets: (prior?.assets.where((asset) => asset.network == address.chain.assetNetwork).toList() ??
-                      const <AssetHolding>[])
-                  .map((asset) => asset.copyWith(balanceUnavailable: true))
-                  .toList(),
-              txs: prior?.transactions.where((tx) => tx.network == address.chain.assetNetwork).toList() ??
-                  const <PortfolioTx>[],
-            ),
           );
-          if (generation == _syncGeneration) {
+          if (stillCurrent()) {
             published = mergeChainIntoPortfolio(
               current: published,
               update: ChainUpdate(
@@ -293,7 +289,7 @@ class SyncEngine {
         }(),
     ]);
     final quotes = await quotesFuture;
-    if (generation != _syncGeneration) return published;
+    if (!stillCurrent()) return published;
 
     final assets = <AssetHolding>[];
     final txs = <PortfolioTx>[];
@@ -385,7 +381,7 @@ class SyncEngine {
       fromCache: false,
       failedChains: _failedChains,
     );
-    if (generation != _syncGeneration) return published;
+    if (!stillCurrent()) return published;
     await _persist(snap);
     await _cache.write(
       ns: CacheStore.nsNetworkMeta,
@@ -531,6 +527,8 @@ class SyncEngine {
     void Function(List<AssetHolding> assets, bool failed)? onBalances,
   }) async {
     final chain = address.chain;
+    final historyOwner = _walletEngine.wallet?.walletId ?? 'no-wallet';
+    final historyAccount = _walletEngine.wallet?.activeAccount?.id ?? 'no-account';
     final defs = _assetRegistry.forChain(chain);
     final adapter = _blockchainLayer.adapterFor(chain);
     final priorById = {
@@ -568,14 +566,17 @@ class SyncEngine {
         () => adapter.getHistory(address: address),
         maxAttempts: 2,
         onRetry: (_, __) => onRetry(),
-      );
+      ).timeout(historyTimeout);
       rpcRequests += 1;
-      await _cache.write(
-        ns: CacheStore.nsTxHistory,
-        id: '${chain.key}_${AuvoraNetworkEnv.current.name}_${_walletEngine.wallet?.walletId ?? 'no-wallet'}',
-        payload: history.map(_txToJson).toList(),
-        ttl: const Duration(hours: 6),
-      );
+      if (_walletEngine.wallet?.walletId == historyOwner &&
+          _walletEngine.wallet?.activeAccount?.id == historyAccount) {
+        await _cache.write(
+          ns: CacheStore.nsTxHistory,
+          id: '${chain.key}_${AuvoraNetworkEnv.current.name}_${historyOwner}_$historyAccount',
+          payload: history.map(_txToJson).toList(),
+          ttl: const Duration(hours: 6),
+        );
+      }
     } catch (_) {
       rpcFailures += 1;
       history = prior == null

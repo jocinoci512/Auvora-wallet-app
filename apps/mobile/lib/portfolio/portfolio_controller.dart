@@ -115,14 +115,14 @@ class PortfolioController extends ChangeNotifier {
             empty: emptyMode,
             onProgress: (partial) {
               if (refreshId != _refreshGeneration) return;
-              snapshot = mergeDeviceActivity(partial, previous: previous);
+              snapshot = mergeDeviceActivity(partial, previous: previous, accountAddress: address);
               notifyListeners();
             },
           )
           .timeout(const Duration(seconds: 18));
       if (refreshId != _refreshGeneration) return;
       // Soft/resume sync must not drop on-device activity that adapters omit.
-      snapshot = mergeDeviceActivity(loaded, previous: previous);
+      snapshot = mergeDeviceActivity(loaded, previous: previous, accountAddress: address);
       lastSyncError = null;
     } catch (_) {
       if (refreshId != _refreshGeneration) return;
@@ -220,12 +220,18 @@ class PortfolioController extends ChangeNotifier {
   static PortfolioSnapshot mergeDeviceActivity(
     PortfolioSnapshot loaded, {
     PortfolioSnapshot? previous,
+    String? accountAddress,
   }) {
     if (previous == null || previous.transactions.isEmpty) return loaded;
     final seen = {for (final t in loaded.transactions) t.id};
+    final owners = {
+      for (final tx in loaded.transactions)
+        if (tx.from.isNotEmpty) tx.from,
+      if (accountAddress != null && accountAddress.isNotEmpty) accountAddress,
+    };
     final extras = [
-      for (final t in previous.transactions)
-        if (!seen.contains(t.id)) t,
+      for (final tx in previous.transactions)
+        if (!seen.contains(tx.id) && tx.from.isNotEmpty && owners.contains(tx.from)) tx,
     ];
     if (extras.isEmpty) return loaded;
     final merged = [...extras, ...loaded.transactions]
