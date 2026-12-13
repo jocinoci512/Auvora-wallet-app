@@ -13,7 +13,6 @@ void main() {
   const mnemonic =
       'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
   const rpcUrl = 'http://127.0.0.1:8545';
-  const recipient = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 
   test('a local native transfer is confirmed, journaled, and not sent twice', () async {
     final chain = await _rpc('eth_chainId', const []);
@@ -28,6 +27,11 @@ void main() {
       mnemonic: mnemonic,
       network: AssetNetwork.ethereum,
       accountIndex: 1,
+    );
+    final recipient = HdDerivation.deriveAddress(
+      mnemonic: mnemonic,
+      network: AssetNetwork.ethereum,
+      accountIndex: 11,
     );
     await _rpc('anvil_setBalance', [from, '0xde0b6b3a7640000']);
     final rpc = EvmJsonRpcClient();
