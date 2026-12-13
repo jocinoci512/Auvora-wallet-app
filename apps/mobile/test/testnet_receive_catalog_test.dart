@@ -18,6 +18,13 @@ void main() {
       expect(NetworkCatalog.receiveNetworks.length, 6);
     });
 
+    test('the initial release hides Solana unless a QA Solana build is on', () {
+      expect(NetworkCatalog.customerNetworks, isNot(contains(AssetNetwork.solana)));
+      expect(NetworkCatalog.customerNetworks, contains(AssetNetwork.tron));
+      expect(NetworkCatalog.customerNetworks, contains(AssetNetwork.ethereum));
+      expect(NetworkCatalog.customerNetworks, contains(AssetNetwork.bitcoin));
+    });
+
     test('Sepolia appears in Receive labels (not mainnet)', () {
       final label = NetworkCatalog.displayName(AssetNetwork.ethereum, env);
       expect(label, contains('Sepolia'));

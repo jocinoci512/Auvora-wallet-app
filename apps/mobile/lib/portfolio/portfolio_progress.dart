@@ -1,3 +1,4 @@
+import '../wallet_engine/models.dart';
 import 'models.dart';
 
 /// One network's balances and history, published as soon as that network finishes.
@@ -48,6 +49,26 @@ PortfolioSnapshot mergeChainIntoPortfolio({
     fromCache: false,
     failedChains: failed,
   );
+}
+
+/// Puts the fetched market quote on holdings that are allowed to have a value.
+List<AssetHolding> applyMarketQuotes(
+  List<AssetHolding> assets,
+  Map<String, PricePoint> quotes,
+) {
+  return [
+    for (final asset in assets)
+      if (asset.marketValueExcluded)
+        asset
+      else if (quotes[asset.ticker] case final quote?)
+        asset.copyWith(
+          priceUsd: quote.priceUsd,
+          change24hPct: quote.change24hPct,
+          sparkline: quote.sparkline7d,
+        )
+      else
+        asset,
+  ];
 }
 
 /// Publishes each network when it finishes. A slow network does not hold back

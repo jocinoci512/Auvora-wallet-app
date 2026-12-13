@@ -1,5 +1,6 @@
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/portfolio/portfolio_progress.dart';
+import 'package:auvora_wallet/wallet_engine/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -76,5 +77,28 @@ void main() {
       activeGeneration: 2,
     );
     expect(identical(next, current), isTrue);
+  });
+
+  test('market quotes are applied to valued holdings and not to local test assets', () {
+    final priced = applyMarketQuotes(
+      [
+        holding('ETH', AssetNetwork.ethereum),
+        holding('SOL', AssetNetwork.solana).copyWith(marketValueExcluded: true, priceUsd: 50),
+      ],
+      {
+        'ETH': PricePoint(
+          symbol: 'ETH',
+          priceUsd: 100,
+          change24hPct: 2,
+          sparkline7d: const [1, 2],
+          updatedAt: DateTime.utc(2026, 12, 12),
+          stale: false,
+        ),
+      },
+    );
+    expect(priced.first.priceUsd, 100);
+    expect(priced.first.sparkline, [1, 2]);
+    expect(priced.last.priceUsd, 50);
+    expect(priced.last.marketValueExcluded, isTrue);
   });
 }

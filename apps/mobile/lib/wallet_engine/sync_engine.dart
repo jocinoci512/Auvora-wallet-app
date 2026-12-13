@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,7 @@ import '../portfolio/portfolio_progress.dart';
 import '../reliability/cache_store.dart';
 import '../reliability/retry.dart';
 import '../reliability/startup_timing.dart';
+import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_erc20.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
@@ -67,7 +69,13 @@ class SyncEngine {
 
   String get _portfolioCacheId {
     final walletId = _walletEngine.wallet?.walletId ?? 'no-wallet';
-    return 'active_${AuvoraNetworkEnv.current.name}_$walletId';
+    final accountId = _walletEngine.wallet?.activeAccount?.id ?? 'no-account';
+    return 'active_${AuvoraNetworkEnv.current.name}_${walletId}_$accountId';
+  }
+
+  bool _includeChain(ChainId chain) {
+    if (chain != ChainId.solana) return true;
+    return AuvoraQaLocalSolana.isActive || AuvoraQaIsolatedSolana.isActive;
   }
 
   WalletDiagnostics get diagnostics => _diagnostics;
@@ -135,36 +143,27 @@ class SyncEngine {
       lastSyncReason: _lastSyncReason,
     );
 
-    // Connectivity + market bootstrap + prior portfolio cache in parallel.
-    // Tip RPC probes stay off this path (SyncCoordinator warms them later).
-    PortfolioSnapshot? prior;
-    await Future.wait([
-      () async {
-        try {
-          await _networkManager
-              .refresh(probeEndpoints: false)
-              .timeout(const Duration(seconds: 6));
-        } catch (_) {
-          // Keep prior health / offline flags; UI shows degraded banners.
-        }
-      }(),
-      () async {
-        try {
-          await withRetry(
-            () => _priceService.bootstrap(),
-            maxAttempts: 2,
-            onRetry: (_, __) {
-              _diagnostics = _bumpRetries(_diagnostics);
-            },
-          ).timeout(const Duration(seconds: 10));
-        } catch (_) {
-          await _priceService.markOfflineFallback();
-        }
-      }(),
-      () async {
-        prior = await cachedPortfolio();
-      }(),
-    ]);
+    // Cache is the only step that must finish before balances start.
+    // Market bootstrap and endpoint refresh run beside the balance requests.
+    final prior = await cachedPortfolio();
+    unawaited(() async {
+      try {
+        await _networkManager.refresh(probeEndpoints: false).timeout(const Duration(seconds: 6));
+      } catch (_) {}
+    }());
+    unawaited(() async {
+      try {
+        await withRetry(
+          () => _priceService.bootstrap(),
+          maxAttempts: 2,
+          onRetry: (_, __) {
+            _diagnostics = _bumpRetries(_diagnostics);
+          },
+        ).timeout(const Duration(seconds: 10));
+      } catch (_) {
+        await _priceService.markOfflineFallback();
+      }
+    }());
 
     final wallet = _walletEngine.wallet;
     if (wallet == null || wallet.activeAccount == null || empty) {
@@ -187,7 +186,8 @@ class SyncEngine {
       return snap;
     }
 
-    if (_networkManager.offline) {
+    final forcedOffline = _networkManager.forceOffline;
+    if (forcedOffline == true || (forcedOffline == null && _networkManager.offline)) {
       final priorSnap = prior;
       if (priorSnap != null) {
         final offlineSnap = priorSnap.copyWith(
@@ -238,13 +238,28 @@ class SyncEngine {
           fromCache: prior != null,
         );
     final chainResults = await Future.wait([
-      for (final address in account.addresses)
+      for (final address in account.addresses.where((item) => _includeChain(item.chain)))
         () async {
           final result = await _loadChainHoldings(
             address: address,
             quotes: const {},
             prior: prior,
             onRetry: () => retries += 1,
+            onBalances: (assets, failed) {
+              if (generation != _syncGeneration) return;
+              published = mergeChainIntoPortfolio(
+                current: published,
+                update: ChainUpdate(
+                  network: address.chain.assetNetwork,
+                  assets: assets,
+                  transactions: const [],
+                  failed: failed,
+                ),
+                generation: generation,
+                activeGeneration: _syncGeneration,
+              );
+              onProgress?.call(published);
+            },
           ).timeout(
             const Duration(seconds: 8),
             onTimeout: () => (
@@ -252,8 +267,10 @@ class SyncEngine {
               failed: true,
               rpcRequests: 0,
               rpcFailures: 1,
-              assets: prior?.assets.where((asset) => asset.network == address.chain.assetNetwork).toList() ??
-                  const <AssetHolding>[],
+              assets: (prior?.assets.where((asset) => asset.network == address.chain.assetNetwork).toList() ??
+                      const <AssetHolding>[])
+                  .map((asset) => asset.copyWith(balanceUnavailable: true))
+                  .toList(),
               txs: prior?.transactions.where((tx) => tx.network == address.chain.assetNetwork).toList() ??
                   const <PortfolioTx>[],
             ),
@@ -276,6 +293,7 @@ class SyncEngine {
         }(),
     ]);
     final quotes = await quotesFuture;
+    if (generation != _syncGeneration) return published;
 
     final assets = <AssetHolding>[];
     final txs = <PortfolioTx>[];
@@ -304,6 +322,10 @@ class SyncEngine {
       }
     }
     txs.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final pricedAssets = applyMarketQuotes(assets, quotes);
+    assets
+      ..clear()
+      ..addAll(pricedAssets);
     final total = assets.fold<double>(0, (sum, item) => sum + item.fiatValue);
     final weighted = assets.fold<double>(0, (sum, item) => sum + (item.change24hPct * item.fiatValue));
     final changePct = total == 0 ? 0.0 : weighted / total;
@@ -363,6 +385,7 @@ class SyncEngine {
       fromCache: false,
       failedChains: _failedChains,
     );
+    if (generation != _syncGeneration) return published;
     await _persist(snap);
     await _cache.write(
       ns: CacheStore.nsNetworkMeta,
@@ -458,6 +481,7 @@ class SyncEngine {
           color: _colorFor(chain),
           sparkline: quote.sparkline7d,
           balanceUnavailable: false,
+          balanceAsOf: DateTime.now(),
         ),
       );
     } catch (_) {
@@ -504,6 +528,7 @@ class SyncEngine {
     required Map<String, PricePoint> quotes,
     required PortfolioSnapshot? prior,
     required void Function() onRetry,
+    void Function(List<AssetHolding> assets, bool failed)? onBalances,
   }) async {
     final chain = address.chain;
     final defs = _assetRegistry.forChain(chain);
@@ -535,6 +560,7 @@ class SyncEngine {
       if (item.nativeFailed) nativeFailed = true;
       chainAssets.add(item.holding);
     }
+    onBalances?.call(chainAssets, nativeFailed);
 
     List<PortfolioTx> history = const [];
     try {
@@ -721,6 +747,7 @@ class SyncEngine {
               'color': item.color,
               'sparkline': item.sparkline,
               'balanceUnavailable': item.balanceUnavailable,
+              if (item.balanceAsOf != null) 'balanceAsOf': item.balanceAsOf!.toIso8601String(),
               'marketValueExcluded': item.marketValueExcluded,
               'networkEnv': AuvoraNetworkEnv.current.name,
             },
@@ -777,6 +804,7 @@ class SyncEngine {
                 .map((item) => (item as num).toDouble())
                 .toList(),
             balanceUnavailable: json['balanceUnavailable'] == true,
+            balanceAsOf: DateTime.tryParse(json['balanceAsOf'] as String? ?? ''),
             marketValueExcluded: json['marketValueExcluded'] == true,
           );
         })

@@ -191,9 +191,9 @@ void main() {
         ),
         _FailingAdapter(
           PreviewBlockchainAdapter(
-            chain: ChainId.solana,
-            providerCode: 'sol-sim',
-            explorerBaseUrl: 'https://solscan.io/tx/',
+            chain: ChainId.bitcoin,
+            providerCode: 'btc-sim',
+            explorerBaseUrl: 'https://mempool.space/tx/',
           ),
         ),
       ],
@@ -219,13 +219,15 @@ void main() {
 
     final live = await sync.loadPortfolio();
     expect(live.assets, isNotEmpty);
-    expect(live.failedChains, contains('solana'));
+    expect(live.failedChains, contains('bitcoin'));
+    expect(live.failedChains, isNot(contains('solana')));
     // One struggling chain must not mark Home delayed. Two or more do.
     expect(live.syncDelayed, isFalse);
     expect(live.fromCache, isFalse);
-    final sol = live.assets.where((asset) => asset.ticker == 'SOL');
-    expect(sol, isNotEmpty);
-    expect(sol.every((asset) => asset.balanceUnavailable), isTrue);
+    expect(live.assets.where((asset) => asset.network == AssetNetwork.solana), isEmpty);
+    final btc = live.assets.where((asset) => asset.ticker == 'BTC');
+    expect(btc, isNotEmpty);
+    expect(btc.every((asset) => asset.balanceUnavailable), isTrue);
     final eth = live.assets.where((asset) => asset.ticker == 'ETH');
     expect(eth, isNotEmpty);
     expect(eth.every((asset) => asset.balanceUnavailable), isFalse);
@@ -265,9 +267,9 @@ void main() {
         ),
         _FailingAdapter(
           PreviewBlockchainAdapter(
-            chain: ChainId.solana,
-            providerCode: 'sol-sim',
-            explorerBaseUrl: 'https://solscan.io/tx/',
+            chain: ChainId.tron,
+            providerCode: 'trx-sim',
+            explorerBaseUrl: 'https://nile.tronscan.org/#/transaction/',
           ),
         ),
         _FailingAdapter(
@@ -281,10 +283,11 @@ void main() {
     );
     final sync = await _startedSync(layer);
     final live = await sync.loadPortfolio();
-    expect(live.failedChains, containsAll(['solana', 'bitcoin']));
+    expect(live.failedChains, containsAll(['tron', 'bitcoin']));
+    expect(live.failedChains, isNot(contains('solana')));
     expect(live.syncDelayed, isTrue);
     expect(live.assets.where((asset) => asset.ticker == 'ETH').every((asset) => !asset.balanceUnavailable), isTrue);
-    expect(live.assets.where((asset) => asset.ticker == 'SOL').every((asset) => asset.balanceUnavailable), isTrue);
+    expect(live.assets.where((asset) => asset.network == AssetNetwork.solana), isEmpty);
   });
 
   test('SyncEngine marks every adapter failure and keeps zeros unconfirmed', () async {
@@ -299,16 +302,17 @@ void main() {
         ),
         _FailingAdapter(
           PreviewBlockchainAdapter(
-            chain: ChainId.solana,
-            providerCode: 'sol-sim',
-            explorerBaseUrl: 'https://solscan.io/tx/',
+            chain: ChainId.bitcoin,
+            providerCode: 'btc-sim',
+            explorerBaseUrl: 'https://mempool.space/tx/',
           ),
         ),
       ],
     );
     final sync = await _startedSync(layer);
     final live = await sync.loadPortfolio();
-    expect(live.failedChains, containsAll(['ethereum', 'solana']));
+    expect(live.failedChains, containsAll(['ethereum', 'bitcoin']));
+    expect(live.assets.where((asset) => asset.network == AssetNetwork.solana), isEmpty);
     expect(live.syncDelayed, isTrue);
     expect(live.assets, isNotEmpty);
     expect(live.assets.every((asset) => asset.balanceUnavailable), isTrue);

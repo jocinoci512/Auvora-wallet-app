@@ -134,10 +134,10 @@ class WalletController extends ChangeNotifier {
     final fromWallet = wallet?.supportedChains.map((c) => c.assetNetwork).toSet() ??
         <AssetNetwork>{};
     if (fromWallet.isEmpty) {
-      return List<AssetNetwork>.unmodifiable(NetworkCatalog.receiveNetworks);
+      return List<AssetNetwork>.unmodifiable(NetworkCatalog.customerNetworks);
     }
     return [
-      for (final n in NetworkCatalog.receiveNetworks)
+      for (final n in NetworkCatalog.customerNetworks)
         if (fromWallet.contains(n)) n,
     ];
   }

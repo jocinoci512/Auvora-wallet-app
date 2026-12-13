@@ -6,6 +6,7 @@
 library;
 
 import '../portfolio/models.dart';
+import 'auvora_qa_isolated_solana.dart';
 import 'auvora_qa_local_evm.dart';
 import 'auvora_qa_local_solana.dart';
 
@@ -23,6 +24,17 @@ abstract final class NetworkCatalog {
     AssetNetwork.bitcoin,
     AssetNetwork.tron,
   ];
+
+  /// Networks shown for sending and receiving in the initial release.
+  /// Solana code and recovery stay available. Active Solana is limited to an
+  /// explicit local or isolated QA build.
+  static List<AssetNetwork> get customerNetworks => [
+        for (final network in receiveNetworks)
+          if (network != AssetNetwork.solana ||
+              AuvoraQaLocalSolana.isActive ||
+              AuvoraQaIsolatedSolana.isActive)
+            network,
+      ];
 
   /// Professional UI label. Testnet never silently says "Mainnet".
   static String displayName(AssetNetwork network, NetworkEnv env) {

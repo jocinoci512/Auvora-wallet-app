@@ -97,7 +97,10 @@ class PortfolioController extends ChangeNotifier {
   }
 
   /// [soft] keeps existing holdings visible while a background sync runs.
+  int _refreshGeneration = 0;
+
   Future<void> refresh(String? address, {bool soft = false}) async {
+    final refreshId = ++_refreshGeneration;
     if (!soft || snapshot == null) {
       loading = true;
     }
@@ -111,23 +114,27 @@ class PortfolioController extends ChangeNotifier {
             walletAddress: address,
             empty: emptyMode,
             onProgress: (partial) {
+              if (refreshId != _refreshGeneration) return;
               snapshot = mergeDeviceActivity(partial, previous: previous);
               notifyListeners();
             },
           )
           .timeout(const Duration(seconds: 18));
+      if (refreshId != _refreshGeneration) return;
       // Soft/resume sync must not drop on-device activity that adapters omit.
       snapshot = mergeDeviceActivity(loaded, previous: previous);
       lastSyncError = null;
     } catch (_) {
+      if (refreshId != _refreshGeneration) return;
       lastSyncError =
           'Couldn’t refresh balances. Check your connection and try again. Cached figures stay visible when available.';
       // Keep prior snapshot when soft refresh fails.
       if (snapshot == null) {
         final cached = await _repo.loadCached();
-        if (cached != null) snapshot = cached;
+        if (cached != null && refreshId == _refreshGeneration) snapshot = cached;
       }
     } finally {
+      if (refreshId != _refreshGeneration) return;
       loading = false;
       refreshing = false;
       notifyListeners();

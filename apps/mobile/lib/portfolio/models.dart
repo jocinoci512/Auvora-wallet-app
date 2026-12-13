@@ -135,6 +135,7 @@ class AssetHolding {
     this.sparkline = const [],
     this.balanceUnavailable = false,
     this.marketValueExcluded = false,
+    this.balanceAsOf,
   });
 
   final String id;
@@ -154,6 +155,9 @@ class AssetHolding {
   /// Local test assets must not be valued as real holdings.
   final bool marketValueExcluded;
 
+  /// When this balance was last confirmed. Null means it has not been refreshed.
+  final DateTime? balanceAsOf;
+
   double get fiatValue => marketValueExcluded ? 0 : balance * priceUsd;
 
   AssetHolding copyWith({
@@ -163,6 +167,8 @@ class AssetHolding {
     double? change24hPct,
     bool? balanceUnavailable,
     bool? marketValueExcluded,
+    DateTime? balanceAsOf,
+    List<double>? sparkline,
   }) {
     return AssetHolding(
       id: id,
@@ -173,9 +179,10 @@ class AssetHolding {
       priceUsd: priceUsd ?? this.priceUsd,
       change24hPct: change24hPct ?? this.change24hPct,
       color: color,
-      sparkline: sparkline,
+      sparkline: sparkline ?? this.sparkline,
       balanceUnavailable: balanceUnavailable ?? this.balanceUnavailable,
       marketValueExcluded: marketValueExcluded ?? this.marketValueExcluded,
+      balanceAsOf: balanceAsOf ?? this.balanceAsOf,
     );
   }
 }
