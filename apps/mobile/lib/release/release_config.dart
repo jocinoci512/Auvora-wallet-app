@@ -69,10 +69,15 @@ abstract final class ReleaseConfig {
       networkIsTestnet && testnetBroadcastEnabled && !liveBroadcastEnabled;
 
   /// When false, Receive blocks QR, copy, and share.
-  /// Broadcast is off, so a deposit cannot be withdrawn from this build.
-  /// A warning is not enough: public funding stays locked until sending and
-  /// recovery have both been validated.
-  static const bool allowFundingAddresses = false;
+  /// Production stays locked. QA testnet builds unlock funding only when
+  /// testnet broadcast is enabled and mainnet broadcast stays off.
+  static const bool _qaApp = bool.fromEnvironment(
+    'AUVORA_QA_APP',
+    defaultValue: false,
+  );
+
+  static bool get allowFundingAddresses =>
+      _qaApp && canBroadcastTestnet && !liveBroadcastEnabled;
 
   /// Address derivation quality for this build.
   /// BIP32/SLIP-0010 is active.
