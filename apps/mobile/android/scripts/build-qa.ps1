@@ -1,4 +1,4 @@
-# Build side-by-side Auvora QA APK (does NOT overwrite com.auvora.auvora_wallet)
+﻿# Build side-by-side Auvora QA APK (does NOT overwrite com.auvora.auvora_wallet)
 #
 # Usage:
 #   powershell -File apps/mobile/android/scripts/build-qa.ps1
@@ -36,11 +36,8 @@ $DartDefines = @(
   'ETH_RPC_URL=http://127.0.0.1:8545',
   'AUVORA_QA_BITCOIN_REGTEST=true',
   'AUVORA_QA_BITCOIN_BROADCAST=true',
-  'AUVORA_QA_TRON_BROADCAST=true',
-  'AUVORA_QA_LOCAL_SOLANA=true',
-  'AUVORA_QA_SOLANA_RPC=http://127.0.0.1:8899',
-  'AUVORA_QA_SOLANA_ADDRESS=8jFiN4JabxmBwkCVVFnaNyszExbCdd7k2TDuFQHyNThQ',
-  'AUVORA_QA_SOLANA_RECIPIENT=HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk'
+  'AUVORA_QA_TRON_BROADCAST=true'
+  # Solana stays deferred: do not enable AUVORA_QA_LOCAL_SOLANA until validators are approved again.
 )
 
 function Assert-SafeQaDefines([string[]]$defines) {
@@ -57,14 +54,11 @@ function Assert-SafeQaDefines([string[]]$defines) {
   if ($joined -notmatch 'AUVORA_QA_LOCAL_EVM=true') {
     throw 'QA build refused: Local EVM QA flag missing'
   }
-  if ($joined -notmatch 'AUVORA_QA_LOCAL_SOLANA=true') {
-    throw 'QA build refused: Local Solana QA flag missing'
+  if ($joined -match 'AUVORA_QA_LOCAL_SOLANA=true') {
+    throw 'QA build refused: Solana remains deferred — remove AUVORA_QA_LOCAL_SOLANA'
   }
   if ($joined -match 'mainnet-beta|api\.mainnet|eth-mainnet|solana-mainnet') {
     throw 'QA build refused: production/mainnet RPC host in dart-defines'
-  }
-  if ($joined -notmatch 'AUVORA_QA_SOLANA_RPC=http://127\.0\.0\.1:8899') {
-    throw 'QA build refused: Local Solana RPC must be loopback :8899'
   }
   if ($joined -notmatch 'AUVORA_QA_EVM_RPC=http://127\.0\.0\.1:8545') {
     throw 'QA build refused: Local EVM RPC must be loopback :8545'
@@ -88,7 +82,7 @@ try {
   Write-Host "Building com.auvora.auvora_wallet.qa (Auvora QA)"
   Write-Host "MAINNET: OFF"
   Write-Host "LOCAL EVM: QA"
-  Write-Host "LOCAL SOLANA: QA"
+  Write-Host "LOCAL SOLANA: deferred"
   Write-Host "gradle.properties auvoraQa:"
   Select-String -Path $GradleProps -Pattern "auvoraQa"
 
@@ -125,7 +119,7 @@ try {
   }
 
   # Soft verify defines are present in the build command log / artifact metadata path.
-  Write-Host "DART_DEFINES_LOCAL_SOLANA=PASS"
+  Write-Host "DART_DEFINES_SOLANA=DEFERRED"
   Write-Host "QA APK: $Dest"
   Write-Host "Package: com.auvora.auvora_wallet.qa"
   Write-Host "Label: Auvora QA"
