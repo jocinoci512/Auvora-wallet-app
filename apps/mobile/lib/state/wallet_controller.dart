@@ -124,6 +124,11 @@ class WalletController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Set<String> get networkAddresses => {
+        for (final item in wallet?.activeAccount?.addresses ?? const [])
+          if (item.address.isNotEmpty) item.address,
+      };
+
   String? addressFor(AssetNetwork network) {
     final value = wallet?.primaryAddress(chain: ChainIdMeta.fromAssetNetwork(network));
     return value ?? address;

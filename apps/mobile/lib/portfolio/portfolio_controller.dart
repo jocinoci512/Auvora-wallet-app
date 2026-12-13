@@ -60,7 +60,10 @@ class PortfolioController extends ChangeNotifier {
     _repo = repository;
   }
 
-  Future<void> bootstrap(String? address) async {
+  Future<void> bootstrap(String? address, {Set<String>? accountAddresses}) async {
+    if (accountAddresses != null && accountAddresses.isNotEmpty) {
+      _knownAddresses = accountAddresses;
+    }
     final prefs = await SharedPreferences.getInstance();
     hideBalances = prefs.getBool(_kHideBalances) ?? false;
     hideZeroBalances = prefs.getBool(_kHideZero) ?? false;
@@ -85,7 +88,7 @@ class PortfolioController extends ChangeNotifier {
     }
     // Soft refresh must never stall first paint — hard timeout + keep cache.
     try {
-      await refresh(address, soft: snapshot != null)
+      await refresh(address, soft: snapshot != null, accountAddresses: _knownAddresses)
           .timeout(const Duration(seconds: 20));
     } catch (_) {
       loading = false;
@@ -98,8 +101,16 @@ class PortfolioController extends ChangeNotifier {
 
   /// [soft] keeps existing holdings visible while a background sync runs.
   int _refreshGeneration = 0;
+  Set<String> _knownAddresses = {};
 
-  Future<void> refresh(String? address, {bool soft = false}) async {
+  Future<void> refresh(
+    String? address, {
+    bool soft = false,
+    Set<String>? accountAddresses,
+  }) async {
+    if (accountAddresses != null && accountAddresses.isNotEmpty) {
+      _knownAddresses = accountAddresses;
+    }
     final refreshId = ++_refreshGeneration;
     if (!soft || snapshot == null) {
       loading = true;
@@ -115,14 +126,28 @@ class PortfolioController extends ChangeNotifier {
             empty: emptyMode,
             onProgress: (partial) {
               if (refreshId != _refreshGeneration) return;
-              snapshot = mergeDeviceActivity(partial, previous: previous, accountAddress: address);
+              snapshot = mergeDeviceActivity(
+                partial,
+                previous: previous,
+                accountAddresses: {
+                  ..._knownAddresses,
+                  if (address != null && address.isNotEmpty) address,
+                },
+              );
               notifyListeners();
             },
           )
           .timeout(const Duration(seconds: 18));
       if (refreshId != _refreshGeneration) return;
       // Soft/resume sync must not drop on-device activity that adapters omit.
-      snapshot = mergeDeviceActivity(loaded, previous: previous, accountAddress: address);
+      snapshot = mergeDeviceActivity(
+        loaded,
+        previous: previous,
+        accountAddresses: {
+          ..._knownAddresses,
+          if (address != null && address.isNotEmpty) address,
+        },
+      );
       lastSyncError = null;
     } catch (_) {
       if (refreshId != _refreshGeneration) return;
@@ -220,17 +245,15 @@ class PortfolioController extends ChangeNotifier {
   static PortfolioSnapshot mergeDeviceActivity(
     PortfolioSnapshot loaded, {
     PortfolioSnapshot? previous,
-    String? accountAddress,
+    Set<String>? accountAddresses,
   }) {
     if (previous == null || previous.transactions.isEmpty) return loaded;
     final seen = {for (final t in loaded.transactions) t.id};
+    final owners = accountAddresses ?? const <String>{};
     final extras = [
       for (final tx in previous.transactions)
         if (!seen.contains(tx.id) &&
-            (accountAddress == null ||
-                accountAddress.isEmpty ||
-                tx.from == accountAddress ||
-                tx.to == accountAddress))
+            (owners.isEmpty || owners.contains(tx.from) || owners.contains(tx.to)))
           tx,
     ];
     if (extras.isEmpty) return loaded;

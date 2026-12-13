@@ -38,7 +38,11 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
       context.read<IntelligenceController>().noteEvent('onReceive');
       // Soft portfolio refresh so Sepolia (and other) balances update when Receive opens.
       final wallet = context.read<WalletController>();
-      context.read<PortfolioController>().refresh(wallet.address, soft: true);
+      context.read<PortfolioController>().refresh(
+            wallet.address,
+            soft: true,
+            accountAddresses: wallet.networkAddresses,
+          );
       final p = context.read<PortfolioController>();
       if (QaAppIdentity.isQaApp && AuvoraQaLocalSolana.isActive && widget.initialAssetId == null) {
         setState(() => _network = AssetNetwork.solana);

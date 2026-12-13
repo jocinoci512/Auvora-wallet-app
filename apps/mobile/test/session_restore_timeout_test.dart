@@ -59,7 +59,7 @@ void main() {
     final scoped = PortfolioController.mergeDeviceActivity(
       loaded,
       previous: previous,
-      accountAddress: 'd',
+      accountAddresses: const {'d'},
     );
     expect(scoped.transactions.map((t) => t.id), ['remote-1']);
   });

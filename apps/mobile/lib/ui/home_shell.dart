@@ -50,7 +50,9 @@ class _HomeShellState extends State<HomeShell> {
       // even if RPC/market probes are slow or Alchemy is unavailable.
       sync.start(address: address, initialRefresh: false);
       try {
-        await portfolio.bootstrap(address).timeout(const Duration(seconds: 22));
+        await portfolio
+            .bootstrap(address, accountAddresses: wallet.networkAddresses)
+            .timeout(const Duration(seconds: 22));
       } catch (_) {
         // PortfolioController keeps cache on timeout; still finalize receipts.
       }

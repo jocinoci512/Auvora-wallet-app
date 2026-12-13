@@ -84,7 +84,7 @@ class HomeTab extends StatelessWidget {
           );
 
     return RefreshIndicator(
-      onRefresh: () => p.refresh(wallet.address),
+      onRefresh: () => p.refresh(wallet.address, accountAddresses: wallet.networkAddresses),
       child: body,
     );
   }

@@ -230,7 +230,7 @@ class MoreTab extends StatelessWidget {
                 subtitle: const Text('For design review only — not live balances'),
                 onTap: () async {
                   await p.setEmptyMode(!p.emptyMode);
-                  await p.refresh(wallet.address);
+                  await p.refresh(wallet.address, accountAddresses: wallet.networkAddresses);
                 },
               ),
             ],
