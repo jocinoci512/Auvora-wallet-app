@@ -244,7 +244,7 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                             label: 'Address copied',
                           )
                       : null,
-                  child: const Text(
+                  child: Text(
                     ReleaseConfig.allowFundingAddresses ? 'Copy address' : 'Copy address (locked)',
                   ),
                 ),

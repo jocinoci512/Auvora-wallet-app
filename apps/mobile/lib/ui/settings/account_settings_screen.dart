@@ -111,7 +111,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       const SnackBar(content: Text('Public address copied')),
                     );
                   },
-            child: const Text(
+            child: Text(
               ReleaseConfig.allowFundingAddresses
                   ? 'Export public address'
                   : 'Export locked (Alpha)',
