@@ -165,7 +165,7 @@ jobs:
         # This step is the acceptance run. The excluded tag in the main suite is not a pass.
         env:
           AUVORA_REQUIRE_TRON: 'true'
-        run: flutter test --tags isolated-tron-engine --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=TESTNET_BROADCAST_ENABLED=true --dart-define=AUVORA_QA_TRON_BROADCAST=true test/tron_local_transfer_test.dart
+        run: flutter test --concurrency=1 --tags isolated-tron-engine --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=TESTNET_BROADCAST_ENABLED=true --dart-define=AUVORA_QA_TRON_BROADCAST=true test/tron_local_transfer_test.dart test/tron_local_trc20_test.dart
 
       - name: Test Solana transaction engine
         # This step is the acceptance run. The excluded tag in the main suite is not a pass.

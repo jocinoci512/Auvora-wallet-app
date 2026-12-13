@@ -251,6 +251,18 @@ class TronLocalSigner {
     return _signSecp256k1WithRecovery(txHash, privateKey);
   }
 
+  /// Signs node bytes with a raw key. Used to fund a local chain from an account
+  /// the node created. The key is not stored.
+  String signatureForPrivateKeyHex({
+    required String privateKeyHex,
+    required String rawDataHex,
+  }) {
+    final raw = Uint8List.fromList(hex.decode(rawDataHex));
+    final txHash = Uint8List.fromList(crypto.sha256.convert(raw).bytes);
+    final privateKey = Uint8List.fromList(hex.decode(privateKeyHex));
+    return _signSecp256k1WithRecovery(txHash, privateKey);
+  }
+
   /// Sign a Tron transaction client-side.
   /// Returns txID (SHA256 hex of raw_data), raw_data_hex, and signature list.
   Map<String, dynamic> signTransaction({

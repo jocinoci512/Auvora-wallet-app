@@ -32,6 +32,12 @@ abstract final class TronTestnetBroadcast {
     return host == 'nile.trongrid.io' || host == 'tron-nile.g.alchemy.com';
   }
 
+  /// Public chain identities. A loopback proxy to either chain is still refused.
+  static const Set<String> refusedGenesisBlockIds = {
+    '00000000000000001ebf88508a03865c71d452e25f4d51194196a1d22b6653dc',
+    '0000000000000000d698d4192c56cb6be724a558448e2684802de4d6cd8690dc',
+  };
+
   static const bool _laneEnabled = bool.fromEnvironment(
     'AUVORA_QA_TRON_BROADCAST',
     defaultValue: false,

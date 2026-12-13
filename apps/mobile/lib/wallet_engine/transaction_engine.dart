@@ -14,6 +14,7 @@ import 'bitcoin_testnet_broadcast.dart';
 import 'evm_testnet_broadcast.dart';
 import 'local_erc20_broadcast.dart';
 import 'local_native_transfer.dart';
+import 'local_trc20_broadcast.dart';
 import 'models.dart';
 import 'solana_testnet_broadcast.dart';
 import 'token_transfer.dart';
@@ -34,6 +35,9 @@ class TransactionEngine {
     String? localEvmRpcUrl,
     int? localEvmChainId,
     int localAccountIndex = 0,
+    LocalTrc20Broadcast? localTrc20,
+    ({String contract, int decimals})? Function(AssetHolding asset)? localTronToken,
+    String? localTronRpcUrl,
   })  : _walletEngine = walletEngine,
         _blockchainLayer = blockchainLayer,
         _intents = intents,
@@ -44,7 +48,10 @@ class TransactionEngine {
         _localToken = localToken,
         _localEvmRpcUrl = localEvmRpcUrl ?? AuvoraQaLocalEvm.effectiveRpcUrl,
         _localEvmChainId = localEvmChainId ?? AuvoraQaLocalEvm.chainId,
-        _localAccountIndex = localAccountIndex;
+        _localAccountIndex = localAccountIndex,
+        _localTrc20 = localTrc20 ?? LocalTrc20Broadcast(),
+        _localTronToken = localTronToken,
+        _localTronRpcUrl = localTronRpcUrl ?? 'http://127.0.0.1:9090';
 
   final WalletEngine _walletEngine;
   final BlockchainLayer _blockchainLayer;
@@ -58,6 +65,9 @@ class TransactionEngine {
   final String _localEvmRpcUrl;
   final int _localEvmChainId;
   final int _localAccountIndex;
+  final LocalTrc20Broadcast _localTrc20;
+  final ({String contract, int decimals})? Function(AssetHolding asset)? _localTronToken;
+  final String _localTronRpcUrl;
 
   Future<({PortfolioTx tx, TransactionSubmissionResult submission})> submitSend({
     required AssetHolding asset,
@@ -88,6 +98,18 @@ class TransactionEngine {
     String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) async {
+    final localTron = _localTronToken?.call(asset);
+    if (localTron != null && localTron.contract.isNotEmpty) {
+      return _submitIsolatedTrc20(
+        asset: asset,
+        to: to,
+        amount: amount,
+        amountText: amountText ?? amount.toString(),
+        intentId: intentId,
+        contract: localTron.contract,
+        decimals: localTron.decimals,
+      );
+    }
     if (_localEvmActive()) {
       final localToken = _localToken?.call(asset);
       if (localToken != null && localToken.contract.isNotEmpty) {
@@ -408,6 +430,92 @@ class TransactionEngine {
         feeWei: result.feeWei,
         intent: result.intent,
       );
+    } on StateError catch (error) {
+      throw QuoteException(error.message);
+    }
+  }
+
+  /// Isolated private-chain TRC20 send. Official catalog contracts are refused.
+  Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _submitIsolatedTrc20({
+    required AssetHolding asset,
+    required String to,
+    required double amount,
+    required String amountText,
+    required String? intentId,
+    required String contract,
+    required int decimals,
+  }) async {
+    final mnemonic = await _walletEngine.mnemonic();
+    if (mnemonic == null) throw QuoteException('Wallet keys are unavailable on this device.');
+    final fromAddress = _walletEngine.addressForNetwork(asset.network);
+    if (fromAddress == null || fromAddress.isEmpty) {
+      throw QuoteException('This network address is not ready yet. Try again after sync.');
+    }
+    if (asset.balanceUnavailable) {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    final amountMinor = AssetAmount.parseDecimal(
+      amountText,
+      decimals: decimals,
+      maxMinor: AssetAmount.maxUint256,
+    );
+    final BigInt balanceMinor;
+    try {
+      balanceMinor = AssetAmount.parseDoubleExact(
+        asset.balance,
+        decimals: decimals,
+        requirePositive: false,
+        maxMinor: AssetAmount.maxUint256,
+      );
+    } on AssetAmountException {
+      throw QuoteException('The spendable balance could not be verified. Nothing was signed.');
+    }
+    if (amountMinor > balanceMinor) {
+      throw QuoteException('This amount exceeds the verified balance. Nothing was signed.');
+    }
+    final store = await _intentStore();
+    final id = intentId ?? TransferIntentIds.create();
+    try {
+      final result = await _localTrc20.send(
+        journal: store,
+        intentId: id,
+        rpcUrl: _localTronRpcUrl,
+        contract: contract,
+        decimals: decimals,
+        mnemonic: mnemonic,
+        fromAddress: fromAddress,
+        to: to,
+        amountMinor: amountMinor,
+        accountIndex: _localAccountIndex,
+      );
+      final confirmed = result.intent.state == TransferIntentState.confirmed;
+      final submission = TransactionSubmissionResult(
+        id: result.intent.intentId,
+        hash: result.hash,
+        status: confirmed ? TxStatus.completed : TxStatus.unknown,
+        explorerUrl: '',
+        submittedAt: DateTime.now(),
+        preview: false,
+      );
+      final tx = PortfolioTx(
+        id: submission.id,
+        type: TxType.send,
+        status: submission.status,
+        network: asset.network,
+        assetTicker: asset.ticker,
+        amount: amount,
+        amountUsd: 0,
+        timestamp: submission.submittedAt,
+        from: fromAddress,
+        to: to,
+        hash: result.hash,
+        fee: result.feeSun / TronLocalSigner.sunPerTrx,
+        feeAsset: 'TRX',
+        note: confirmed
+            ? 'Confirmed disposable TRC20 on the isolated local chain. Not official USDT.'
+            : 'The transfer outcome is uncertain. It was not submitted again.',
+      );
+      return (tx: tx, submission: submission);
     } on StateError catch (error) {
       throw QuoteException(error.message);
     }

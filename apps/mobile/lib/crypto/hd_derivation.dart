@@ -250,6 +250,8 @@ class HdDerivation {
     return '0x${hex.encode(hash.sublist(12))}';
   }
 
+  static String tronAddressForPrivateKey(Uint8List privateKey) => _tronAddress(privateKey);
+
   static String _tronAddress(Uint8List privateKey) {
     final pub = _uncompressedPublicKey(privateKey);
     final keccak = KeccakDigest(256);

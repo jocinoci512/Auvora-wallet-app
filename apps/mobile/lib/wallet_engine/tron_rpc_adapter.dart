@@ -13,6 +13,7 @@ import 'evm_json_rpc.dart';
 import 'models.dart';
 import 'rpc_endpoints.dart';
 import 'token_balance.dart';
+import 'tron_node_transaction.dart';
 import 'tron_testnet_broadcast.dart';
 import 'verified_token_catalog.dart';
 
@@ -282,6 +283,8 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
       }
       payload = jsonEncode({
         'type': 'tron-node-transfer',
+        'genesisBlockId': await _genesisBlockId(),
+        'maxFeeLimitSun': 0,
         'transaction': created,
       });
     } else {
@@ -378,6 +381,21 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
       if (rawDataHex is! String || rawDataHex.isEmpty) {
         throw ArgumentError('The Tron network did not build this transfer. Nothing was signed.');
       }
+      final amountSun = draft.amountMinor;
+      if (amountSun == null) {
+        throw ArgumentError('The Tron amount was incomplete. Nothing was signed.');
+      }
+      requireApprovedTronNodeTransaction(
+        transaction: transaction,
+        ownerBase58: draft.fromAddress,
+        recipientBase58: draft.toAddress,
+        amountSun: amountSun.toInt(),
+        connectedGenesisBlockId: await _genesisBlockId(),
+        approvedGenesisBlockId: parsed['genesisBlockId'] as String?,
+        tokenContractBase58: parsed['tokenContract'] as String?,
+        maxFeeLimitSun: (parsed['maxFeeLimitSun'] as num?)?.toInt() ?? 0,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+      );
       final signature = const TronLocalSigner().signatureForRawData(
         mnemonic: mnemonic,
         rawDataHex: rawDataHex,
@@ -483,6 +501,19 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
         preview: false,
       );
     }
+  }
+
+  Future<String> _genesisBlockId() async {
+    final block = await _post('/wallet/getblockbynum', {'num': 0});
+    final id = block['blockID'];
+    if (id is! String || id.length != 64) {
+      throw ArgumentError('The Tron chain identity was incomplete. Nothing was signed.');
+    }
+    final normalized = id.toLowerCase();
+    if (TronTestnetBroadcast.refusedGenesisBlockIds.contains(normalized)) {
+      throw ArgumentError('Refusing a public Tron chain. Nothing was signed.');
+    }
+    return normalized;
   }
 
   Future<Map<String, dynamic>> _post(String path, Object body) async {
