@@ -15,6 +15,11 @@ enum NetworkEnv { mainnet, testnet }
 /// Pure catalog helpers — pass [NetworkEnv] explicitly so unit tests can cover
 /// both modes without requiring a separate dart-define binary.
 abstract final class NetworkCatalog {
+  static const bool _bitcoinRegtest = bool.fromEnvironment(
+    'AUVORA_QA_BITCOIN_REGTEST',
+    defaultValue: false,
+  );
+
   /// Networks exposed in Receive / Send selectors (product chain set).
   static const List<AssetNetwork> receiveNetworks = [
     AssetNetwork.ethereum,
@@ -50,7 +55,7 @@ abstract final class NetworkCatalog {
       AssetNetwork.bnbSmartChain => 'BNB Smart Chain · Testnet',
       AssetNetwork.polygon => 'Polygon · Amoy',
       AssetNetwork.solana => 'Solana · Devnet',
-      AssetNetwork.bitcoin => 'Bitcoin · Testnet3',
+      AssetNetwork.bitcoin => _bitcoinRegtest ? 'Bitcoin · Regtest' : 'Bitcoin · Testnet3',
       AssetNetwork.tron => 'Tron · Nile',
     };
   }
@@ -69,7 +74,7 @@ abstract final class NetworkCatalog {
       AssetNetwork.bnbSmartChain => 'BSC Testnet',
       AssetNetwork.polygon => 'Amoy',
       AssetNetwork.solana => 'Devnet',
-      AssetNetwork.bitcoin => 'Testnet3',
+      AssetNetwork.bitcoin => _bitcoinRegtest ? 'Regtest' : 'Testnet3',
       AssetNetwork.tron => 'Nile',
     };
   }

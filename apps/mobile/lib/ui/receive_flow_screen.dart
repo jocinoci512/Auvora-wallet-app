@@ -145,13 +145,6 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                           : 'This release cannot show a deposit address, and sending is not enabled. Your keys stay on this device.',
                   style: TextStyle(color: AetherColors.mutedFor(context), height: 1.4),
                 ),
-                if (fundingUnlocked) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Network: $laneLabel',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ],
                 if (wallet.vaults.length > 1) ...[
                   const SizedBox(height: 12),
                   _kv(context, 'Wallet', walletLabel),
