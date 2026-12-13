@@ -609,18 +609,23 @@ class _StatusStack extends StatelessWidget {
           onAction: () => portfolio.refresh(address, soft: true),
         ),
       );
-    } else if (snap?.fromCache == true) {
+    } else if (snap?.fromCache == true && !portfolio.refreshing) {
       if (children.isNotEmpty) children.add(const SizedBox(height: 8));
       children.add(
         SoftBanner(
           tone: BannerTone.warn,
-          message: '${snap!.cacheAgeLabel}. Updating balances…',
+          message: snap!.cacheAgeLabel,
           actionLabel: 'Refresh',
           onAction: () => portfolio.refresh(address, soft: true),
         ),
       );
     }
-    if (portfolio.refreshing && snap != null && snap?.fromCache != true && snap?.offline != true) {
+    final hasLiveBalance = snap?.assets.any((asset) => !asset.balanceUnavailable) == true;
+    if (portfolio.refreshing &&
+        !hasLiveBalance &&
+        snap != null &&
+        snap?.fromCache != true &&
+        snap?.offline != true) {
       if (children.isNotEmpty) children.add(const SizedBox(height: 8));
       children.add(
         const SoftBanner(
@@ -777,11 +782,13 @@ class _PortfolioHero extends StatelessWidget {
                 ExcludeSemantics(
                   child: TrendChart(values: snap.trend7d, height: 64, color: AetherColors.lagoonSoft),
                 ),
-              const SizedBox(height: 6),
-              Text(
-                fiatUnconfirmed || snap.totalUsd == 0 ? 'Price chart unavailable' : 'Market, last 7 days',
-                style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
-              ),
+              if (snap.totalUsd > 0 || fiatUnconfirmed || snap.priceError) ...[
+                const SizedBox(height: 6),
+                Text(
+                  fiatUnconfirmed || snap.priceError ? 'Price chart unavailable' : 'Market, last 7 days',
+                  style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
+                ),
+              ],
               const SizedBox(height: 16),
               if (!fiatUnconfirmed) AllocationBar(assets: snap.assets),
               const SizedBox(height: 12),

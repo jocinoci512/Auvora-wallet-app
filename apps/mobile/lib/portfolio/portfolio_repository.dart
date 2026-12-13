@@ -30,10 +30,14 @@ class PortfolioRepository {
     return snap.copyWith(contacts: _contacts, fromCache: true);
   }
 
-  Future<PortfolioSnapshot> load({required String? walletAddress, bool empty = false}) async {
+  Future<PortfolioSnapshot> load({
+    required String? walletAddress,
+    bool empty = false,
+    void Function(PortfolioSnapshot snapshot)? onProgress,
+  }) async {
     final sync = _syncEngine;
     if (sync != null) {
-      final snap = await sync.loadPortfolio(empty: empty);
+      final snap = await sync.loadPortfolio(empty: empty, onProgress: onProgress);
       return PortfolioSnapshot(
         assets: snap.assets,
         transactions: snap.transactions,

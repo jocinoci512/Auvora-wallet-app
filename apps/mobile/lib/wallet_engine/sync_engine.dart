@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../portfolio/models.dart';
+import '../portfolio/portfolio_progress.dart';
 import '../reliability/cache_store.dart';
 import '../reliability/retry.dart';
 import '../reliability/startup_timing.dart';
@@ -64,7 +65,10 @@ class SyncEngine {
   static String get _kPortfolioCache =>
       'auvora_portfolio_cache_v3_${AuvoraNetworkEnv.current.name}';
 
-  static String get _portfolioCacheId => 'active_${AuvoraNetworkEnv.current.name}';
+  String get _portfolioCacheId {
+    final walletId = _walletEngine.wallet?.walletId ?? 'no-wallet';
+    return 'active_${AuvoraNetworkEnv.current.name}_$walletId';
+  }
 
   WalletDiagnostics get diagnostics => _diagnostics;
   SyncStatusSnapshot get syncStatus => _syncStatus;
@@ -111,7 +115,12 @@ class SyncEngine {
     );
   }
 
-  Future<PortfolioSnapshot> loadPortfolio({bool empty = false}) async {
+  int _syncGeneration = 0;
+
+  Future<PortfolioSnapshot> loadPortfolio({
+    bool empty = false,
+    void Function(PortfolioSnapshot snapshot)? onProgress,
+  }) async {
     final syncStarted = DateTime.now();
     _prefs ??= await SharedPreferences.getInstance();
     _syncStatus = SyncStatusSnapshot(
@@ -197,32 +206,76 @@ class SyncEngine {
     var rpcFailures = 0;
     var retries = 0;
 
-    Map<String, PricePoint> quotes;
-    try {
-      // bootstrap() already refreshed when needed — avoid a second market round-trip.
-      quotes = await withRetry(
-        () => _priceService.quotes(
-          _assetRegistry.all.map((item) => item.symbol),
-          forceRefresh: false,
-        ),
-        maxAttempts: 2,
-        onRetry: (_, __) => retries += 1,
-      );
-    } catch (_) {
-      await _priceService.markOfflineFallback();
-      quotes = await _priceService.quotes(_assetRegistry.all.map((item) => item.symbol));
-    }
+    final generation = ++_syncGeneration;
+    final quotesFuture = () async {
+      try {
+        return await withRetry(
+          () => _priceService.quotes(
+            _assetRegistry.all.map((item) => item.symbol),
+            forceRefresh: false,
+          ),
+          maxAttempts: 2,
+          onRetry: (_, __) => retries += 1,
+        );
+      } catch (_) {
+        await _priceService.markOfflineFallback();
+        return _priceService.quotes(_assetRegistry.all.map((item) => item.symbol));
+      }
+    }();
 
-    // Independent chains load concurrently (bounded by adapter count, typically 6).
+    // Balances start before market data finishes. Each chain is published
+    // when it returns, with its own deadline.
+    var published = prior ??
+        PortfolioSnapshot(
+          assets: const [],
+          transactions: const [],
+          contacts: const [],
+          trend7d: const [0, 0, 0, 0, 0, 0, 0],
+          change24hUsd: 0,
+          change24hPct: 0,
+          updatedAt: DateTime.now(),
+          isPreview: true,
+          fromCache: prior != null,
+        );
     final chainResults = await Future.wait([
       for (final address in account.addresses)
-        _loadChainHoldings(
-          address: address,
-          quotes: quotes,
-          prior: prior,
-          onRetry: () => retries += 1,
-        ),
+        () async {
+          final result = await _loadChainHoldings(
+            address: address,
+            quotes: const {},
+            prior: prior,
+            onRetry: () => retries += 1,
+          ).timeout(
+            const Duration(seconds: 8),
+            onTimeout: () => (
+              chainKey: address.chain.key,
+              failed: true,
+              rpcRequests: 0,
+              rpcFailures: 1,
+              assets: prior?.assets.where((asset) => asset.network == address.chain.assetNetwork).toList() ??
+                  const <AssetHolding>[],
+              txs: prior?.transactions.where((tx) => tx.network == address.chain.assetNetwork).toList() ??
+                  const <PortfolioTx>[],
+            ),
+          );
+          if (generation == _syncGeneration) {
+            published = mergeChainIntoPortfolio(
+              current: published,
+              update: ChainUpdate(
+                network: address.chain.assetNetwork,
+                assets: result.assets,
+                transactions: result.txs,
+                failed: result.failed,
+              ),
+              generation: generation,
+              activeGeneration: _syncGeneration,
+            );
+            onProgress?.call(published);
+          }
+          return result;
+        }(),
     ]);
+    final quotes = await quotesFuture;
 
     final assets = <AssetHolding>[];
     final txs = <PortfolioTx>[];
@@ -254,9 +307,8 @@ class SyncEngine {
     final total = assets.fold<double>(0, (sum, item) => sum + item.fiatValue);
     final weighted = assets.fold<double>(0, (sum, item) => sum + (item.change24hPct * item.fiatValue));
     final changePct = total == 0 ? 0.0 : weighted / total;
-    final trend = (quotes['BTC']?.sparkline7d ?? const [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        .map((v) => v * 0.7)
-        .toList();
+    // No fabricated portfolio chart. Bitcoin price history is not this wallet's performance.
+    const trend = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 
     final latencyValues = _networkManager.allStatuses.map((item) => item.latencyMs).toList();
     final avgLatency = latencyValues.isEmpty
@@ -494,7 +546,7 @@ class SyncEngine {
       rpcRequests += 1;
       await _cache.write(
         ns: CacheStore.nsTxHistory,
-        id: '${chain.key}_${AuvoraNetworkEnv.current.name}',
+        id: '${chain.key}_${AuvoraNetworkEnv.current.name}_${_walletEngine.wallet?.walletId ?? 'no-wallet'}',
         payload: history.map(_txToJson).toList(),
         ttl: const Duration(hours: 6),
       );
@@ -528,6 +580,10 @@ class SyncEngine {
       return _decodePortfolio(namespaced.data).copyWith(fromCache: true);
     }
 
+    if (_walletEngine.wallet?.walletId != null) {
+      _diagnostics = _copyDiag(cacheMisses: _diagnostics.cacheMisses + 1);
+      return null;
+    }
     final raw = _prefs?.getString(_kPortfolioCache);
     if (raw == null || raw.isEmpty) {
       _diagnostics = _copyDiag(cacheMisses: _diagnostics.cacheMisses + 1);

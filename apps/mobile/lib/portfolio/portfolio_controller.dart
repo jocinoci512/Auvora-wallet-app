@@ -107,7 +107,14 @@ class PortfolioController extends ChangeNotifier {
     final previous = snapshot;
     try {
       final loaded = await _repo
-          .load(walletAddress: address, empty: emptyMode)
+          .load(
+            walletAddress: address,
+            empty: emptyMode,
+            onProgress: (partial) {
+              snapshot = mergeDeviceActivity(partial, previous: previous);
+              notifyListeners();
+            },
+          )
           .timeout(const Duration(seconds: 18));
       // Soft/resume sync must not drop on-device activity that adapters omit.
       snapshot = mergeDeviceActivity(loaded, previous: previous);
