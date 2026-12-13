@@ -389,7 +389,7 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
         transaction: transaction,
         ownerBase58: draft.fromAddress,
         recipientBase58: draft.toAddress,
-        amountSun: amountSun.toInt(),
+        amount: amountSun,
         connectedGenesisBlockId: await _genesisBlockId(),
         approvedGenesisBlockId: parsed['genesisBlockId'] as String?,
         tokenContractBase58: parsed['tokenContract'] as String?,

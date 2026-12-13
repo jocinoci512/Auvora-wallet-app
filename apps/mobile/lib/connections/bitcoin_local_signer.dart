@@ -367,8 +367,8 @@ class BitcoinLocalSigner {
   /// Converts a Bitcoin address (SegWit tb1/bc1 or legacy) to scriptPubKey.
   static Uint8List addressToScriptPubKey(String address) {
     final trimmed = address.trim();
-    if (trimmed.toLowerCase().startsWith('bc1') ||
-        trimmed.toLowerCase().startsWith('tb1')) {
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('bc1') || lower.startsWith('tb1') || lower.startsWith('bcrt1')) {
       final decoded = HdDerivation.segwitDecode(trimmed);
       if (decoded.witver == 0 && decoded.witprog.length == 20) {
         // P2WPKH: 0x00 0x14 <20 bytes>

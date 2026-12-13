@@ -1,15 +1,18 @@
 import 'dart:convert';
 
+import '../connections/bitcoin_local_signer.dart';
 import '../connections/evm_local_signer.dart';
 import '../connections/tron_local_signer.dart';
 import '../engine/models.dart';
 import '../engine/quote_engine.dart';
 import '../portfolio/models.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/release_config.dart';
 import '../transfer/large_transfer_policy.dart';
 import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
+import 'local_bitcoin_transfer.dart';
 import 'bitcoin_testnet_broadcast.dart';
 import 'evm_testnet_broadcast.dart';
 import 'local_erc20_broadcast.dart';
@@ -98,6 +101,17 @@ class TransactionEngine {
     String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
   }) async {
+    if (asset.network == AssetNetwork.bitcoin &&
+        asset.ticker.toUpperCase() == 'BTC' &&
+        AuvoraQaBitcoinRegtest.isActive) {
+      return _submitIsolatedBitcoin(
+        asset: asset,
+        to: to,
+        amount: amount,
+        amountText: amountText ?? amount.toString(),
+        intentId: intentId,
+      );
+    }
     final localTron = _localTronToken?.call(asset);
     if (localTron != null && localTron.contract.isNotEmpty) {
       return _submitIsolatedTrc20(
@@ -432,6 +446,77 @@ class TransactionEngine {
       );
     } on StateError catch (error) {
       throw QuoteException(error.message);
+    }
+  }
+
+  /// Isolated regtest Bitcoin send. Public chains are refused.
+  Future<({PortfolioTx tx, TransactionSubmissionResult submission})> _submitIsolatedBitcoin({
+    required AssetHolding asset,
+    required String to,
+    required double amount,
+    required String amountText,
+    required String? intentId,
+  }) async {
+    if (AuvoraQaBitcoinRegtest.rpcUser.isEmpty || AuvoraQaBitcoinRegtest.rpcPassword.isEmpty) {
+      throw QuoteException('The local Bitcoin node is not configured. Nothing was signed.');
+    }
+    final mnemonic = await _walletEngine.mnemonic();
+    if (mnemonic == null) throw QuoteException('Wallet keys are unavailable on this device.');
+    final fromAddress = _walletEngine.addressForNetwork(asset.network);
+    if (fromAddress == null || fromAddress.isEmpty) {
+      throw QuoteException('This network address is not ready yet. Try again after sync.');
+    }
+    final amountMinor = AssetAmount.parseDecimal(
+      amountText,
+      decimals: AssetAmount.btcDecimals,
+      maxMinor: AssetAmount.maxBitcoinSats,
+    );
+    final store = await _intentStore();
+    final id = intentId ?? TransferIntentIds.create();
+    try {
+      final result = await LocalBitcoinTransfer().send(
+        journal: store,
+        intentId: id,
+        rpcUrl: AuvoraQaBitcoinRegtest.rpcUrl,
+        rpcUser: AuvoraQaBitcoinRegtest.rpcUser,
+        rpcPassword: AuvoraQaBitcoinRegtest.rpcPassword,
+        mnemonic: mnemonic,
+        fromAddress: fromAddress,
+        to: to,
+        amountSat: amountMinor.toInt(),
+        accountIndex: _localAccountIndex,
+      );
+      final submission = TransactionSubmissionResult(
+        id: id,
+        hash: result.txid,
+        status: TxStatus.pending,
+        explorerUrl: '',
+        submittedAt: DateTime.now(),
+        preview: false,
+      );
+      final tx = PortfolioTx(
+        id: id,
+        type: TxType.send,
+        status: TxStatus.pending,
+        network: AssetNetwork.bitcoin,
+        assetTicker: 'BTC',
+        amount: amount,
+        amountUsd: 0,
+        timestamp: submission.submittedAt,
+        from: fromAddress,
+        to: to,
+        hash: result.txid,
+        fee: result.feeSat / 100000000,
+        feeAsset: 'BTC',
+        note: 'Broadcast on local Bitcoin regtest. Waiting for a block.',
+      );
+      return (tx: tx, submission: submission);
+    } on StateError catch (error) {
+      throw QuoteException(error.message);
+    } on InsufficientBitcoinBalanceException catch (error) {
+      throw QuoteException(error.message);
+    } on ArgumentError catch (error) {
+      throw QuoteException(error.message ?? 'The Bitcoin transfer was not signed.');
     }
   }
 

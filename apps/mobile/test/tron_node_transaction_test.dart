@@ -45,7 +45,7 @@ void main() {
       transaction: transaction,
       ownerBase58: owner,
       recipientBase58: recipient,
-      amountSun: 1250000,
+      amount: BigInt.from(1250000),
       tokenContractBase58: token,
       connectedGenesisBlockId: connected ?? genesis,
       approvedGenesisBlockId: genesis,
@@ -54,12 +54,46 @@ void main() {
     );
   }
 
+  test('an unexpected protobuf field is rejected', () {
+    final original = approvedNative();
+    final raw = Uint8List.fromList(hex.decode(original['raw_data_hex'] as String));
+    final tampered = Uint8List.fromList([...raw, 0x48, 0x01]);
+    final transaction = _wrap(
+      raw: tampered,
+      type: 'TransferContract',
+      value: {
+        'owner_address': owner,
+        'to_address': recipient,
+        'amount': 1000000,
+      },
+    );
+    expect(
+      () => requireApprovedTronNodeTransaction(
+        transaction: transaction,
+        ownerBase58: owner,
+        recipientBase58: recipient,
+        amount: BigInt.from(1000000),
+        connectedGenesisBlockId: genesis,
+        approvedGenesisBlockId: genesis,
+        maxFeeLimitSun: 0,
+        nowMs: now,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('unexpected field'),
+        ),
+      ),
+    );
+  });
+
   test('a matching native transaction is accepted', () {
     requireApprovedTronNodeTransaction(
       transaction: approvedNative(),
       ownerBase58: owner,
       recipientBase58: recipient,
-      amountSun: 1000000,
+      amount: BigInt.from(1000000),
       connectedGenesisBlockId: genesis,
       approvedGenesisBlockId: genesis,
       maxFeeLimitSun: 0,
@@ -136,7 +170,7 @@ void main() {
         transaction: transaction,
         ownerBase58: owner,
         recipientBase58: recipient,
-        amountSun: 1250000,
+        amount: BigInt.from(1250000),
         tokenContractBase58: official,
         connectedGenesisBlockId: genesis,
         approvedGenesisBlockId: genesis,
@@ -166,7 +200,7 @@ void main() {
         transaction: transaction,
         ownerBase58: owner,
         recipientBase58: recipient,
-        amountSun: 1250000,
+        amount: BigInt.from(1250000),
         tokenContractBase58: disposable,
         connectedGenesisBlockId: genesis,
         approvedGenesisBlockId: genesis,
@@ -189,7 +223,7 @@ void main() {
       transaction: transaction,
       ownerBase58: owner,
       recipientBase58: recipient,
-      amountSun: 1250000,
+      amount: BigInt.from(1250000),
       tokenContractBase58: disposable,
       connectedGenesisBlockId: genesis,
       approvedGenesisBlockId: genesis,

@@ -7,6 +7,7 @@ import 'package:pinenacl/ed25519.dart';
 import 'package:pointycastle/export.dart';
 
 import '../portfolio/models.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/network_env.dart';
 
 /// Which secp256k1 HMAC width a wallet was created with.
@@ -270,7 +271,9 @@ class HdDerivation {
     final program = Uint8List(20);
     ripe.doFinal(program, 0);
     return _segwitEncode(
-      hrp: AuvoraNetworkEnv.isTestnet ? 'tb' : 'bc',
+      hrp: AuvoraQaBitcoinRegtest.isActive
+          ? 'bcrt'
+          : (AuvoraNetworkEnv.isTestnet ? 'tb' : 'bc'),
       witver: 0,
       witprog: program,
     );

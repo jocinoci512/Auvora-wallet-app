@@ -99,7 +99,7 @@ jobs:
         env:
           AUVORA_REQUIRE_ANVIL: 'true'
           AUVORA_REQUIRE_SOLANA: 'true'
-        run: flutter test --exclude-tags golden --exclude-tags qa-send-screen --exclude-tags isolated-solana-engine --exclude-tags isolated-tron-engine
+        run: flutter test --exclude-tags golden --exclude-tags qa-send-screen --exclude-tags isolated-solana-engine --exclude-tags isolated-tron-engine --exclude-tags isolated-bitcoin-engine
 
       - name: Test QA Send screen
         # Compiles only this screen test with the QA package defines. The main suite stays on production defaults.
@@ -148,6 +148,24 @@ jobs:
               raise SystemExit(f"CI Solana identity changed across restart: {genesis!r} != {expected!r}")
           print(f"CI Solana genesis still {genesis}")
           PY
+
+      - name: Start isolated Bitcoin regtest
+        run: |
+          docker run -d --name auvora-ci-bitcoin --memory 1g -p 127.0.0.1:18443:18443 --entrypoint bash bitcoin/bitcoin:29.0 -c "mkdir -p /tmp/regtest && bitcoind -regtest -server=1 -txindex=1 -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 -rpcport=18443 -rpcuser=auvora -rpcpassword=auvora-regtest -fallbackfee=0.0002 -listen=0 -datadir=/tmp/regtest"
+          for _ in $(seq 1 30); do
+            if curl -sf --user auvora:auvora-regtest -H 'content-type: application/json' --data '{"jsonrpc":"1.0","id":"auvora","method":"getblockchaininfo","params":[]}' http://127.0.0.1:18443 | grep -q regtest; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Test isolated Bitcoin transfer
+        env:
+          AUVORA_REQUIRE_BITCOIN: 'true'
+          AUVORA_QA_BITCOIN_RPC_USER: auvora
+          AUVORA_QA_BITCOIN_RPC_PASSWORD: auvora-regtest
+        run: flutter test --tags isolated-bitcoin-engine --dart-define=AUVORA_NETWORK_ENV=testnet --dart-define=TESTNET_BROADCAST_ENABLED=true --dart-define=AUVORA_QA_BITCOIN_BROADCAST=true --dart-define=AUVORA_QA_BITCOIN_REGTEST=true test/bitcoin_regtest_transfer_test.dart
 
       - name: Start isolated Tron chain
         # Disposable private chain on this runner. It does not use Nile, mainnet, or a customer key.

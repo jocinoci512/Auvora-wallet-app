@@ -15,7 +15,7 @@ void requireApprovedTronNodeTransaction({
   required Map<String, dynamic> transaction,
   required String ownerBase58,
   required String recipientBase58,
-  required int amountSun,
+  required BigInt amount,
   required String connectedGenesisBlockId,
   String? approvedGenesisBlockId,
   String? tokenContractBase58,
@@ -48,6 +48,9 @@ void requireApprovedTronNodeTransaction({
   }
 
   final decoded = decodeTronRawData(raw);
+  if (decoded.unexpectedField) {
+    throw StateError('The Tron transaction contained an unexpected field. Nothing was signed.');
+  }
   if (decoded.contracts.length != 1) {
     throw StateError('The Tron transaction type was not the approved transfer. Nothing was signed.');
   }
@@ -65,7 +68,7 @@ void requireApprovedTronNodeTransaction({
   }
   final recipientHex = _hex21(recipientBase58);
   if (tokenContractBase58 == null) {
-    if (contract.type != 1 || contract.toHex != recipientHex || contract.amountSun != amountSun) {
+    if (contract.type != 1 || contract.toHex != recipientHex || BigInt.from(contract.amountSun ?? -1) != amount) {
       throw StateError('The Tron transaction was not the approved transfer. Nothing was signed.');
     }
   } else {
@@ -76,7 +79,7 @@ void requireApprovedTronNodeTransaction({
     if (contract.type != 31 ||
         contract.contractHex != contractHex ||
         contract.callValueSun != 0 ||
-        contract.tokenAmountSun != amountSun ||
+        contract.tokenAmount != amount ||
         contract.tokenRecipientHex != recipientHex) {
       throw StateError('The Tron token transaction was not the approved transfer. Nothing was signed.');
     }
@@ -103,11 +106,13 @@ class DecodedTronRawData {
     required this.expirationMs,
     required this.feeLimitSun,
     required this.contracts,
+    required this.unexpectedField,
   });
 
   final int expirationMs;
   final int feeLimitSun;
   final List<DecodedTronContract> contracts;
+  final bool unexpectedField;
 }
 
 class DecodedTronContract {
@@ -119,7 +124,7 @@ class DecodedTronContract {
     this.contractHex,
     this.callValueSun = 0,
     this.tokenRecipientHex,
-    this.tokenAmountSun,
+    this.tokenAmount,
   });
 
   final int type;
@@ -129,11 +134,13 @@ class DecodedTronContract {
   final String? contractHex;
   final int callValueSun;
   final String? tokenRecipientHex;
-  final int? tokenAmountSun;
+  final BigInt? tokenAmount;
 }
 
 DecodedTronRawData decodeTronRawData(Uint8List raw) {
   final fields = _readFields(raw);
+  const allowed = {1, 3, 4, 8, 11, 14, 18};
+  final unexpected = fields.keys.any((field) => !allowed.contains(field));
   final expiration = fields[8];
   final contractField = fields[11];
   final List<Object> contracts;
@@ -162,6 +169,7 @@ DecodedTronRawData decodeTronRawData(Uint8List raw) {
     expirationMs: expiration,
     feeLimitSun: fee is int ? fee : 0,
     contracts: decoded,
+    unexpectedField: unexpected,
   );
 }
 
@@ -259,7 +267,7 @@ void _requireJsonAgrees(Map<String, dynamic> transaction, DecodedTronContract co
 
 String _calldata(DecodedTronContract contract) {
   final recipient = contract.tokenRecipientHex;
-  final amount = contract.tokenAmountSun;
+  final amount = contract.tokenAmount;
   if (recipient == null || amount == null) {
     throw StateError('The Tron token transaction was not the approved transfer. Nothing was signed.');
   }
@@ -268,6 +276,9 @@ String _calldata(DecodedTronContract contract) {
 
 DecodedTronContract _decodeContract(Uint8List bytes) {
   final fields = _readFields(bytes);
+  if (fields.keys.any((field) => field != 1 && field != 2)) {
+    throw StateError('The Tron transaction contained an unexpected field. Nothing was signed.');
+  }
   final type = fields[1];
   final parameter = fields[2];
   if (type is! int || parameter is! Uint8List) {
@@ -282,6 +293,14 @@ DecodedTronContract _decodeContract(Uint8List bytes) {
     throw StateError('The Tron transaction bytes were incomplete. Nothing was signed.');
   }
   final body = _readFields(value);
+  final allowedBody = type == 1 ? const {1, 2, 3} : const {1, 2, 3, 4};
+  if (body.keys.any((field) => !allowedBody.contains(field))) {
+    throw StateError(
+      type == 1
+          ? 'The Tron transaction contained an unexpected field. Nothing was signed.'
+          : 'The Tron transaction contained an unexpected token value. Nothing was signed.',
+    );
+  }
   final owner = body[1];
   if (owner is! Uint8List) {
     throw StateError('The Tron transaction bytes were incomplete. Nothing was signed.');
@@ -306,9 +325,6 @@ DecodedTronContract _decodeContract(Uint8List bytes) {
   if (token is! Uint8List || data is! Uint8List) {
     throw StateError('The Tron transaction bytes were incomplete. Nothing was signed.');
   }
-  if (body[5] != null && body[5] != 0) {
-    throw StateError('The Tron transaction type was not the approved transfer. Nothing was signed.');
-  }
   final transfer = _decodeTransferData(data);
   return DecodedTronContract(
     type: type,
@@ -316,11 +332,11 @@ DecodedTronContract _decodeContract(Uint8List bytes) {
     contractHex: hex.encode(token),
     callValueSun: callValue is int ? callValue : 0,
     tokenRecipientHex: transfer.$1,
-    tokenAmountSun: transfer.$2,
+    tokenAmount: transfer.$2,
   );
 }
 
-(String, int) _decodeTransferData(Uint8List data) {
+(String, BigInt) _decodeTransferData(Uint8List data) {
   if (data.length != 68) {
     throw StateError('The Tron token transaction was not the approved transfer. Nothing was signed.');
   }
@@ -338,10 +354,10 @@ DecodedTronContract _decodeContract(Uint8List bytes) {
   return (recipient, amount);
 }
 
-int _uint256(Uint8List bytes) {
-  var value = 0;
+BigInt _uint256(Uint8List bytes) {
+  var value = BigInt.zero;
   for (final byte in bytes) {
-    value = (value << 8) | byte;
+    value = (value << 8) | BigInt.from(byte);
   }
   return value;
 }

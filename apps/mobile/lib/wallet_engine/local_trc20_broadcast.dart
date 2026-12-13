@@ -6,6 +6,7 @@ import '../connections/tron_local_signer.dart';
 import '../portfolio/models.dart';
 import 'transfer_intent_store.dart';
 import 'tron_node_transaction.dart';
+import 'tron_testnet_broadcast.dart';
 
 /// Broadcasts a disposable TRC20 transfer only to a loopback Tron chain.
 ///
@@ -53,10 +54,10 @@ class LocalTrc20Broadcast {
       throw StateError('The token decimals did not match this asset. Nothing was signed.');
     }
     final tokenBalance = await _balanceOf(rpcUrl, fromAddress, contract, fromAddress);
-    if (tokenBalance < amountMinor.toInt()) {
+    if (tokenBalance < amountMinor) {
       throw StateError('The token balance is not enough. Nothing was signed.');
     }
-    final genesis = await _genesis(rpcUrl);
+    final genesis = await _establishedGenesis(rpcUrl);
     final energyFee = await _energyFeeSun(rpcUrl);
     final energy = await _energyUsed(rpcUrl, fromAddress, contract, to, amountMinor);
     final quotedFee = energy < 0 ? 0 : energy * energyFee;
@@ -94,9 +95,9 @@ class LocalTrc20Broadcast {
         transaction: unsigned,
         ownerBase58: fromAddress,
         recipientBase58: to,
-        amountSun: amountMinor.toInt(),
+        amount: amountMinor,
         tokenContractBase58: contract,
-        connectedGenesisBlockId: genesis,
+        connectedGenesisBlockId: await _genesisBlock(rpcUrl),
         approvedGenesisBlockId: genesis,
         maxFeeLimitSun: feeLimit,
         nowMs: DateTime.now().millisecondsSinceEpoch,
@@ -113,8 +114,8 @@ class LocalTrc20Broadcast {
           asset: 'tUSDT',
           destination: to,
           amountMinor: amountMinor.toString(),
-          feeMinor: '$quotedFee',
-          feeLive: true,
+          feeMinor: energy < 0 ? null : '$quotedFee',
+          feeLive: energy >= 0,
           state: TransferIntentState.signed,
           networkIdentity: contract,
           blockchainIdentity: genesis,
@@ -166,7 +167,8 @@ class LocalTrc20Broadcast {
       contract: contract,
       fromAddress: fromAddress,
       to: to,
-      amount: amountMinor.toInt(),
+      amount: amountMinor,
+      feeLimitSun: feeLimit,
     );
     if (receipt == null) {
       await journal.save(
@@ -179,6 +181,7 @@ class LocalTrc20Broadcast {
         state: TransferIntentState.confirmed,
         chainReference: hash,
         feeMinor: '${receipt.feeSun}',
+        feeLive: true,
         updatedAt: DateTime.now(),
       ),
     );
@@ -187,7 +190,7 @@ class LocalTrc20Broadcast {
       contract: contract,
       from: fromAddress,
       to: to,
-      amount: amountMinor.toInt(),
+      amount: amountMinor,
       decimals: decimals,
       feeSun: receipt.feeSun,
       blockNumber: receipt.blockNumber,
@@ -198,7 +201,7 @@ class LocalTrc20Broadcast {
       contract: contract,
       from: fromAddress,
       to: to,
-      amount: amountMinor.toInt(),
+      amount: amountMinor,
       decimals: decimals,
       feeSun: receipt.feeSun,
       blockNumber: receipt.blockNumber,
@@ -221,24 +224,32 @@ extension on LocalTrc20Broadcast {
     required String contract,
     required String fromAddress,
     required String to,
-    required int amount,
+    required BigInt amount,
+    required int feeLimitSun,
   }) async {
     final deadline = DateTime.now().add(const Duration(seconds: 40));
     while (DateTime.now().isBefore(deadline)) {
       final info = await _post(rpcUrl, '/wallet/gettransactioninfobyid', {'value': hash});
       final block = info['blockNumber'];
       if (block is num && block > 0) {
+        final id = info['id']?.toString().toLowerCase();
+        if (id != hash.toLowerCase()) {
+          throw StateError('The Tron receipt did not match this transfer. Nothing further was submitted.');
+        }
         final receipt = info['receipt'];
         final result = receipt is Map ? receipt['result'] : null;
-        final success = result == null || result == 'SUCCESS';
-        if (!success) {
+        if (result != 'SUCCESS') {
           throw StateError('This transfer was not accepted. It was not submitted again.');
         }
         if (!_logMatches(info['log'], contract: contract, from: fromAddress, to: to, amount: amount)) {
           throw StateError('The token transfer event did not match. Nothing further was submitted.');
         }
         final fee = info['fee'];
-        return _TokenReceipt(feeSun: fee is num ? fee.toInt() : 0, blockNumber: block.toInt());
+        final feeSun = fee is num ? fee.toInt() : 0;
+        if (feeSun < 0 || feeSun > feeLimitSun) {
+          throw StateError('The confirmed fee exceeded the approved maximum. Nothing further was submitted.');
+        }
+        return _TokenReceipt(feeSun: feeSun, blockNumber: block.toInt());
       }
       await Future<void>.delayed(const Duration(seconds: 1));
     }
@@ -250,13 +261,12 @@ extension on LocalTrc20Broadcast {
     required String contract,
     required String from,
     required String to,
-    required int amount,
+    required BigInt amount,
   }) {
     if (logs is! List) return false;
     final contractHex = TronLocalSigner.addressToHex(contract).substring(2).toLowerCase();
     final fromWord = TronLocalSigner.addressToHex(from).substring(2).padLeft(64, '0').toLowerCase();
     final toWord = TronLocalSigner.addressToHex(to).substring(2).padLeft(64, '0').toLowerCase();
-    final amountWord = amount.toRadixString(16).padLeft(64, '0');
     for (final log in logs) {
       if (log is! Map) continue;
       final address = log['address']?.toString().toLowerCase().replaceFirst(RegExp(r'^0x'), '') ?? '';
@@ -271,7 +281,7 @@ extension on LocalTrc20Broadcast {
           addressBody == contractHex &&
           topic1 == fromWord &&
           topic2 == toWord &&
-          data == amountWord) {
+          _wordValue(data) == amount) {
         return true;
       }
     }
@@ -283,7 +293,7 @@ extension on LocalTrc20Broadcast {
     required String contract,
     required String from,
     required String to,
-    required int amount,
+    required BigInt amount,
     required int decimals,
     required int feeSun,
     required int blockNumber,
@@ -295,7 +305,7 @@ extension on LocalTrc20Broadcast {
       status: TxStatus.completed,
       network: AssetNetwork.tron,
       assetTicker: 'tUSDT',
-      amount: amount / _scale(decimals),
+      amount: _displayAmount(amount, decimals),
       amountUsd: 0,
       timestamp: DateTime.now().toUtc(),
       from: from,
@@ -309,34 +319,37 @@ extension on LocalTrc20Broadcast {
     );
   }
 
-  double _scale(int decimals) {
-    var value = 1.0;
-    for (var i = 0; i < decimals; i++) {
-      value *= 10;
+  double _displayAmount(BigInt amount, int decimals) {
+    final scale = BigInt.from(10).pow(decimals);
+    final whole = amount ~/ scale;
+    final fraction = (amount % scale).toString().padLeft(decimals, '0');
+    return double.parse('$whole.$fraction');
+  }
+
+  BigInt _wordValue(String hexWord) {
+    final body = hexWord.trim().toLowerCase().replaceFirst(RegExp(r'^0x'), '');
+    if (body.isEmpty || !RegExp(r'^[0-9a-f]+$').hasMatch(body)) {
+      return BigInt.from(-1);
     }
-    return value;
+    return BigInt.parse(body, radix: 16);
   }
 
   Future<int> _decimals(String rpcUrl, String owner, String contract) async {
-    final response = await _post(rpcUrl, '/wallet/triggerconstantcontract', {
-      'owner_address': owner,
-      'contract_address': contract,
-      'function_selector': 'decimals()',
-      'parameter': '',
-      'visible': true,
-    });
-    return _uintResult(response);
+    final word = await _constantWord(rpcUrl, owner, contract, 'decimals()', '');
+    if (word.bitLength > 16) {
+      throw StateError('The token decimals did not match this asset. Nothing was signed.');
+    }
+    return word.toInt();
   }
 
-  Future<int> _balanceOf(String rpcUrl, String owner, String contract, String holder) async {
-    final response = await _post(rpcUrl, '/wallet/triggerconstantcontract', {
-      'owner_address': owner,
-      'contract_address': contract,
-      'function_selector': 'balanceOf(address)',
-      'parameter': TronLocalSigner.addressToHex(holder).substring(2).padLeft(64, '0'),
-      'visible': true,
-    });
-    return _uintResult(response);
+  Future<BigInt> _balanceOf(String rpcUrl, String owner, String contract, String holder) {
+    return _constantWord(
+      rpcUrl,
+      owner,
+      contract,
+      'balanceOf(address)',
+      TronLocalSigner.addressToHex(holder).substring(2).padLeft(64, '0'),
+    );
   }
 
   Future<int> _energyUsed(
@@ -353,8 +366,8 @@ extension on LocalTrc20Broadcast {
       'parameter': _transferParameter(to, amount),
       'visible': true,
     });
-    final simulated = _uintResult(response);
-    if (simulated != 1) {
+    final simulated = _wordFrom(response);
+    if (simulated != BigInt.one) {
       throw StateError('The token transfer simulation failed. Nothing was signed.');
     }
     final energy = response['energy_used'];
@@ -385,25 +398,58 @@ extension on LocalTrc20Broadcast {
     return balance is num ? balance.toInt() : 0;
   }
 
-  Future<String> _genesis(String rpcUrl) async {
-    final block = await _post(rpcUrl, '/wallet/getblockbynum', {'num': 0});
-    final id = block['blockID'];
-    if (id is! String || id.length != 64) {
-      throw StateError('The Tron chain identity was incomplete. Nothing was signed.');
+  Future<String> _establishedGenesis(String rpcUrl) async {
+    final first = await _genesisBlock(rpcUrl);
+    final second = await _genesisBlock(rpcUrl);
+    if (first != second) {
+      throw StateError('The Tron chain identity changed. Nothing was signed.');
     }
-    return id.toLowerCase();
+    return first;
   }
 
-  int _uintResult(Map<String, dynamic> response) {
+  Future<String> _genesisBlock(String rpcUrl) async {
+    final block = await _post(rpcUrl, '/wallet/getblockbynum', {'num': 0});
+    final id = block['blockID'];
+    final header = block['block_header'];
+    final raw = header is Map ? header['raw_data'] : null;
+    final number = raw is Map ? raw['number'] : null;
+    if (id is! String || id.length != 64 || (number != null && number != 0)) {
+      throw StateError('The Tron chain identity was incomplete. Nothing was signed.');
+    }
+    final normalized = id.toLowerCase();
+    if (TronTestnetBroadcast.refusedGenesisBlockIds.contains(normalized)) {
+      throw StateError('Refusing a public Tron chain. Nothing was signed.');
+    }
+    return normalized;
+  }
+
+  Future<BigInt> _constantWord(
+    String rpcUrl,
+    String owner,
+    String contract,
+    String selector,
+    String parameter,
+  ) async {
+    final response = await _post(rpcUrl, '/wallet/triggerconstantcontract', {
+      'owner_address': owner,
+      'contract_address': contract,
+      'function_selector': selector,
+      'parameter': parameter,
+      'visible': true,
+    });
+    return _wordFrom(response);
+  }
+
+  BigInt _wordFrom(Map<String, dynamic> response) {
     final result = response['result'];
     if (result is Map && result['result'] == false) {
-      throw StateError('The token balance is not enough. Nothing was signed.');
+      throw StateError('The token contract did not answer. Nothing was signed.');
     }
     final constant = response['constant_result'];
     if (constant is! List || constant.isEmpty || constant.first is! String) {
       throw StateError('The token contract did not answer. Nothing was signed.');
     }
-    return int.parse(constant.first as String, radix: 16);
+    return BigInt.parse(constant.first as String, radix: 16);
   }
 
   String _transferParameter(String recipient, BigInt amount) {
