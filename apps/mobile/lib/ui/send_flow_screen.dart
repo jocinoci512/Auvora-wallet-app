@@ -404,7 +404,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       return;
     }
     final asset = _asset!;
-    final from = _wallet.addressFor(asset.network) ?? _wallet.address;
+    final from = _wallet.addressFor(asset.network);
     if (from == null || from.isEmpty) return;
     final generation = ++_feeGeneration;
     final quotedFor = _quoteKeyFor(asset);
@@ -471,7 +471,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     if (!_usesLiveTronFee || _asset == null || !mounted) return;
     if (_amountCtrl.text.trim().isEmpty) return;
     final asset = _asset!;
-    final from = _wallet.addressFor(asset.network) ?? _wallet.address;
+    final from = _wallet.addressFor(asset.network);
     if (from == null || from.isEmpty) return;
     final generation = ++_tronFeeGeneration;
     final quotedFor = _quoteKeyFor(asset);
@@ -526,7 +526,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   Future<void> _refreshLiveEvmFee() async {
     if (!_usesLiveEvmFee || _asset == null || !mounted) return;
     final asset = _asset!;
-    final from = _wallet.addressFor(asset.network) ?? _wallet.address;
+    final from = _wallet.addressFor(asset.network);
     if (from == null || from.isEmpty) return;
     setState(() => _feeRefreshing = true);
     try {
@@ -956,7 +956,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     final validation = AddressValidation.validate(_toCtrl.text, expected: asset.network);
     final self = AddressValidation.looksLikeSameWallet(
       _toCtrl.text,
-      _wallet.addressFor(_asset?.network ?? AssetNetwork.ethereum) ?? _wallet.address ?? '',
+      _wallet.addressFor(_asset?.network ?? AssetNetwork.ethereum) ?? '',
     );
     final contacts = book.forNetwork(asset.network);
     final recent = book.recentFor(asset.network);
@@ -1314,7 +1314,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     final to = _toCtrl.text.trim();
     final self = AddressValidation.looksLikeSameWallet(
       to,
-      _wallet.addressFor(asset.network) ?? _wallet.address ?? '',
+      _wallet.addressFor(asset.network) ?? '',
     );
     final short = to.length > 10 ? '…${to.substring(to.length - 6)}' : to;
     final walletLabel = _wallet.wallet?.name ?? 'Primary wallet';
@@ -1739,7 +1739,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         destinationAddress: _toCtrl.text.trim(),
         amount: _amountDecimalString(asset),
         idempotencyKey: _prepareIdempotencyKey!,
-        fromAddress: _wallet.addressFor(asset.network) ?? _wallet.address,
+        fromAddress: _wallet.addressFor(asset.network),
         qaNotionalUsdCents: _qaNotionalUsdCents(asset),
       );
       if (!mounted) return;
@@ -1909,7 +1909,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
             destinationAddress: _toCtrl.text.trim(),
             amount: _amountDecimalString(asset),
             idempotencyKey: _prepareIdempotencyKey!,
-            fromAddress: _wallet.addressFor(asset.network) ?? _wallet.address,
+            fromAddress: _wallet.addressFor(asset.network),
             qaNotionalUsdCents: _qaNotionalUsdCents(asset),
           );
         } on AuthException catch (e) {

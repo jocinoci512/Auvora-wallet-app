@@ -403,7 +403,7 @@ class _DigitalAssetFlowScreenState extends State<DigitalAssetFlowScreen> {
       final receipt = await _engine.submit(
         quote: quote,
         portfolio: portfolio,
-        walletAddress: wallet.addressFor(_network) ?? wallet.address ?? '',
+        walletAddress: wallet.addressFor(_network) ?? '',
         offline: _offline,
         onStatus: (s) {
           if (mounted) setState(() => _liveStatus = s);

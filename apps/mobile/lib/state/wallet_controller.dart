@@ -129,9 +129,19 @@ class WalletController extends ChangeNotifier {
           if (item.address.isNotEmpty) item.address,
       };
 
+  /// Active-account address for [network] only.
+  ///
+  /// A missing network address stays null. Another chain's address is never
+  /// substituted, including the cached primary address.
   String? addressFor(AssetNetwork network) {
-    final value = wallet?.primaryAddress(chain: ChainIdMeta.fromAssetNetwork(network));
-    return value ?? address;
+    final account = wallet?.activeAccount;
+    if (account == null) return null;
+    final chain = ChainIdMeta.fromAssetNetwork(network);
+    final record = account.addressFor(chain);
+    if (record == null || record.chain != chain) return null;
+    final value = record.address.trim();
+    if (value.isEmpty) return null;
+    return value;
   }
 
   /// Receive / Send network chips — catalog order, never drops testnet lanes.

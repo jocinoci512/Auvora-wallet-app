@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../portfolio/portfolio_controller.dart';
 import '../release/release_config.dart';
+import '../transfer/receive_address_gate.dart';
 import '../state/wallet_controller.dart';
 import '../theme/aether_theme.dart';
 import '../wallet_engine/market_data_provider.dart';
@@ -99,7 +100,12 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
     final fiatUnconfirmed = context.watch<PriceService>().activeProviderId == 'seeded-offline';
     final fav = p.favorites.contains(asset.id);
     final pin = p.pinned.contains(asset.id);
-    final address = wallet.addressFor(asset.network) ?? wallet.address;
+    final receive = ReceiveAddressDecision.evaluate(
+      network: asset.network,
+      activeAccountAddress: wallet.addressFor(asset.network),
+      asset: asset,
+      fundingUnlocked: ReleaseConfig.allowFundingAddresses,
+    );
     final prices = context.watch<PriceService>();
     final live = prices.liveQuote(asset.ticker);
     final knownChange = live != null && live.changeKnown ? live.change24hPct : null;
@@ -235,19 +241,16 @@ class _AssetDetailScreenState extends State<AssetDetailScreen> {
                 ),
                 child: const Text('Receive'),
               ),
-              if (address != null)
-                OutlinedButton(
-                  onPressed: ReleaseConfig.allowFundingAddresses
-                      ? () => copyText(
-                            context,
-                            address,
-                            label: 'Address copied',
-                          )
-                      : null,
-                  child: Text(
-                    ReleaseConfig.allowFundingAddresses ? 'Copy address' : 'Copy address (locked)',
-                  ),
-                ),
+              OutlinedButton(
+                onPressed: receive.canExpose
+                    ? () => copyText(
+                          context,
+                          receive.address,
+                          label: 'Address copied',
+                        )
+                    : null,
+                child: Text(receive.canExpose ? 'Copy address' : 'Copy address (locked)'),
+              ),
               OutlinedButton(
                 onPressed: () => showActionSheet(
                   context,

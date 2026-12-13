@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../portfolio/models.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
 import 'domain_resolution.dart';
@@ -122,10 +123,26 @@ class AddressValidation {
       );
     }
 
-    // Bitcoin mainnet ↔ testnet HRP isolation (bc1 vs tb1).
+    // Bitcoin mainnet ↔ testnet ↔ isolated regtest HRP isolation.
     if (expected == AssetNetwork.bitcoin) {
       final lower = input.toLowerCase();
-      if (AuvoraNetworkEnv.isTestnet) {
+      if (lower.startsWith('bcrt1') || AuvoraQaBitcoinRegtest.isActive) {
+        if (!AuvoraQaBitcoinRegtest.isActive || !lower.startsWith('bcrt1')) {
+          return const AddressValidation._(
+            ok: false,
+            issue: AddressIssue.wrongNetwork,
+            message:
+                'That Bitcoin address does not belong to the isolated regtest network.',
+          );
+        }
+        if (!RegExp(r'^bcrt1[ac-hj-np-z02-9]{20,90}$', caseSensitive: false).hasMatch(input)) {
+          return const AddressValidation._(
+            ok: false,
+            issue: AddressIssue.invalid,
+            message: 'That doesn’t look like a Bitcoin regtest address.',
+          );
+        }
+      } else if (AuvoraNetworkEnv.isTestnet) {
         if (lower.startsWith('bc1') || RegExp(r'^[13]').hasMatch(input)) {
           return const AddressValidation._(
             ok: false,
@@ -203,6 +220,9 @@ class AddressValidation {
     final v = input.trim();
     if (RegExp(r'^0x[a-fA-F0-9]{40}$').hasMatch(v)) {
       return AssetNetwork.ethereum;
+    }
+    if (RegExp(r'^bcrt1[ac-hj-np-z02-9]{20,90}$', caseSensitive: false).hasMatch(v)) {
+      return AssetNetwork.bitcoin;
     }
     if (RegExp(r'^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,89}$').hasMatch(v)) {
       return AssetNetwork.bitcoin;

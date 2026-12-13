@@ -15,6 +15,7 @@ import '../state/wallet_controller.dart';
 import '../wallet_engine/solana_qa_identity.dart';
 import '../theme/aether_theme.dart';
 import '../transfer/address_validation.dart';
+import '../transfer/receive_address_gate.dart';
 import 'home/home_shared.dart';
 import 'testnet_banner.dart';
 
@@ -76,10 +77,6 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
       AuvoraQaLocalSolana.isActive &&
       !ReleaseConfig.allowFundingAddresses;
 
-  String _qrPayload(String address) {
-    return buildPaymentUri(network: _network, address: address);
-  }
-
   String _netLabel(AssetNetwork n) => AuvoraNetworkEnv.displayName(n);
 
   String _laneLabel(AssetNetwork n) => AuvoraNetworkEnv.laneName(n);
@@ -88,22 +85,30 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
   Widget build(BuildContext context) {
     final wallet = context.watch<WalletController>();
     final portfolio = context.watch<PortfolioController>();
-    final address = wallet.addressFor(_network) ?? '';
     final assets = portfolio.snapshot?.assets ?? const <AssetHolding>[];
-    final safe = AddressValidation.canReceiveOnDevice(_network);
-    final fundingUnlocked = ReleaseConfig.allowFundingAddresses;
-    AssetHolding? asset = portfolio.assetById(_assetId ?? '');
-    if (asset == null) {
-      for (final a in assets) {
-        if (a.network == _network) {
-          asset = a;
-          break;
-        }
+    final networkAssets = [
+      for (final item in assets)
+        if (item.network == _network) item,
+    ];
+    AssetHolding? asset;
+    for (final item in networkAssets) {
+      if (item.id == _assetId) {
+        asset = item;
+        break;
       }
     }
+    final fundingUnlocked = ReleaseConfig.allowFundingAddresses;
+    final decision = ReceiveAddressDecision.evaluate(
+      network: _network,
+      activeAccountAddress: wallet.addressFor(_network),
+      asset: asset,
+      fundingUnlocked: fundingUnlocked,
+    );
+    final address = decision.address;
+    final safe = decision.canExpose;
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final walletLabel = wallet.wallet?.name ?? 'Primary wallet';
-    final qrData = address.isEmpty ? '' : _qrPayload(address);
+    final qrData = decision.qrPayload;
     final netLabel = _netLabel(_network);
     final laneLabel = _laneLabel(_network);
     final chainId = AuvoraNetworkEnv.evmChainId(_network);
@@ -141,10 +146,10 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                   style: TextStyle(color: AetherColors.mutedFor(context), height: 1.4),
                 ),
                 if (fundingUnlocked) ...[
-                  const SizedBox(height: 12),
-                  SoftBanner(
-                    tone: BannerTone.warn,
-                    message: 'You’re receiving on $netLabel. Confirm the sender uses the same network.',
+                  const SizedBox(height: 8),
+                  Text(
+                    'Network: $laneLabel',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ],
                 if (wallet.vaults.length > 1) ...[
@@ -170,12 +175,14 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                         onSelected: (_) {
                           setState(() {
                             _network = n;
-                            for (final a in assets) {
-                              if (a.network == n) {
-                                _assetId = a.id;
+                            String? next;
+                            for (final item in assets) {
+                              if (item.network == n) {
+                                next = item.id;
                                 break;
                               }
                             }
+                            _assetId = next;
                           });
                         },
                       ),
@@ -222,54 +229,40 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                     label: const Text('Share address (locked)'),
                   ),
                 ] else if (!safe) ...[
+                  const SizedBox(height: 8),
                   SoftBanner(
                     tone: BannerTone.error,
-                    message:
-                        '$netLabel deposit addresses aren’t ready on this device yet. Wait for full network sync before receiving here.',
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'We never show a QR for the wrong network. That keeps your funds safe.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AetherColors.mutedFor(context),
-                          height: 1.45,
-                        ),
+                    message: decision.message,
                   ),
                 ] else ...[
-                  if (assets.any((a) => a.network == _network || AddressValidation.isEvm(a.network))) ...[
-                    Text('Asset', style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 8),
+                  Text('Asset', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  if (networkAssets.isEmpty)
+                    Text(
+                      'No $netLabel asset is in this wallet yet.',
+                      style: TextStyle(color: AetherColors.mutedFor(context)),
+                    )
+                  else
                     DropdownButtonFormField<String>(
                       initialValue: asset?.id,
+                      hint: const Text('Select an asset'),
                       items: [
-                        for (final a in assets.where((x) => x.network == _network))
+                        for (final a in networkAssets)
                           DropdownMenuItem(
                             value: a.id,
-                            child: Row(
-                              children: [
-                                AssetAvatar(asset: a, size: 28),
-                                const SizedBox(width: 10),
-                                Flexible(child: Text('${a.name} (${a.ticker})')),
-                              ],
-                            ),
+                            child: Text('${a.name} (${a.ticker})'),
                           ),
                       ],
                       onChanged: (id) {
                         if (id == null) return;
-                        final a = portfolio.assetById(id);
-                        setState(() {
-                          _assetId = id;
-                          if (a != null) _network = a.network;
-                        });
+                        setState(() => _assetId = id);
                       },
                     ),
-                  ],
-                  const SizedBox(height: 20),
-                  if (address.isEmpty) ...[
+                  const SizedBox(height: 12),
+                  if (!decision.canExpose) ...[
                     SoftBanner(
                       tone: BannerTone.error,
-                      message:
-                          'No $netLabel address is ready yet. Finish wallet setup, then try again.',
+                      message: decision.message,
                     ),
                   ] else ...[
                     Center(
@@ -322,36 +315,22 @@ class _ReceiveFlowScreenState extends State<ReceiveFlowScreen> {
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 13, height: 1.4, fontWeight: FontWeight.w600),
                     ),
-                    Builder(
-                      builder: (context) {
-                        final check = AddressValidation.validate(address, expected: _network);
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: SoftBanner(
-                            tone: check.ok ? BannerTone.info : BannerTone.error,
-                            message: check.ok
-                                ? 'Address format verified for $netLabel. Confirm the first and last characters match your records.'
-                                : (check.message ?? 'This address did not pass format checks for $netLabel.'),
-                          ),
-                        );
-                      },
+                    const SizedBox(height: 8),
+                    Text(
+                      decision.message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AetherColors.mutedFor(context), height: 1.35),
                     ),
-                    const SizedBox(height: 14),
-                    SoftBanner(
-                      tone: BannerTone.warn,
-                      message:
-                          'Only send $netLabel-compatible assets here. Sending on the wrong network can permanently lose funds.',
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     FilledButton.icon(
-                      onPressed: () => copyText(context, address, label: 'Address copied'),
+                      onPressed: () => copyText(context, decision.address, label: 'Address copied'),
                       icon: const Icon(Icons.copy_rounded),
                       label: const Text('Copy address'),
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: () => Share.share(
-                        'My Auvora $netLabel address ($walletLabel):\n$address',
+                        'My Auvora $netLabel address ($walletLabel):\n${decision.address}',
                         subject: 'Auvora receive address',
                       ),
                       icon: const Icon(Icons.ios_share_rounded),
