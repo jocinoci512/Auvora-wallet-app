@@ -56,7 +56,7 @@ void main() {
         accountIndex: 2,
       );
       expect(from.startsWith('bcrt1'), isTrue);
-      await _rpc(user, password, 'generatetoaddress', [101, from]);
+      await _rpc(user, password, 'generatetoaddress', [110, from]);
 
       final directory = Directory.systemTemp.createTempSync('auvora-bitcoin-regtest');
       addTearDown(() => directory.deleteSync(recursive: true));

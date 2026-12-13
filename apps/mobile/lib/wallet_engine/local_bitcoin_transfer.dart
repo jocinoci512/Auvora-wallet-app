@@ -50,7 +50,7 @@ class LocalBitcoinTransfer {
     await _requireRegtest(rpcUrl, rpcUser, rpcPassword);
     final utxos = await _unspent(rpcUrl, rpcUser, rpcPassword, fromAddress);
     if (utxos.isEmpty) {
-      throw StateError('No spendable Bitcoin inputs were found. Nothing was signed.');
+      throw StateError('No mature Bitcoin inputs were found. Nothing was signed.');
     }
     final selection = BitcoinLocalSigner.selectCoins(
       utxos: utxos,
@@ -209,6 +209,8 @@ extension on LocalBitcoinTransfer {
     String password,
     String address,
   ) async {
+    final tip = await _rpc(rpcUrl, user, password, 'getblockcount', const []);
+    final tipHeight = tip is num ? tip.toInt() : 0;
     final scan = await _rpc(rpcUrl, user, password, 'scantxoutset', [
       'start',
       ['addr($address)'],
@@ -224,7 +226,9 @@ extension on LocalBitcoinTransfer {
       final txid = row['txid'];
       final vout = row['vout'];
       final amount = row['amount'];
+      final height = row['height'];
       if (txid is! String || vout is! num || amount is! num) continue;
+      if (height is num && tipHeight - height.toInt() < 100) continue;
       utxos.add(BitcoinUtxo(txid: txid, vout: vout.toInt(), valueSatoshis: btcToSats(amount)));
     }
     return utxos;
