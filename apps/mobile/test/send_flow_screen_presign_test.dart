@@ -63,10 +63,30 @@ void main() {
         ],
       );
       final network = NetworkManager(blockchainLayer: layer)..forceOffline = false;
+      const solanaAddress = 'AVnGybWvqoQXuqYMTNo2s6y25miLnDMpmRh4a1msEFC';
       final wallet = WalletController()
         ..hasPin = true
         ..unlocked = true
-        ..address = 'AVnGybWvqoQXuqYMTNo2s6y25miLnDMpmRh4a1msEFC';
+        ..address = solanaAddress
+        ..wallet = WalletVaultRecord(
+          walletId: 'qa-send',
+          createdAt: DateTime.utc(2026, 1, 1),
+          supportedChains: const [ChainId.solana],
+          accounts: [
+            WalletAccountRecord(
+              id: 'main',
+              name: 'Main',
+              index: 0,
+              addresses: const [
+                WalletAddressRecord(
+                  chain: ChainId.solana,
+                  address: solanaAddress,
+                  derivationPath: "m/44'/501'/0'/0'",
+                ),
+              ],
+            ),
+          ],
+        );
       final portfolio = PortfolioController()
         ..loading = false
         ..snapshot = _solSnapshot();
