@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../connections/bitcoin_local_signer.dart';
-import '../portfolio/models.dart';
 import 'transfer_intent_store.dart';
 
 /// A native Bitcoin transfer on a loopback regtest node.
