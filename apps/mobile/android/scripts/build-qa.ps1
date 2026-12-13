@@ -24,6 +24,7 @@ if (-not $Flutter) { throw "flutter not found" }
 
 # Canonical Local QA dart-defines (must match AuvoraQaLocalEvm / AuvoraQaLocalSolana).
 $DartDefines = @(
+  'AUVORA_QA_APP=true',
   'AUVORA_NETWORK_ENV=testnet',
   'AUVORA_ALLOW_LOCAL_API=true',
   'AUVORA_API_BASE_URL=http://127.0.0.1:4000',
@@ -33,6 +34,9 @@ $DartDefines = @(
   'AUVORA_QA_EVM_CHAIN_ID=31337',
   'AUVORA_QA_EVM_RPC=http://127.0.0.1:8545',
   'ETH_RPC_URL=http://127.0.0.1:8545',
+  'AUVORA_QA_BITCOIN_REGTEST=true',
+  'AUVORA_QA_BITCOIN_BROADCAST=true',
+  'AUVORA_QA_TRON_BROADCAST=true',
   'AUVORA_QA_LOCAL_SOLANA=true',
   'AUVORA_QA_SOLANA_RPC=http://127.0.0.1:8899',
   'AUVORA_QA_SOLANA_ADDRESS=8jFiN4JabxmBwkCVVFnaNyszExbCdd7k2TDuFQHyNThQ',
@@ -46,6 +50,9 @@ function Assert-SafeQaDefines([string[]]$defines) {
   }
   if ($joined -match 'LIVE_BROADCAST_ENABLED=true|MAINNET_BROADCAST=true') {
     throw 'QA build refused: mainnet/live broadcast must stay OFF'
+  }
+  if ($joined -notmatch 'AUVORA_QA_APP=true') {
+    throw 'QA build refused: AUVORA_QA_APP flag missing'
   }
   if ($joined -notmatch 'AUVORA_QA_LOCAL_EVM=true') {
     throw 'QA build refused: Local EVM QA flag missing'
