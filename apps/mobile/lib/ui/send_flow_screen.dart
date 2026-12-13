@@ -107,6 +107,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   /// Live Local Solana QA fee (null until fetched / non-Solana-QA).
   FeeEstimate? _liveSolanaFee;
   bool _feeRefreshing = false;
+  bool _feeRefreshQueued = false;
   String? _resolvedFromName;
   String? _domainProviderNote;
   _TxProgressPhase _progress = _TxProgressPhase.broadcasting;
@@ -164,7 +165,13 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       _fiatMode = !(AuvoraQaLocalEvm.isActive || AuvoraQaLocalSolana.isActive);
     }
     _toCtrl.addListener(() => setState(() {}));
-    _amountCtrl.addListener(() => setState(() {}));
+    _amountCtrl.addListener(() {
+      setState(() {});
+      if ((_step == _SendStep.amount || _step == _SendStep.review) &&
+          _amountCtrl.text.trim().isNotEmpty) {
+        unawaited(_refreshLiveSolanaFee());
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _book.load();
       await _checkConnectivity();
@@ -333,6 +340,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
 
   Future<void> _refreshLiveSolanaFee() async {
     if (!_usesLiveSolanaFee || _asset == null || !mounted) return;
+    if (_amountCtrl.text.trim().isEmpty) return;
+    if (_feeRefreshing) {
+      _feeRefreshQueued = true;
+      return;
+    }
     final asset = _asset!;
     final from = _wallet.addressFor(asset.network) ?? _wallet.address;
     if (from == null || from.isEmpty) return;
@@ -380,6 +392,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           rpcUnavailable: true,
         );
       });
+    } finally {
+      if (_feeRefreshQueued && mounted) {
+        _feeRefreshQueued = false;
+        unawaited(_refreshLiveSolanaFee());
+      }
     }
   }
 
@@ -525,13 +542,21 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                     child: _StepDots(index: _stepIndex, total: total, animate: !reduce),
                   ),
-                  if (SolanaTestnetBroadcast.enabledNow)
+                  if (SolanaTestnetBroadcast.enabledNow && AuvoraQaLocalSolana.isActive)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: SoftBanner(
+                        tone: BannerTone.info,
+                        message: 'Isolated Solana QA · no real value · mainnet OFF',
+                      ),
+                    )
+                  else if (SolanaTestnetBroadcast.enabledNow)
                     const Padding(
                       padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
                       child: SoftBanner(
                         tone: BannerTone.warn,
                         message:
-                            'Only local-validator SOL can be broadcast, and only after the safety checks. Official token contracts can be prepared and signed on this device. Nothing is broadcast. Test SOL has no monetary value.',
+                            'Only the verified local Solana validator can accept a broadcast. Mainnet stays off.',
                       ),
                     )
                   else if (!ReleaseConfig.liveBroadcastEnabled)
@@ -1174,16 +1199,18 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
       children: [
-        const SoftBanner(
-          tone: BannerTone.warn,
-          message:
-              'This transaction cannot be reversed. Double-check the recipient address before you continue.',
-        ),
-        const SizedBox(height: 10),
-        SoftBanner(
-          tone: ReleaseConfig.canBroadcastTestnet ? BannerTone.info : BannerTone.warn,
-          message: ReleaseConfig.broadcastStatusMessage,
-        ),
+        if (!(AuvoraQaLocalSolana.isActive && asset.network == AssetNetwork.solana)) ...[
+          const SoftBanner(
+            tone: BannerTone.warn,
+            message:
+                'This transaction cannot be reversed. Double-check the recipient address before you continue.',
+          ),
+          const SizedBox(height: 10),
+          SoftBanner(
+            tone: ReleaseConfig.canBroadcastTestnet ? BannerTone.info : BannerTone.warn,
+            message: ReleaseConfig.broadcastStatusMessage,
+          ),
+        ],
         if (transferReview.blocksUnauditedBroadcast) ...[
           const SizedBox(height: 10),
           const SoftBanner(
@@ -1243,13 +1270,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
             message: 'Network fee is from live Local QA gas. QA ETH has no monetary value. Mainnet stays OFF.',
           ),
         ],
-        if (AuvoraQaLocalSolana.isActive &&
-            asset.network == AssetNetwork.solana) ...[
+        if (AuvoraQaLocalSolana.isActive && asset.network == AssetNetwork.solana) ...[
           const SizedBox(height: 8),
-          const SoftBanner(
-            tone: BannerTone.info,
-            message:
-                'LOCAL QA · No monetary value. Network fee is QA SOL on the isolated validator only. Mainnet stays OFF.',
+          Text(
+            'Fee is QA SOL on the isolated validator. Mainnet stays off.',
+            style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 13, height: 1.35),
           ),
         ],
         if (_addrWarning != null) ...[
@@ -1279,6 +1304,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         for (final item in items)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            dense: true,
             value: _checks.contains(item.$1),
             onChanged: (v) {
               setState(() {
