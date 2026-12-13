@@ -224,14 +224,14 @@ class PortfolioController extends ChangeNotifier {
   }) {
     if (previous == null || previous.transactions.isEmpty) return loaded;
     final seen = {for (final t in loaded.transactions) t.id};
-    final owners = {
-      for (final tx in loaded.transactions)
-        if (tx.from.isNotEmpty) tx.from,
-      if (accountAddress != null && accountAddress.isNotEmpty) accountAddress,
-    };
     final extras = [
       for (final tx in previous.transactions)
-        if (!seen.contains(tx.id) && tx.from.isNotEmpty && owners.contains(tx.from)) tx,
+        if (!seen.contains(tx.id) &&
+            (accountAddress == null ||
+                accountAddress.isEmpty ||
+                tx.from == accountAddress ||
+                tx.to == accountAddress))
+          tx,
     ];
     if (extras.isEmpty) return loaded;
     final merged = [...extras, ...loaded.transactions]

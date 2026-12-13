@@ -55,5 +55,12 @@ void main() {
 
     final merged = PortfolioController.mergeDeviceActivity(loaded, previous: previous);
     expect(merged.transactions.map((t) => t.id), containsAll(['local-1', 'remote-1']));
+
+    final scoped = PortfolioController.mergeDeviceActivity(
+      loaded,
+      previous: previous,
+      accountAddress: 'd',
+    );
+    expect(scoped.transactions.map((t) => t.id), ['remote-1']);
   });
 }
