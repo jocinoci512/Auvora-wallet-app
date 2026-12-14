@@ -390,6 +390,53 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         AuvoraQaBitcoinRegtest.isActive;
   }
 
+  String? _feeAuthorizationKey() {
+    if (_usesRegtestBitcoinFee) return _liveBitcoinFee?.feeMinorUnits;
+    if (_usesLiveEvmFee) {
+      final fee = _liveEvmFee;
+      if (fee == null || !fee.isLive || fee.gasPriceWei == null || fee.gasLimit == null) {
+        return null;
+      }
+      return '${fee.gasPriceWei}:${fee.gasLimit}';
+    }
+    if (_usesLiveTronFee) return _liveTronFee?.feeMinorUnits;
+    if (_usesLiveSolanaFee) {
+      final fee = _liveSolanaFee;
+      if (fee == null || !fee.isLive) return null;
+      return fee.feeMinorUnits ?? fee.feeCrypto.toStringAsFixed(12);
+    }
+    return null;
+  }
+
+  bool get _requiresAuthorizedFee =>
+      _usesRegtestBitcoinFee || _usesLiveEvmFee || _usesLiveTronFee || _usesLiveSolanaFee;
+
+  /// Refreshes the quote and refuses to continue when it no longer matches
+  /// the fee the customer is looking at.
+  Future<bool> _feeStillAuthorized(String? approvedKey) async {
+    await _refreshLiveEvmFee();
+    await _refreshLiveSolanaFee();
+    await _refreshLiveTronFee();
+    await _refreshRegtestBitcoinFee();
+    if (!mounted) return false;
+    if (!_requiresAuthorizedFee) return true;
+    final current = _feeAuthorizationKey();
+    if (approvedKey == null || approvedKey.isEmpty || current != approvedKey) {
+      setState(() {
+        _submitting = false;
+        _doubleTapGuard = false;
+        _step = _SendStep.review;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The fee changed. Review the updated fee. Nothing was signed.'),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
+
   bool get _bitcoinFeeReady {
     final fee = _liveBitcoinFee;
     final key = _liveBitcoinQuoteKey;
@@ -1739,10 +1786,17 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                   !(_usesLiveTronFee && !_tronFeeReady) &&
                   !(_usesRegtestBitcoinFee && !_bitcoinFeeReady)
               ? () async {
-                  await _refreshLiveEvmFee();
-                  await _refreshLiveSolanaFee();
-                  await _refreshLiveTronFee();
-                  await _refreshRegtestBitcoinFee();
+                  final approved = _feeAuthorizationKey();
+                  if (_requiresAuthorizedFee && (approved == null || approved.isEmpty)) {
+                    _showBlocked(
+                      SendFailureReport.preSign(
+                        stage: SendFailureStage.feeUnavailable,
+                        message: 'An approved fee is required. Nothing was signed.',
+                      ),
+                    );
+                    return;
+                  }
+                  if (!await _feeStillAuthorized(approved)) return;
                   if (!mounted) return;
                   if (_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) {
                     _showBlocked(
@@ -2163,11 +2217,17 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       if (!mounted) return;
       setState(() => _progress = _TxProgressPhase.pending);
 
-      // Refresh live fee so signed gas/fee matches the last confirmation screen.
-      await _refreshLiveEvmFee();
-      await _refreshLiveSolanaFee();
-      await _refreshLiveTronFee();
-      await _refreshRegtestBitcoinFee();
+      final approvedFee = _feeAuthorizationKey();
+      if (_requiresAuthorizedFee && (approvedFee == null || approvedFee.isEmpty)) {
+        _showBlocked(
+          SendFailureReport.preSign(
+            stage: SendFailureStage.feeUnavailable,
+            message: 'An approved fee is required. Nothing was signed.',
+          ),
+        );
+        return;
+      }
+      if (!await _feeStillAuthorized(approvedFee)) return;
       if (!mounted) return;
       if (!mounted) return;
       if (_usesLiveTronFee && !_tronFeeReady) {

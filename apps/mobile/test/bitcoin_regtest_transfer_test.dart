@@ -11,6 +11,7 @@ import 'package:auvora_wallet/release/auvora_qa_bitcoin_regtest.dart';
 import 'package:auvora_wallet/wallet_engine/blockchain_adapter.dart';
 import 'package:auvora_wallet/wallet_engine/key_store.dart';
 import 'package:auvora_wallet/wallet_engine/local_bitcoin_transfer.dart';
+import 'package:auvora_wallet/wallet_engine/models.dart';
 import 'package:auvora_wallet/wallet_engine/transaction_engine.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:auvora_wallet/wallet_engine/wallet_engine.dart';
@@ -69,12 +70,27 @@ void main() {
       }
 
       const amountSat = 100000;
+      final planned = await LocalBitcoinTransfer().quote(
+        rpcUrl: AuvoraQaBitcoinRegtest.rpcUrl,
+        rpcUser: user,
+        rpcPassword: password,
+        fromAddress: from,
+        amountSat: amountSat,
+      );
       final result = await engine().submitSend(
         asset: _btc(50),
         to: to,
         amount: 0.001,
         amountText: '0.001',
         intentId: 'regtest-btc-1',
+        confirmedFeeQuote: TransactionFeeEstimate(
+          networkFee: planned.feeSat / 100000000,
+          networkFeeAsset: 'BTC',
+          networkFeeUsd: 0,
+          arrivalLabel: 'Signing plan',
+          feeMinorUnits: '${planned.feeSat}',
+          isLive: true,
+        ),
       );
       expect(result.submission.preview, isFalse);
       expect(result.submission.status, TxStatus.pending);

@@ -16,7 +16,9 @@ describe('Admin route protection contract', () => {
     expect(controllers.length).toBeGreaterThan(10);
     for (const relative of controllers) {
       const source = readFileSync(join(repoRoot, relative), 'utf8');
-      expect(source).toContain('@Roles(...ADMIN_PORTAL_ROLES)');
+      const portal = source.includes('@Roles(...ADMIN_PORTAL_ROLES)');
+      const superAdminOnly = source.includes('@Roles(ROLE_SUPER_ADMIN)');
+      expect(portal || superAdminOnly).toBe(true);
       expect(source).not.toMatch(/@Public\(\)/);
     }
     const realtime = readFileSync(

@@ -2,11 +2,7 @@ import { Controller, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { IsUUID } from 'class-validator';
-import {
-  ADMIN_PORTAL_ROLES,
-  PERMISSION_USERS_WRITE,
-  ROLE_SUPER_ADMIN,
-} from '../../domain/permission-codes';
+import { PERMISSION_USERS_WRITE, ROLE_SUPER_ADMIN } from '../../domain/permission-codes';
 import { Permissions, RequireStepUp, Roles } from '../decorators/auth.decorators';
 import { CurrentUser, extractRequestContext } from '../decorators/current-user.decorator';
 import type { JwtAccessClaims } from '@auvora/types';
@@ -110,6 +106,3 @@ export class AdminAcceptanceVaultRecoveryController {
     return successResponse(data);
   }
 }
-
-// Silence unused import if Roles spread needs ADMIN_PORTAL_ROLES elsewhere
-void ADMIN_PORTAL_ROLES;

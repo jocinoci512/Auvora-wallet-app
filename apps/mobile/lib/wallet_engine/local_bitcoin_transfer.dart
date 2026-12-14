@@ -51,6 +51,9 @@ class LocalBitcoinTransfer {
     int? approvedFeeSat,
     int accountIndex = 0,
   }) async {
+    if (approvedFeeSat == null) {
+      throw StateError('An approved Bitcoin fee is required. Nothing was signed.');
+    }
     assertIsolated(rpcUrl);
     if (amountSat < BitcoinLocalSigner.dustThresholdSatoshis) {
       throw StateError('The amount is below the Bitcoin dust threshold. Nothing was signed.');
@@ -65,7 +68,7 @@ class LocalBitcoinTransfer {
       targetSatoshis: amountSat,
       satPerVb: estimatedSatPerVb,
     );
-    if (approvedFeeSat != null && approvedFeeSat != selection.feeSatoshis) {
+    if (approvedFeeSat != selection.feeSatoshis) {
       throw StateError(
         'The Bitcoin fee changed before signing. Review the updated fee. Nothing was signed.',
       );

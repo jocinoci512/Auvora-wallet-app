@@ -110,7 +110,13 @@ class TransactionEngine {
         amount: amount,
         amountText: amountText ?? amount.toString(),
         intentId: intentId,
-        approvedFeeSat: int.tryParse(confirmedFeeQuote?.feeMinorUnits ?? ''),
+        approvedFeeSat: () {
+          final approved = int.tryParse(confirmedFeeQuote?.feeMinorUnits ?? '');
+          if (approved == null) {
+            throw QuoteException('An approved Bitcoin fee is required. Nothing was signed.');
+          }
+          return approved;
+        }(),
       );
     }
     final localTron = _localTronToken?.call(asset);

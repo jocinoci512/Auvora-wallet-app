@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:auvora_wallet/connections/bitcoin_local_signer.dart';
 import 'package:auvora_wallet/wallet_engine/local_bitcoin_transfer.dart';
+import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -23,6 +26,32 @@ void main() {
         confirmations: 100,
       ).isMature,
       isTrue,
+    );
+  });
+
+  test('signing without an approved fee is refused before any broadcast', () async {
+    final directory = Directory.systemTemp.createTempSync('auvora-btc-fee');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    expect(
+      LocalBitcoinTransfer().send(
+        journal: TransferIntentStore(FileIntentKeyValue(directory)),
+        intentId: 'missing-fee',
+        rpcUrl: 'http://127.0.0.1:18443',
+        rpcUser: 'auvora',
+        rpcPassword: 'unused',
+        mnemonic:
+            'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+        fromAddress: 'bcrt1qexample',
+        to: 'bcrt1qexample2',
+        amountSat: 100000,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('approved Bitcoin fee'),
+        ),
+      ),
     );
   });
 
