@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,6 +61,8 @@ class PortfolioController extends ChangeNotifier {
   final DeviceTransactionJournal _journal = DeviceTransactionJournal();
   final Map<int, int> _historyFloors = {};
   bool historyBackfillPending = false;
+  bool _historyRunning = false;
+  int _historyChainCursor = 0;
 
   /// Optional hook for deduped completion notifications (wired from [PreferencesController]).
   PortfolioTxCompletedHandler? txCompletedHandler;
@@ -167,25 +171,11 @@ class PortfolioController extends ChangeNotifier {
           accountAddresses: owners,
         );
       }
-      if (QaAppIdentity.isQaApp) {
-        try {
-          final nextFloors = <int, int>{};
-          final recovered = await QaChainHistory.recentTransfers(
-            ownerAddresses: owners,
-            floors: _historyFloors,
-            nextFloors: nextFloors,
-          ).timeout(const Duration(seconds: 12));
-          _historyFloors.addAll(nextFloors);
-          historyBackfillPending = _historyFloors.values.any((floor) => floor > 0);
-          for (final record in recovered) {
-            _journal.remember(record);
-          }
-        } catch (_) {
-          // A missing local node does not erase the journal.
-        }
-      }
       snapshot = _withJournal(merged, owners);
       await _persistJournal();
+      if (QaAppIdentity.isQaApp && owners.isNotEmpty) {
+        unawaited(_runHistoryBatches(owners, refreshId));
+      }
       lastSyncError = null;
     } catch (_) {
       if (refreshId != _refreshGeneration) return;
@@ -561,6 +551,48 @@ class PortfolioController extends ChangeNotifier {
       _kHistoryFloors,
       _historyFloors.entries.map((entry) => '${entry.key}:${entry.value}').join(','),
     );
+  }
+
+  Future<void> _runHistoryBatches(Set<String> owners, int generation) async {
+    if (_historyRunning || owners.isEmpty) return;
+    _historyRunning = true;
+    try {
+      const chainIds = [31337, 97, 80002];
+      for (var batch = 0; batch < 4; batch++) {
+        if (generation != _refreshGeneration) return;
+        final chainId = chainIds[_historyChainCursor % chainIds.length];
+        _historyChainCursor += 1;
+        final nextFloors = <int, int>{};
+        List<DeviceTxRecord> recovered;
+        try {
+          recovered = await QaChainHistory.recentTransfers(
+            ownerAddresses: owners,
+            floors: _historyFloors,
+            nextFloors: nextFloors,
+            onlyChainId: chainId,
+          ).timeout(const Duration(seconds: 6));
+        } catch (_) {
+          return;
+        }
+        if (generation != _refreshGeneration) return;
+        final progressed = nextFloors.isNotEmpty || recovered.isNotEmpty;
+        if (!progressed) continue;
+        _historyFloors.addAll(nextFloors);
+        historyBackfillPending = _historyFloors.values.any((floor) => floor > 0);
+        for (final record in recovered) {
+          _journal.remember(record);
+        }
+        final current = snapshot;
+        if (current != null) {
+          snapshot = _withJournal(current, owners);
+          notifyListeners();
+        }
+        await _persistJournal();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    } finally {
+      _historyRunning = false;
+    }
   }
 
   void _readHistoryFloors(String? raw) {

@@ -1,4 +1,5 @@
 import 'package:auvora_wallet/portfolio/device_transaction_journal.dart';
+import 'package:auvora_wallet/portfolio/qa_chain_history.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/portfolio/portfolio_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +104,17 @@ void main() {
     expect(
       restored.findById('tron-1', ownerAddresses: {'TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH'})?.id,
       'tron-1',
+    );
+  });
+
+  test('an unread block does not move the history checkpoint past it', () {
+    expect(
+      floorAfterUnreadHeight(frontier: 100, unreadHeight: 100, previousFloor: 116),
+      116,
+    );
+    expect(
+      floorAfterUnreadHeight(frontier: 100, unreadHeight: 90, previousFloor: 116),
+      91,
     );
   });
 

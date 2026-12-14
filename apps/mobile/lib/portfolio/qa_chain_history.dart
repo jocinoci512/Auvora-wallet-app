@@ -11,14 +11,25 @@ import 'models.dart';
 ///
 /// Production builds never call this. Amounts, fees, and timestamps come from
 /// the node. Nothing is invented when a field is missing.
+/// A missing block keeps the previous checkpoint. A later gap stops above it.
+int? floorAfterUnreadHeight({
+  required int frontier,
+  required int unreadHeight,
+  required int? previousFloor,
+}) {
+  if (unreadHeight >= frontier) return previousFloor;
+  return unreadHeight + 1;
+}
+
 abstract final class QaChainHistory {
-  /// How many blocks one refresh may walk. Older history continues from the saved floor.
-  static const int blocksPerRefresh = 250;
+  /// One background batch. Balance refresh does not wait for this.
+  static const int blocksPerBatch = 16;
 
   static Future<List<DeviceTxRecord>> recentTransfers({
     required Set<String> ownerAddresses,
     Map<int, int> floors = const {},
     Map<int, int>? nextFloors,
+    int? onlyChainId,
     http.Client? client,
   }) async {
     if (!QaAppIdentity.isQaApp || !AuvoraQaLocalEvm.isActive || ownerAddresses.isEmpty) {
@@ -36,6 +47,7 @@ abstract final class QaChainHistory {
         final rpc = AuvoraQaLocalEvm.rpcUrlFor(network);
         final chainId = AuvoraQaLocalEvm.chainIdFor(network);
         if (rpc == null || chainId == null) continue;
+        if (onlyChainId != null && chainId != onlyChainId) continue;
         final scanned = await _scan(
           client: httpClient,
           rpcUrl: rpc,
@@ -66,14 +78,23 @@ abstract final class QaChainHistory {
     final head = int.tryParse(headHex.replaceFirst('0x', ''), radix: 16) ?? 0;
     final frontier = floor == null ? head : floor - 1;
     if (frontier < 0) return (records: <DeviceTxRecord>[], floor: 0);
-    final start = frontier - blocksPerRefresh + 1 < 0 ? 0 : frontier - blocksPerRefresh + 1;
+    final start = frontier - blocksPerBatch + 1 < 0 ? 0 : frontier - blocksPerBatch + 1;
     final found = <DeviceTxRecord>[];
     for (var height = frontier; height >= start; height--) {
       final block = await _rpc(client, rpcUrl, 'eth_getBlockByNumber', [
         '0x${height.toRadixString(16)}',
         true,
       ]);
-      if (block is! Map) continue;
+      if (block is! Map) {
+        return (
+          records: found,
+          floor: floorAfterUnreadHeight(
+            frontier: frontier,
+            unreadHeight: height,
+            previousFloor: floor,
+          ),
+        );
+      }
       final stamp = _timestamp(block['timestamp']);
       final txs = block['transactions'];
       if (txs is! List) continue;
@@ -98,6 +119,8 @@ abstract final class QaChainHistory {
         if (blockNumber == null || gasUsed == null || gasPrice == null) continue;
         final value = _hex(item['value']);
         if (value == null) continue;
+        final outgoing = owners.any((owner) => _same(network, owner, from));
+        final incoming = owners.any((owner) => _same(network, owner, to));
         found.add(
           DeviceTxRecord(
             walletId: '',
@@ -105,7 +128,8 @@ abstract final class QaChainHistory {
             chainIdentity: 'chain:$chainId',
             tx: PortfolioTx(
               id: 'chain:$chainId:$hash',
-              type: TxType.send,
+              type: outgoing ? TxType.send : TxType.receive,
+              note: outgoing && incoming ? 'Self transfer' : null,
               status: success ? TxStatus.completed : TxStatus.failed,
               network: network,
               assetTicker: AuvoraQaLocalEvm.nativeAssetFor(network),
