@@ -17,6 +17,12 @@ import 'tron_node_transaction.dart';
 import 'tron_testnet_broadcast.dart';
 import 'verified_token_catalog.dart';
 
+/// Public Tron mainnet HTTP API. Isolated QA must not use this for account state.
+const String tronPublicMainnetHttp = 'https://api.trongrid.io';
+
+/// Testnet and QA builds refuse public Tron account-state reads.
+bool tronPublicAccountReadAllowed({required bool testnet}) => !testnet;
+
 class TronRpcBlockchainAdapter implements BlockchainAdapter {
   TronRpcBlockchainAdapter({
     required this.providerCode,
@@ -113,8 +119,15 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
       throw RpcBalanceException('Token balance is not available for $symbol on Tron.');
     }
     final parameter = tronBalanceOfParameter(owner);
-    // The verified USDT contract is a mainnet contract. Nile would not answer it.
-    final tokenBase = AuvoraNetworkEnv.isTestnet ? 'https://api.trongrid.io' : _baseUrl;
+    // Official TRC20 contracts are mainnet contracts. An isolated testnet wallet
+    // must not read public account balances from api.trongrid.io.
+    if (!tronPublicAccountReadAllowed(testnet: AuvoraNetworkEnv.isTestnet)) {
+      throw RpcBalanceException(
+        'Isolated Tron does not read public mainnet token balances.',
+        endpoint: tronPublicMainnetHttp,
+      );
+    }
+    final tokenBase = _baseUrl;
     final response = await _http.post(
       Uri.parse('$tokenBase/wallet/triggerconstantcontract'),
       headers: {'Content-Type': 'application/json'},

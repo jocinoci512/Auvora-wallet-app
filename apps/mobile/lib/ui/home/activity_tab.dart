@@ -88,16 +88,22 @@ class ActivityTab extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    hasFilters ? 'No matching activity' : 'No transactions yet',
+                    hasFilters
+                        ? 'No matching activity'
+                        : p.historyBackfillPending
+                            ? 'History is still syncing'
+                            : 'No transactions yet',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
                     hasFilters
                         ? 'Try a different search or clear filters to see your full history.'
-                        : ReleaseConfig.allowFundingAddresses
-                            ? 'Receive crypto to start your history. Pending, completed, failed, and cancelled states will appear here.'
-                            : 'No transfers have been recorded on this device.',
+                        : p.historyBackfillPending
+                            ? 'Older transfers are still being read from the isolated network. This is not an empty wallet.'
+                            : ReleaseConfig.allowFundingAddresses
+                                ? 'Receive crypto to start your history. Pending, completed, failed, and cancelled states will appear here.'
+                                : 'No transfers have been recorded on this device.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AetherColors.mutedFor(context), height: 1.45),
                   ),

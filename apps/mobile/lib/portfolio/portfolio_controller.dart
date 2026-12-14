@@ -30,6 +30,7 @@ class PortfolioController extends ChangeNotifier {
   static const _kSort = 'auvora_asset_sort_v1';
   static const _kEmptyMode = 'auvora_empty_portfolio_v1';
   static const _kJournal = 'auvora_device_tx_journal_v1';
+  static const _kHistoryFloors = 'auvora_qa_history_floor_v1';
 
   PortfolioSnapshot? snapshot;
   bool loading = true;
@@ -56,6 +57,8 @@ class PortfolioController extends ChangeNotifier {
   final Set<String> _activeReceiptPolls = {};
   final Set<String> _finalizedReceiptHashes = {};
   final DeviceTransactionJournal _journal = DeviceTransactionJournal();
+  final Map<int, int> _historyFloors = {};
+  bool historyBackfillPending = false;
 
   /// Optional hook for deduped completion notifications (wired from [PreferencesController]).
   PortfolioTxCompletedHandler? txCompletedHandler;
@@ -81,6 +84,7 @@ class PortfolioController extends ChangeNotifier {
       orElse: () => AssetSort.valueDesc,
     );
     _journal.replaceFromEncoded(prefs.getString(_kJournal));
+    _readHistoryFloors(prefs.getString(_kHistoryFloors));
 
     // Cache-first paint — never block the first frame on RPC.
     final cached = await _repo.loadCached();
@@ -165,8 +169,14 @@ class PortfolioController extends ChangeNotifier {
       }
       if (QaAppIdentity.isQaApp) {
         try {
-          final recovered = await QaChainHistory.recentTransfers(ownerAddresses: owners)
-              .timeout(const Duration(seconds: 8));
+          final nextFloors = <int, int>{};
+          final recovered = await QaChainHistory.recentTransfers(
+            ownerAddresses: owners,
+            floors: _historyFloors,
+            nextFloors: nextFloors,
+          ).timeout(const Duration(seconds: 12));
+          _historyFloors.addAll(nextFloors);
+          historyBackfillPending = _historyFloors.values.any((floor) => floor > 0);
           for (final record in recovered) {
             _journal.remember(record);
           }
@@ -547,6 +557,24 @@ class PortfolioController extends ChangeNotifier {
   Future<void> _persistJournal() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kJournal, _journal.encode());
+    await prefs.setString(
+      _kHistoryFloors,
+      _historyFloors.entries.map((entry) => '${entry.key}:${entry.value}').join(','),
+    );
+  }
+
+  void _readHistoryFloors(String? raw) {
+    _historyFloors.clear();
+    if (raw == null || raw.isEmpty) return;
+    for (final part in raw.split(',')) {
+      final bits = part.split(':');
+      if (bits.length != 2) continue;
+      final chain = int.tryParse(bits[0]);
+      final floor = int.tryParse(bits[1]);
+      if (chain == null || floor == null) continue;
+      _historyFloors[chain] = floor;
+    }
+    historyBackfillPending = _historyFloors.values.any((floor) => floor > 0);
   }
 
   void _rememberTx(

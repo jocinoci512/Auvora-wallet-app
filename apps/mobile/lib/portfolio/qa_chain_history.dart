@@ -12,8 +12,13 @@ import 'models.dart';
 /// Production builds never call this. Amounts, fees, and timestamps come from
 /// the node. Nothing is invented when a field is missing.
 abstract final class QaChainHistory {
+  /// How many blocks one refresh may walk. Older history continues from the saved floor.
+  static const int blocksPerRefresh = 250;
+
   static Future<List<DeviceTxRecord>> recentTransfers({
     required Set<String> ownerAddresses,
+    Map<int, int> floors = const {},
+    Map<int, int>? nextFloors,
     http.Client? client,
   }) async {
     if (!QaAppIdentity.isQaApp || !AuvoraQaLocalEvm.isActive || ownerAddresses.isEmpty) {
@@ -31,15 +36,16 @@ abstract final class QaChainHistory {
         final rpc = AuvoraQaLocalEvm.rpcUrlFor(network);
         final chainId = AuvoraQaLocalEvm.chainIdFor(network);
         if (rpc == null || chainId == null) continue;
-        records.addAll(
-          await _scan(
-            client: httpClient,
-            rpcUrl: rpc,
-            chainId: chainId,
-            network: network,
-            owners: ownerAddresses,
-          ),
+        final scanned = await _scan(
+          client: httpClient,
+          rpcUrl: rpc,
+          chainId: chainId,
+          network: network,
+          owners: ownerAddresses,
+          floor: floors[chainId],
         );
+        records.addAll(scanned.records);
+        if (scanned.floor != null) nextFloors?[chainId] = scanned.floor!;
       }
       return records;
     } finally {
@@ -47,19 +53,22 @@ abstract final class QaChainHistory {
     }
   }
 
-  static Future<List<DeviceTxRecord>> _scan({
+  static Future<({List<DeviceTxRecord> records, int? floor})> _scan({
     required http.Client client,
     required String rpcUrl,
     required int chainId,
     required AssetNetwork network,
     required Set<String> owners,
+    required int? floor,
   }) async {
     final headHex = await _rpc(client, rpcUrl, 'eth_blockNumber', const []);
-    if (headHex is! String) return const [];
+    if (headHex is! String) return (records: <DeviceTxRecord>[], floor: floor);
     final head = int.tryParse(headHex.replaceFirst('0x', ''), radix: 16) ?? 0;
-    final start = head > 40 ? head - 40 : 0;
+    final frontier = floor == null ? head : floor - 1;
+    if (frontier < 0) return (records: <DeviceTxRecord>[], floor: 0);
+    final start = frontier - blocksPerRefresh + 1 < 0 ? 0 : frontier - blocksPerRefresh + 1;
     final found = <DeviceTxRecord>[];
-    for (var height = head; height >= start; height--) {
+    for (var height = frontier; height >= start; height--) {
       final block = await _rpc(client, rpcUrl, 'eth_getBlockByNumber', [
         '0x${height.toRadixString(16)}',
         true,
@@ -115,7 +124,7 @@ abstract final class QaChainHistory {
         );
       }
     }
-    return found;
+    return (records: found, floor: start);
   }
 
   static bool _same(AssetNetwork network, String left, String right) =>

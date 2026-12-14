@@ -23,6 +23,21 @@ import '../transaction_detail_screen.dart';
 import '../widgets/passcode_entry.dart';
 import 'home_shared.dart';
 
+String _balanceFreshness(PortfolioSnapshot snap) {
+  DateTime? latest;
+  for (final asset in snap.assets) {
+    final at = asset.balanceAsOf;
+    if (asset.balanceUnavailable || at == null) continue;
+    if (latest == null || at.isAfter(latest)) latest = at;
+  }
+  if (latest == null) {
+    if (snap.failedChains.isNotEmpty || snap.assets.any((asset) => asset.balanceUnavailable)) {
+      return 'Balances were not updated';
+    }
+  }
+  return 'Updated ${relativeTime(latest ?? snap.updatedAt)}';
+}
+
 void openDigitalAssetFlow(BuildContext context, EngineOp op, {String? initialFrom}) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -811,7 +826,7 @@ class _PortfolioHero extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'Updated ${relativeTime(snap.updatedAt)}',
+                _balanceFreshness(snap),
                 style: TextStyle(color: AetherColors.mutedFor(context), fontSize: 12),
               ),
               if (snap.isPreview) ...[

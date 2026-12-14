@@ -367,6 +367,7 @@ class SyncEngine {
       errorEvents: _diagnostics.errorEvents + failed.length,
     );
 
+    final successfulAt = _successfulBalanceTime(assets);
     final snap = PortfolioSnapshot(
       assets: assets,
       transactions: txs,
@@ -374,13 +375,13 @@ class SyncEngine {
       trend7d: trend,
       change24hUsd: total * (changePct / 100),
       change24hPct: changePct,
-      updatedAt: DateTime.now(),
+      updatedAt: successfulAt ?? prior?.updatedAt ?? DateTime.now(),
       // Native EVM balances come from JSON-RPC; non-EVM may still be preview adapters.
       isPreview: !_blockchainLayer.adapters.any((a) => a.providerCode.contains('rpc')),
       offline: false,
       priceError: priceError,
       syncDelayed: syncDelayed,
-      fromCache: false,
+      fromCache: successfulAt == null && prior != null,
       failedChains: _failedChains,
     );
     if (!stillCurrent()) return published;
@@ -458,12 +459,12 @@ class SyncEngine {
         !localTestUsdt &&
         asset.contractAddress != null &&
         !asset.contractAddress!.startsWith('preview-') &&
-        ((AuvoraQaLocalSolana.isActive && chain == ChainId.solana) ||
-            (AuvoraNetworkEnv.isTestnet && chain == ChainId.tron));
+        AuvoraQaLocalSolana.isActive &&
+        chain == ChainId.solana;
     final holdingName = localTestSol
         ? 'Solana (local test)'
         : localTestUsdt
-            ? 'USDT (local test)'
+            ? '${asset.symbol} (local test)'
             : localIsolatedNative
                 ? '${asset.displayName} (isolated test)'
                 : mainnetTokenRead
@@ -501,9 +502,10 @@ class SyncEngine {
           balanceAsOf: DateTime.now(),
         ),
       );
-    } catch (_) {
+    } catch (error) {
       final native = asset.symbol.toUpperCase() == chain.nativeTicker.toUpperCase();
-      final holding = priorHolding != null
+      final isolatedRefusal = error.toString().contains('public mainnet');
+      final holding = priorHolding != null && !isolatedRefusal
           ? priorHolding.copyWith(
               name: holdingName,
               priceUsd: holdingPrice,
@@ -884,6 +886,16 @@ class SyncEngine {
       fromCache: true,
       failedChains: failed,
     );
+  }
+
+  DateTime? _successfulBalanceTime(List<AssetHolding> assets) {
+    DateTime? latest;
+    for (final asset in assets) {
+      final at = asset.balanceAsOf;
+      if (asset.balanceUnavailable || at == null) continue;
+      if (latest == null || at.isAfter(latest)) latest = at;
+    }
+    return latest;
   }
 
   int _colorFor(ChainId chain) => switch (chain) {
