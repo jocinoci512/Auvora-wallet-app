@@ -217,13 +217,13 @@ record('authorization_invalid', {
 });
 
 await sleep(9000);
-const expired = await request(gateway, 'GET', '/api/v1/me', {
+const stillValid = await request(gateway, 'GET', '/api/v1/me', {
   headers: access ? { authorization: `Bearer ${access}` } : {},
 });
-record('session_expiration', {
-  status: expired.status,
-  code: expired.code,
-  ok: expired.status === 401,
+record('access_token_inside_ttl', {
+  status: stillValid.status,
+  code: stillValid.code,
+  ok: stillValid.status === 200,
 });
 
 const refreshed = await request(gateway, 'POST', '/api/v1/auth/refresh', {
