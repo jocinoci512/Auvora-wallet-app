@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
 import '../search/fuzzy.dart';
 import '../wallet_engine/bitcoin_receipt_confirmer.dart';
@@ -8,6 +9,7 @@ import '../wallet_engine/evm_receipt_confirmer.dart';
 import '../wallet_engine/solana_receipt_confirmer.dart';
 import '../wallet_engine/tron_receipt_confirmer.dart';
 import 'device_transaction_journal.dart';
+import 'qa_chain_history.dart';
 import 'models.dart';
 import '../wallet_engine/transfer_intent_store.dart';
 import 'portfolio_repository.dart';
@@ -79,7 +81,6 @@ class PortfolioController extends ChangeNotifier {
       orElse: () => AssetSort.valueDesc,
     );
     _journal.replaceFromEncoded(prefs.getString(_kJournal));
-    _journal.recoverKnownEvidence(_knownAddresses);
 
     // Cache-first paint — never block the first frame on RPC.
     final cached = await _repo.loadCached();
@@ -148,7 +149,6 @@ class PortfolioController extends ChangeNotifier {
         ..._knownAddresses,
         if (address != null && address.isNotEmpty) address,
       };
-      _journal.recoverKnownEvidence(owners);
       // Keep a transfer that was recorded while this refresh was already running.
       final during = snapshot;
       var merged = mergeDeviceActivity(
@@ -162,6 +162,17 @@ class PortfolioController extends ChangeNotifier {
           previous: during,
           accountAddresses: owners,
         );
+      }
+      if (QaAppIdentity.isQaApp) {
+        try {
+          final recovered = await QaChainHistory.recentTransfers(ownerAddresses: owners)
+              .timeout(const Duration(seconds: 8));
+          for (final record in recovered) {
+            _journal.remember(record);
+          }
+        } catch (_) {
+          // A missing local node does not erase the journal.
+        }
       }
       snapshot = _withJournal(merged, owners);
       await _persistJournal();
@@ -504,10 +515,15 @@ class PortfolioController extends ChangeNotifier {
     final list = snapshot?.transactions;
     if (list != null) {
       for (final tx in list) {
-        if (tx.id == id) return tx;
+        if (tx.id == id && _journal.owns(tx, _knownAddresses)) return tx;
       }
     }
     return _journal.findById(id, ownerAddresses: _knownAddresses);
+  }
+
+  /// Test hook for the addresses of the wallet currently on screen.
+  void bindKnownAddresses(Set<String> addresses) {
+    _knownAddresses = addresses;
   }
 
   PortfolioSnapshot _withJournal(PortfolioSnapshot loaded, Set<String> owners) {
@@ -533,19 +549,21 @@ class PortfolioController extends ChangeNotifier {
     await prefs.setString(_kJournal, _journal.encode());
   }
 
-  void _rememberTx(PortfolioTx tx) {
-    final chain = switch (tx.network) {
-      AssetNetwork.ethereum => 'chain:31337',
-      AssetNetwork.bnbSmartChain => 'chain:97',
-      AssetNetwork.polygon => 'chain:80002',
-      AssetNetwork.bitcoin => 'bitcoin:regtest',
-      AssetNetwork.tron => 'tron:local',
-      AssetNetwork.solana => 'solana:deferred',
-    };
+  void _rememberTx(
+    PortfolioTx tx, {
+    String? walletId,
+    String? accountId,
+    String? chainIdentity,
+    String? tokenContract,
+    String? outputIdentity,
+  }) {
     _journal.remember(
       DeviceTxRecord(
-        walletId: tx.from.trim().toLowerCase(),
-        chainIdentity: chain,
+        walletId: walletId ?? '',
+        accountId: accountId ?? '',
+        chainIdentity: chainIdentity ?? tx.network.name,
+        tokenContract: tokenContract,
+        outputIdentity: outputIdentity,
         tx: tx,
       ),
     );
@@ -1021,6 +1039,11 @@ class PortfolioController extends ChangeNotifier {
   Future<void> applyLocalSnapshot({
     required List<AssetHolding> assets,
     required PortfolioTx prependTx,
+    String? walletId,
+    String? accountId,
+    String? chainIdentity,
+    String? tokenContract,
+    String? outputIdentity,
   }) async {
     final snap = snapshot;
     if (snap == null) {
@@ -1051,7 +1074,14 @@ class PortfolioController extends ChangeNotifier {
     }
     notifyListeners();
     await _persistSnapshot();
-    _rememberTx(prependTx);
+    _rememberTx(
+      prependTx,
+      walletId: walletId,
+      accountId: accountId,
+      chainIdentity: chainIdentity,
+      tokenContract: tokenContract,
+      outputIdentity: outputIdentity,
+    );
     await _persistJournal();
   }
 

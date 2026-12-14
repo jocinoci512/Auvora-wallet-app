@@ -2096,17 +2096,24 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
 
       final tx = result.tx;
       final snap = _portfolio.snapshot;
-      if (snap != null) {
-        final nextAssets = ReleaseConfig.liveBroadcastEnabled
-            ? snap.assets.map((item) {
-                if (item.id != asset.id) return item;
-                return item.copyWith(
-                  balance: (item.balance - amount).clamp(0, double.infinity).toDouble(),
-                );
-              }).toList()
-            : snap.assets;
-        await _portfolio.applyLocalSnapshot(assets: nextAssets, prependTx: tx);
-      }
+      final nextAssets = snap == null
+          ? const <AssetHolding>[]
+          : ReleaseConfig.liveBroadcastEnabled
+              ? snap.assets.map((item) {
+                  if (item.id != asset.id) return item;
+                  return item.copyWith(
+                    balance: (item.balance - amount).clamp(0, double.infinity).toDouble(),
+                  );
+                }).toList()
+              : snap.assets;
+      final localChain = AuvoraQaLocalEvm.chainIdFor(asset.network);
+      await _portfolio.applyLocalSnapshot(
+        assets: nextAssets,
+        prependTx: tx,
+        walletId: _wallet.wallet?.walletId,
+        accountId: _wallet.wallet?.activeAccount?.id,
+        chainIdentity: localChain == null ? asset.network.name : 'chain:$localChain',
+      );
       var recorded = tx;
       if (!result.submission.preview && ReleaseConfig.canBroadcastTestnet) {
         if (EvmReceiptConfirmer.isLiveEvmTxHash(tx.hash)) {

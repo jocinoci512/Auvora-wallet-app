@@ -1,6 +1,7 @@
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/portfolio/portfolio_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 PortfolioTx _tx({
   required String id,
@@ -37,6 +38,9 @@ PortfolioSnapshot _snap(List<PortfolioTx> txs) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+
   test('mergeDeviceActivity keeps local txs that adapters omit', () {
     final local = _tx(id: 'preview-send-1', timestamp: DateTime.now());
     final seeded = _tx(
