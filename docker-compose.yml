@@ -132,6 +132,68 @@ services:
       retries: 8
       start_period: 5s
 
+  # Persistent BNB and Polygon Anvil lanes. Do not start while an ad-hoc container
+  # already owns 8546 or 8547. State files survive container recreation.
+  anvil-bsc:
+    profiles: [qa-evm-lanes]
+    image: ghcr.io/foundry-rs/foundry:stable
+    container_name: auvora-anvil-bsc-persist
+    restart: unless-stopped
+    entrypoint: ['anvil']
+    command:
+      [
+        '--host',
+        '0.0.0.0',
+        '--port',
+        '8546',
+        '--chain-id',
+        '97',
+        '--block-time',
+        '1',
+        '--accounts',
+        '10',
+        '--balance',
+        '10000',
+        '--state',
+        '/data/anvil-state.json',
+        '--state-interval',
+        '30',
+      ]
+    ports:
+      - '127.0.0.1:8546:8546'
+    volumes:
+      - auvora-anvil-bsc-data:/data
+
+  anvil-polygon:
+    profiles: [qa-evm-lanes]
+    image: ghcr.io/foundry-rs/foundry:stable
+    container_name: auvora-anvil-polygon-persist
+    restart: unless-stopped
+    entrypoint: ['anvil']
+    command:
+      [
+        '--host',
+        '0.0.0.0',
+        '--port',
+        '8547',
+        '--chain-id',
+        '80002',
+        '--block-time',
+        '1',
+        '--accounts',
+        '10',
+        '--balance',
+        '10000',
+        '--state',
+        '/data/anvil-state.json',
+        '--state-interval',
+        '30',
+      ]
+    ports:
+      - '127.0.0.1:8547:8547'
+    volumes:
+      - auvora-anvil-polygon-data:/data
+
   # Isolated Auvora Local Solana QA (solana-test-validator). Never mainnet / never public Devnet.
   # Usage: docker compose --profile qa-solana up -d
   # RPC: http://127.0.0.1:8899
@@ -175,4 +237,6 @@ volumes:
   auvora-postgres-data:
   auvora-redis-data:
   auvora-anvil-data:
+  auvora-anvil-bsc-data:
+  auvora-anvil-polygon-data:
   auvora-solana-data:

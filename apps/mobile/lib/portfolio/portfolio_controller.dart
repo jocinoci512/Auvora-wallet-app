@@ -557,23 +557,6 @@ class PortfolioController extends ChangeNotifier {
     if (_historyRunning || owners.isEmpty) return;
     _historyRunning = true;
     try {
-      try {
-        final known = await QaChainHistory.receiptsForKnownHashes(ownerAddresses: owners)
-            .timeout(const Duration(seconds: 8));
-        if (generation == _refreshGeneration && known.isNotEmpty) {
-          for (final record in known) {
-            _journal.remember(record);
-          }
-          final current = snapshot;
-          if (current != null) {
-            snapshot = _withJournal(current, owners);
-            notifyListeners();
-          }
-          await _persistJournal();
-        }
-      } catch (_) {
-        // The ledger may be gone. Leave Activity empty rather than invent a receipt.
-      }
       const chainIds = [31337, 97, 80002];
       for (var batch = 0; batch < 4; batch++) {
         if (generation != _refreshGeneration) return;
