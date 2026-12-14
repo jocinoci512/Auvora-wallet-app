@@ -98,7 +98,7 @@ services:
   # RPC: http://127.0.0.1:8545  chainId 31337
   anvil:
     profiles: [qa-evm]
-    image: ghcr.io/foundry-rs/foundry:stable
+    image: ghcr.io/foundry-rs/foundry@sha256:043752653d5be351c71709091b3db97c4421c907eb40ea294195e7f532aadf46
     container_name: auvora-anvil
     restart: unless-stopped
     entrypoint: ['anvil']
@@ -136,7 +136,7 @@ services:
   # already owns 8546 or 8547. State files survive container recreation.
   anvil-bsc:
     profiles: [qa-evm-lanes]
-    image: ghcr.io/foundry-rs/foundry:stable
+    image: ghcr.io/foundry-rs/foundry@sha256:043752653d5be351c71709091b3db97c4421c907eb40ea294195e7f532aadf46
     container_name: auvora-anvil-bsc-persist
     restart: unless-stopped
     entrypoint: ['anvil']
@@ -166,7 +166,7 @@ services:
 
   anvil-polygon:
     profiles: [qa-evm-lanes]
-    image: ghcr.io/foundry-rs/foundry:stable
+    image: ghcr.io/foundry-rs/foundry@sha256:043752653d5be351c71709091b3db97c4421c907eb40ea294195e7f532aadf46
     container_name: auvora-anvil-polygon-persist
     restart: unless-stopped
     entrypoint: ['anvil']
@@ -193,6 +193,21 @@ services:
       - '127.0.0.1:8547:8547'
     volumes:
       - auvora-anvil-polygon-data:/data
+
+  # Private Tron quickstart. Ledger lives on auvora-tron-data, not the container layer.
+  # Usage: docker compose --profile qa-tron up -d tron
+  # HTTP: http://127.0.0.1:9090
+  tron:
+    profiles: [qa-tron]
+    image: trontools/quickstart@sha256:49c2f7d3e98a2657d8d97386f29ebe21dca105c7e8afb80b0f0f0675d3de19a7
+    container_name: auvora-tron-persist
+    restart: unless-stopped
+    command: ['./quickstart', 'v2.1.1']
+    ports:
+      - '127.0.0.1:9090:9090'
+    volumes:
+      - auvora-tron-data:/tron/FullNode/output-directory
+      - ./infrastructure/docker/tron-pre-approve.sh:/tron/pre-approve.sh:ro
 
   # Isolated Auvora Local Solana QA (solana-test-validator). Never mainnet / never public Devnet.
   # Usage: docker compose --profile qa-solana up -d
@@ -239,4 +254,7 @@ volumes:
   auvora-anvil-data:
   auvora-anvil-bsc-data:
   auvora-anvil-polygon-data:
+  auvora-tron-data:
+    external: true
+    name: hotfix-audit-enum_auvora-tron-data
   auvora-solana-data:
