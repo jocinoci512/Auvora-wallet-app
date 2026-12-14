@@ -110,6 +110,7 @@ class TransactionEngine {
         amount: amount,
         amountText: amountText ?? amount.toString(),
         intentId: intentId,
+        approvedFeeSat: int.tryParse(confirmedFeeQuote?.feeMinorUnits ?? ''),
       );
     }
     final localTron = _localTronToken?.call(asset);
@@ -481,6 +482,7 @@ class TransactionEngine {
     required double amount,
     required String amountText,
     required String? intentId,
+    required int? approvedFeeSat,
   }) async {
     if (AuvoraQaBitcoinRegtest.rpcUser.isEmpty || AuvoraQaBitcoinRegtest.rpcPassword.isEmpty) {
       throw QuoteException('The local Bitcoin node is not configured. Nothing was signed.');
@@ -509,6 +511,7 @@ class TransactionEngine {
         fromAddress: fromAddress,
         to: to,
         amountSat: amountMinor.toInt(),
+        approvedFeeSat: approvedFeeSat,
         accountIndex: _localAccountIndex,
       );
       final submission = TransactionSubmissionResult(

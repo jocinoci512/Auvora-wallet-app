@@ -48,6 +48,7 @@ class LocalBitcoinTransfer {
     required String fromAddress,
     required String to,
     required int amountSat,
+    int? approvedFeeSat,
     int accountIndex = 0,
   }) async {
     assertIsolated(rpcUrl);
@@ -64,6 +65,11 @@ class LocalBitcoinTransfer {
       targetSatoshis: amountSat,
       satPerVb: estimatedSatPerVb,
     );
+    if (approvedFeeSat != null && approvedFeeSat != selection.feeSatoshis) {
+      throw StateError(
+        'The Bitcoin fee changed before signing. Review the updated fee. Nothing was signed.',
+      );
+    }
     final inputSum = selection.inputs.fold<int>(0, (sum, input) => sum + input.valueSatoshis);
     final outputSum = selection.amountSatoshis + selection.changeSatoshis;
     if (inputSum - outputSum != selection.feeSatoshis || selection.feeSatoshis <= 0) {
@@ -162,6 +168,37 @@ class LocalBitcoinTransfer {
       feeSat: selection.feeSatoshis,
       changeSat: selection.changeSatoshis,
       intent: intent,
+    );
+  }
+
+  /// Same coin selection the signer will use. This is the fee that will be
+  /// signed, not a public mempool quote.
+  Future<({int feeSat, int changeSat, int vsize, int inputCount})> quote({
+    required String rpcUrl,
+    required String rpcUser,
+    required String rpcPassword,
+    required String fromAddress,
+    required int amountSat,
+  }) async {
+    assertIsolated(rpcUrl);
+    if (amountSat < BitcoinLocalSigner.dustThresholdSatoshis) {
+      throw StateError('The amount is below the Bitcoin dust threshold.');
+    }
+    await _requireRegtest(rpcUrl, rpcUser, rpcPassword);
+    final utxos = await _unspent(rpcUrl, rpcUser, rpcPassword, fromAddress);
+    if (utxos.isEmpty) {
+      throw StateError('No mature Bitcoin inputs were found.');
+    }
+    final selection = BitcoinLocalSigner.selectCoins(
+      utxos: utxos,
+      targetSatoshis: amountSat,
+      satPerVb: estimatedSatPerVb,
+    );
+    return (
+      feeSat: selection.feeSatoshis,
+      changeSat: selection.changeSatoshis,
+      vsize: selection.estimatedVsize,
+      inputCount: selection.inputs.length,
     );
   }
 

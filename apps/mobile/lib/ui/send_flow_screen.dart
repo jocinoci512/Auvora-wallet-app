@@ -41,7 +41,9 @@ import '../transfer/local_qa_transfer_display.dart';
 import '../transfer/transfer_prepare_client.dart';
 import '../engine/quote_engine.dart';
 import '../wallet_engine/blockchain_adapter.dart';
+import '../wallet_engine/asset_amount.dart';
 import '../wallet_engine/bitcoin_receipt_confirmer.dart';
+import '../wallet_engine/local_bitcoin_transfer.dart';
 import '../wallet_engine/evm_json_rpc.dart';
 import '../wallet_engine/evm_live_fee_quote.dart';
 import '../wallet_engine/evm_receipt_confirmer.dart';
@@ -117,8 +119,11 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   LiveQuoteKey? _liveSolanaQuoteKey;
   FeeEstimate? _liveTronFee;
   LiveQuoteKey? _liveTronQuoteKey;
+  FeeEstimate? _liveBitcoinFee;
+  LiveQuoteKey? _liveBitcoinQuoteKey;
   int _feeGeneration = 0;
   int _tronFeeGeneration = 0;
+  int _bitcoinFeeGeneration = 0;
   bool _feeRefreshing = false;
   bool _feeRefreshQueued = false;
   String? _resolvedFromName;
@@ -366,6 +371,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       unawaited(_refreshLiveEvmFee());
       unawaited(_refreshLiveSolanaFee());
       unawaited(_refreshLiveTronFee());
+      unawaited(_refreshRegtestBitcoinFee());
     }
   }
 
@@ -374,6 +380,27 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     return asset != null &&
         asset.network == AssetNetwork.ethereum &&
         EvmTestnetBroadcast.enabledNow;
+  }
+
+  bool get _usesRegtestBitcoinFee {
+    final asset = _asset;
+    return asset != null &&
+        asset.network == AssetNetwork.bitcoin &&
+        asset.ticker.toUpperCase() == 'BTC' &&
+        AuvoraQaBitcoinRegtest.isActive;
+  }
+
+  bool get _bitcoinFeeReady {
+    final fee = _liveBitcoinFee;
+    final key = _liveBitcoinQuoteKey;
+    final asset = _asset;
+    return fee != null &&
+        fee.isLive &&
+        !fee.rpcUnavailable &&
+        fee.feeMinorUnits != null &&
+        key != null &&
+        asset != null &&
+        key.matches(_quoteKeyFor(asset));
   }
 
   bool get _usesLiveTronFee {
@@ -434,6 +461,19 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       final quoted = _liveTronQuoteKey;
       final fee = _liveTronFee;
       if (quoted != null && fee != null && quoted.matches(_quoteKeyFor(asset))) return fee;
+    }
+    if (_usesRegtestBitcoinFee) {
+      final quoted = _liveBitcoinQuoteKey;
+      final fee = _liveBitcoinFee;
+      if (quoted != null && fee != null && quoted.matches(_quoteKeyFor(asset))) return fee;
+      return const FeeEstimate(
+        feeCrypto: 0,
+        feeUsd: 0,
+        feeAsset: 'BTC',
+        arrivalLabel: 'Bitcoin fee unavailable until the selected coins are read',
+        isLive: false,
+        rpcUnavailable: true,
+      );
     }
     return estimateFee(asset: asset, amount: _parsedAmount(asset), speed: _feeSpeed);
   }
@@ -644,7 +684,86 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     }
   }
 
+  Future<void> _refreshRegtestBitcoinFee() async {
+    if (!_usesRegtestBitcoinFee || _asset == null || !mounted) return;
+    if (_amountCtrl.text.trim().isEmpty || _toCtrl.text.trim().isEmpty) return;
+    if (AuvoraQaBitcoinRegtest.rpcUser.isEmpty || AuvoraQaBitcoinRegtest.rpcPassword.isEmpty) {
+      return;
+    }
+    final asset = _asset!;
+    final from = _wallet.addressFor(asset.network);
+    if (from == null || from.isEmpty) return;
+    final generation = ++_bitcoinFeeGeneration;
+    final quotedFor = _quoteKeyFor(asset);
+    final amountMinor = AssetAmount.parseDecimal(
+      _amountDecimalString(asset),
+      decimals: AssetAmount.btcDecimals,
+      maxMinor: AssetAmount.maxBitcoinSats,
+    );
+    setState(() => _feeRefreshing = true);
+    try {
+      final plan = await LocalBitcoinTransfer().quote(
+        rpcUrl: AuvoraQaBitcoinRegtest.rpcUrl,
+        rpcUser: AuvoraQaBitcoinRegtest.rpcUser,
+        rpcPassword: AuvoraQaBitcoinRegtest.rpcPassword,
+        fromAddress: from,
+        amountSat: amountMinor.toInt(),
+      );
+      if (!mounted || generation != _bitcoinFeeGeneration) return;
+      final current = _asset;
+      if (current == null || !quotedFor.matches(_quoteKeyFor(current))) return;
+      setState(() {
+        _liveBitcoinQuoteKey = quotedFor;
+        _liveBitcoinFee = FeeEstimate(
+          feeCrypto: plan.feeSat / 100000000,
+          feeUsd: 0,
+          feeAsset: 'BTC',
+          arrivalLabel: 'Signing plan · ${plan.vsize} vB · ${LocalBitcoinTransfer.estimatedSatPerVb} sat/vB',
+          speed: _feeSpeed,
+          isLive: true,
+          feeMinorUnits: '${plan.feeSat}',
+        );
+      });
+    } catch (_) {
+      if (!mounted || generation != _bitcoinFeeGeneration) return;
+      final current = _asset;
+      if (current == null || !quotedFor.matches(_quoteKeyFor(current))) return;
+      setState(() {
+        _liveBitcoinQuoteKey = quotedFor;
+        _liveBitcoinFee = const FeeEstimate(
+          feeCrypto: 0,
+          feeUsd: 0,
+          feeAsset: 'BTC',
+          arrivalLabel: 'Bitcoin fee unavailable — the selected coins could not be read',
+          isLive: false,
+          rpcUnavailable: true,
+        );
+      });
+    } finally {
+      if (mounted && generation == _bitcoinFeeGeneration) {
+        setState(() => _feeRefreshing = false);
+      }
+    }
+  }
+
   TransactionFeeEstimate? _confirmedFeeQuote() {
+    final bitcoin = _liveBitcoinFee;
+    if (_usesRegtestBitcoinFee &&
+        bitcoin != null &&
+        bitcoin.isLive &&
+        bitcoin.feeMinorUnits != null &&
+        _liveBitcoinQuoteKey != null &&
+        _asset != null &&
+        _liveBitcoinQuoteKey!.matches(_quoteKeyFor(_asset!))) {
+      return TransactionFeeEstimate(
+        networkFee: bitcoin.feeCrypto,
+        networkFeeAsset: 'BTC',
+        networkFeeUsd: 0,
+        arrivalLabel: bitcoin.arrivalLabel,
+        feeMinorUnits: bitcoin.feeMinorUnits,
+        isLive: true,
+      );
+    }
     final tron = _liveTronFee;
     if (_usesLiveTronFee &&
         tron != null &&
@@ -811,13 +930,16 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       case _SendStep.blocked:
         return _failure?.title ?? 'Not sent';
       case _SendStep.done:
-        return _pendingReviewId != null
-            ? CustomerTransferStatus.fromPrepare(
-                allowed: false,
-                prepareStatus: _pendingReviewStatus,
-                reviewStatus: _pendingReviewStatus,
-              )
-            : 'Submitted';
+        if (_pendingReviewId != null) {
+          return CustomerTransferStatus.fromPrepare(
+            allowed: false,
+            prepareStatus: _pendingReviewStatus,
+            reviewStatus: _pendingReviewStatus,
+          );
+        }
+        final recorded = _result;
+        if (recorded != null) return _transferOutcome(recorded).title;
+        return 'Submitted';
     }
   }
 
@@ -1331,8 +1453,9 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         ],
         const SizedBox(height: 20),
         FilledButton(
-          onPressed: (amount > 0 && !insufficient) ||
-                  (_qaNotionalUsdCents(asset) != null && _qaNotionalUsdCents(asset)! > 0)
+          onPressed: ((amount > 0 && !insufficient) ||
+                      (_qaNotionalUsdCents(asset) != null && _qaNotionalUsdCents(asset)! > 0)) &&
+                  !(_usesRegtestBitcoinFee && !_bitcoinFeeReady)
               ? () {
                   setState(() => _checks.clear());
                   _go(_SendStep.review);
@@ -1613,11 +1736,13 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           onPressed: _wallet.hasPin &&
                   !(_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) &&
                   !(_usesLiveSolanaFee && !_solanaFeeReady) &&
-                  !(_usesLiveTronFee && !_tronFeeReady)
+                  !(_usesLiveTronFee && !_tronFeeReady) &&
+                  !(_usesRegtestBitcoinFee && !_bitcoinFeeReady)
               ? () async {
                   await _refreshLiveEvmFee();
                   await _refreshLiveSolanaFee();
                   await _refreshLiveTronFee();
+                  await _refreshRegtestBitcoinFee();
                   if (!mounted) return;
                   if (_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) {
                     _showBlocked(
@@ -2042,6 +2167,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       await _refreshLiveEvmFee();
       await _refreshLiveSolanaFee();
       await _refreshLiveTronFee();
+      await _refreshRegtestBitcoinFee();
       if (!mounted) return;
       if (!mounted) return;
       if (_usesLiveTronFee && !_tronFeeReady) {
@@ -2067,6 +2193,15 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
           SendFailureReport.preSign(
             stage: SendFailureStage.feeUnavailable,
             message: 'Live Local Solana fee could not be refreshed. Nothing was signed.',
+          ),
+        );
+        return;
+      }
+      if (_usesRegtestBitcoinFee && !_bitcoinFeeReady) {
+        _showBlocked(
+          SendFailureReport.preSign(
+            stage: SendFailureStage.feeUnavailable,
+            message: 'The Bitcoin signing plan could not be refreshed. Nothing was signed.',
           ),
         );
         return;

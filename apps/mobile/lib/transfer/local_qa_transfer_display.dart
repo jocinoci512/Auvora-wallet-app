@@ -5,6 +5,7 @@
 library;
 
 import '../portfolio/models.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../transfer/address_validation.dart';
@@ -68,6 +69,12 @@ abstract final class LocalQaTransferDisplay {
             (asset == null || asset.network == AssetNetwork.ethereum))) {
       final liveTag = fee.isLive ? '' : ' · estimate unavailable';
       return '~$amt ${fee.feeAsset}$liveTag';
+    }
+    if (AuvoraQaBitcoinRegtest.isActive &&
+        fee.feeAsset == 'BTC' &&
+        fee.feeMinorUnits != null &&
+        fee.isLive) {
+      return '${fee.feeMinorUnits} sats';
     }
     if (fee.isLive && fee.feeUsd <= 0) {
       return '~$amt ${fee.feeAsset}';
