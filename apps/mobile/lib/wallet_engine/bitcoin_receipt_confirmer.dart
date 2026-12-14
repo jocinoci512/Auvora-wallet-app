@@ -123,7 +123,11 @@ class BitcoinReceiptConfirmer {
           final result = Map<String, dynamic>.from(decoded['result'] as Map);
           final confirmations = (result['confirmations'] as num?)?.toInt() ?? 0;
           if (confirmations >= 1) {
-            final height = (result['blockheight'] as num?)?.toInt() ?? 0;
+            var height = (result['blockheight'] as num?)?.toInt() ?? 0;
+            final blockHash = result['blockhash'];
+            if (height <= 0 && blockHash is String && blockHash.isNotEmpty) {
+              height = await _regtestBlockHeight(blockHash, user, password);
+            }
             final fee = result['fee'];
             final feeSat = fee is num ? (fee * 100000000).round() : 0;
             return BitcoinTransactionReceipt(
@@ -140,5 +144,29 @@ class BitcoinReceiptConfirmer {
       await Future<void>.delayed(pollInterval);
     }
     return null;
+  }
+
+  Future<int> _regtestBlockHeight(String blockHash, String user, String password) async {
+    final response = await _http
+        .post(
+          Uri.parse(AuvoraQaBitcoinRegtest.rpcUrl),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Basic ${base64Encode(utf8.encode('$user:$password'))}',
+          },
+          body: jsonEncode({
+            'jsonrpc': '1.0',
+            'id': 'auvora',
+            'method': 'getblockheader',
+            'params': [blockHash],
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map && decoded['result'] is Map) {
+      final height = decoded['result']['height'];
+      if (height is num && height > 0) return height.toInt();
+    }
+    return 0;
   }
 }

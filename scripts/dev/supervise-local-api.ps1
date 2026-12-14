@@ -85,9 +85,28 @@ function Rotate-Log([string]$Path) {
   Move-Item $Path $first -Force
 }
 
+function Test-ServiceCommand([int]$ProcessId) {
+  if ($ProcessId -le 0) { return $false }
+  $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction SilentlyContinue
+  if ($null -eq $proc) { return $false }
+  $cmd = [string]$proc.CommandLine
+  return $cmd -match 'with-env\.mjs|@auvora/(auth-service|gateway-service)|services[\\/](auth|gateway)|nest start'
+}
+
 function Stop-Tracked([int]$ProcessId) {
-  if ($ProcessId -le 0) { return }
-  & taskkill.exe /PID $ProcessId /T /F 2>$null | Out-Null
+  if ($ProcessId -le 0) { return $true }
+  if (-not (Test-ProcessAlive $ProcessId)) { return $true }
+  if (-not (Test-ServiceCommand $ProcessId)) {
+    Write-Warning "Refused to stop PID $ProcessId because it is not an Auvora API process."
+    return $false
+  }
+  & taskkill.exe /PID $ProcessId /T /F | Out-Null
+  Start-Sleep -Milliseconds 400
+  if (Test-ProcessAlive $ProcessId) {
+    Write-Warning "PID $ProcessId was still running after stop."
+    return $false
+  }
+  return $true
 }
 
 function Start-Tracked([string]$Name, [string]$Filter, $Entry) {
@@ -119,7 +138,7 @@ function Update-Service($Name, $Filter, $ReadyUrl, $Port, $State, [bool]$Depende
     $entry.attempts = 0
     if (-not $alive) {
       $listener = Get-ListenerPid $Port
-      if ($listener -gt 0) { $entry.pid = $listener }
+      if ($listener -gt 0 -and (Test-ServiceCommand $listener)) { $entry.pid = $listener }
     }
     return
   }

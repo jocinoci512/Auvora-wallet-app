@@ -19,6 +19,7 @@ import '../portfolio/portfolio_controller.dart';
 import '../release/qa_disposable_wallet.dart';
 import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_local_erc20.dart';
+import '../release/auvora_qa_local_trc20.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_solana.dart';
@@ -173,7 +174,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         ticker == 'TRX') {
       return true;
     }
-    return AuvoraQaLocalErc20.forAsset(asset) != null;
+    return AuvoraQaLocalErc20.forAsset(asset) != null ||
+        AuvoraQaLocalTrc20.forAsset(asset) != null;
   }
 
   bool _localNativeSol(AssetHolding asset) => SolanaQaIdentity.localNativeSolOnDevicePrepare(

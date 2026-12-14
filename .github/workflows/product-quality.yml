@@ -1,0 +1,81 @@
+name: Product quality
+
+# Non-deploying checks for backend, website, admin, shared packages, and scripts.
+# Mobile builds stay on Flutter Mobile and are not started by these paths.
+
+on:
+  push:
+    branches: [main, master, development/v36]
+    paths:
+      - 'services/**'
+      - 'apps/web/**'
+      - 'apps/admin/**'
+      - 'packages/**'
+      - 'scripts/**'
+      - 'infrastructure/docker/**'
+      - 'docker-compose.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/product-quality.yml'
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'services/**'
+      - 'apps/web/**'
+      - 'apps/admin/**'
+      - 'packages/**'
+      - 'scripts/**'
+      - 'infrastructure/docker/**'
+      - 'docker-compose.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/product-quality.yml'
+
+concurrency:
+  group: product-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+  compose:
+    name: Compose configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Compose file
+        run: docker compose -f docker-compose.yml config --quiet

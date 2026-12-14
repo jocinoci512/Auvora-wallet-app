@@ -8,3 +8,7 @@ $deadline = (Get-Date).AddSeconds(20)
 while ((Test-Path $LockFile) -and (Get-Date) -lt $deadline) {
   Start-Sleep -Milliseconds 500
 }
+if (Test-Path $LockFile) {
+  Write-Error 'API supervisor did not release its lock before the shutdown timeout.'
+  exit 1
+}

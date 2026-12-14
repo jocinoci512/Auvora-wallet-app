@@ -175,10 +175,10 @@ class TransactionDetailScreen extends StatelessWidget {
           _kv(
             'Confirmation',
             confirmed
-                ? 'Confirmed${tx.blockNumber == null ? '' : ' in block ${tx.blockNumber}'}'
+                ? 'Confirmed${tx.blockNumber != null && tx.blockNumber! > 0 ? ' in block ${tx.blockNumber}' : ''}'
                 : 'Not confirmed',
           ),
-          if (tx.blockNumber != null) _kv('Block', '${tx.blockNumber}'),
+          if (tx.blockNumber != null && tx.blockNumber! > 0) _kv('Block', '${tx.blockNumber}'),
           _kv('From', tx.from),
           _kv('To', tx.to),
           const SizedBox(height: 8),

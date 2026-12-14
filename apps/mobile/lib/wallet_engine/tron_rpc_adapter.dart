@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../connections/tron_local_signer.dart';
 import '../crypto/wallet_crypto.dart';
 import '../portfolio/models.dart';
+import '../release/auvora_qa_local_trc20.dart';
 import '../release/network_env.dart';
 import '../release/release_config.dart';
 import 'asset_amount.dart';
@@ -112,6 +113,10 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
   }
 
   Future<double> _tokenBalance(String owner, String symbol) async {
+    final local = AuvoraQaLocalTrc20.lookup(symbol);
+    if (local != null) {
+      return _localDisposableTokenBalance(owner, local.contract, local.decimals);
+    }
     final token = VerifiedTokenCatalog.tokens.where(
       (item) => item.network == 'tron' && item.symbol.toUpperCase() == symbol.toUpperCase() && item.standard == 'TRC20',
     );
@@ -156,6 +161,53 @@ class TronRpcBlockchainAdapter implements BlockchainAdapter {
     }
     final minor = decodeUint256(constant.first as String);
     return double.parse(formatTokenUnits(minor, token.single.decimals));
+  }
+
+  Future<double> _localDisposableTokenBalance(
+    String owner,
+    String contract,
+    int decimals,
+  ) async {
+    final endpoint = _baseUrl;
+    final host = Uri.tryParse(endpoint)?.host;
+    if (host != '127.0.0.1' && host != 'localhost') {
+      throw RpcBalanceException(
+        'Isolated TRC20 reads only the local node.',
+        endpoint: endpoint,
+      );
+    }
+    if (contract == AuvoraQaLocalTrc20.officialTronUsdt) {
+      throw RpcBalanceException(
+        'Isolated Tron does not read the official USDT contract.',
+        endpoint: endpoint,
+      );
+    }
+    final response = await _http
+        .post(
+          Uri.parse('$endpoint/wallet/triggerconstantcontract'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'owner_address': owner,
+            'contract_address': contract,
+            'function_selector': 'balanceOf(address)',
+            'parameter': tronBalanceOfParameter(owner),
+            'visible': true,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      throw RpcBalanceException('Local TRC20 balance is unavailable.', endpoint: endpoint);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw RpcBalanceException('Local TRC20 balance response was invalid.', endpoint: endpoint);
+    }
+    final constant = decoded['constant_result'];
+    if (constant is! List || constant.isEmpty || constant.first is! String) {
+      throw RpcBalanceException('Local TRC20 balance response was invalid.', endpoint: endpoint);
+    }
+    final minor = decodeUint256(constant.first as String);
+    return double.parse(formatTokenUnits(minor, decimals));
   }
 
   @override

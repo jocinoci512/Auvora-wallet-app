@@ -39,6 +39,7 @@ import 'wallet_engine/solana_intent_reconciliation.dart';
 import 'wallet_engine/sync_coordinator.dart';
 import 'wallet_engine/sync_engine.dart';
 import 'release/auvora_qa_local_erc20.dart';
+import 'release/auvora_qa_local_trc20.dart';
 import 'wallet_engine/transaction_engine.dart';
 import 'wallet_engine/models.dart';
 import 'wallet_engine/solana_rpc_adapter.dart';
@@ -178,6 +179,7 @@ class _AuvoraAppState extends State<AuvoraApp> {
             walletEngine: walletEngine,
             blockchainLayer: blockchainLayer,
             localToken: AuvoraQaLocalErc20.forAsset,
+            localTronToken: AuvoraQaLocalTrc20.forAsset,
           ),
         ),
         ProxyProvider5<WalletEngine, BlockchainLayer, AssetRegistry,

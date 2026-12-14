@@ -11,6 +11,7 @@ import '../reliability/startup_timing.dart';
 import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_erc20.dart';
+import '../release/auvora_qa_local_trc20.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_local_solana.dart';
 import '../release/network_env.dart';
@@ -449,10 +450,11 @@ class SyncEngine {
         chain == ChainId.solana &&
         asset.symbol.toUpperCase() == 'SOL';
     final localTestUsdt = AuvoraQaLocalErc20.lookup(
-          network: chain.assetNetwork,
-          ticker: asset.symbol,
-        ) !=
-        null;
+              network: chain.assetNetwork,
+              ticker: asset.symbol,
+            ) !=
+            null ||
+        (chain == ChainId.tron && AuvoraQaLocalTrc20.lookup(asset.symbol) != null);
     final localIsolatedNative = _isolatedTestNative(chain, asset.symbol);
     final excludedValue = localTestSol || localTestUsdt || localIsolatedNative;
     final mainnetTokenRead = !localTestSol &&
