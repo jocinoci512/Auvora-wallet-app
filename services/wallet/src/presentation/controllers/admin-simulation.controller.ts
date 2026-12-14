@@ -11,7 +11,7 @@ import {
 } from '../../domain/permission-codes';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { Permissions, RequireStepUp, Roles } from '../decorators/auth.decorators';
-import {
+import type {
   AdminListReviewsQueryDto,
   AdminReasonDto,
   AssetCodeParamDto,
