@@ -8,6 +8,8 @@ import '../intelligence/models.dart';
 import '../portfolio/models.dart';
 import '../portfolio/portfolio_controller.dart';
 import '../portfolio/tx_display.dart';
+import '../release/auvora_qa_bitcoin_regtest.dart';
+import '../release/auvora_qa_local_evm.dart';
 import '../release/release_config.dart';
 import '../theme/aether_theme.dart';
 import 'home/home_shared.dart';
@@ -19,7 +21,29 @@ class TransactionDetailScreen extends StatelessWidget {
 
   final String txId;
 
+  bool _isolatedNetwork(PortfolioTx tx) {
+    if (AuvoraQaLocalEvm.isActive &&
+        (tx.network == AssetNetwork.ethereum ||
+            tx.network == AssetNetwork.bnbSmartChain ||
+            tx.network == AssetNetwork.polygon)) {
+      return true;
+    }
+    if (AuvoraQaBitcoinRegtest.isActive && tx.network == AssetNetwork.bitcoin) return true;
+    return const bool.fromEnvironment('AUVORA_QA_TRON_BROADCAST', defaultValue: false) &&
+        tx.network == AssetNetwork.tron;
+  }
+
+  bool _confirmed(PortfolioTx tx) =>
+      tx.status == TxStatus.completed &&
+      (tx.confirmedAt != null || (tx.blockNumber != null && tx.blockNumber! > 0));
+
+  String _statusText(PortfolioTx tx) {
+    if (tx.status == TxStatus.completed && !_confirmed(tx)) return 'Submitted';
+    return tx.status.label;
+  }
+
   String? _explorerUrl(PortfolioTx tx) {
+    if (_isolatedNetwork(tx) || !ReleaseConfig.liveBroadcastEnabled) return null;
     switch (tx.network) {
       case AssetNetwork.ethereum:
         return 'https://etherscan.io/tx/${tx.hash}';
@@ -51,6 +75,11 @@ class TransactionDetailScreen extends StatelessWidget {
 
     final inbound = tx.type == TxType.receive || tx.type == TxType.buy;
     final explorer = _explorerUrl(tx);
+    final confirmed = _confirmed(tx);
+    final statusText = _statusText(tx);
+    final pillColor = confirmed
+        ? statusColor(TxStatus.completed)
+        : statusColor(tx.status == TxStatus.completed ? TxStatus.pending : tx.status);
     final when = tx.timestamp;
     final date =
         '${when.year}-${when.month.toString().padLeft(2, '0')}-${when.day.toString().padLeft(2, '0')}';
@@ -61,7 +90,7 @@ class TransactionDetailScreen extends StatelessWidget {
     final receipt = [
       'Auvora receipt',
       '${tx.type.label} ${tx.amount} ${tx.assetTicker}',
-      'Status: ${tx.status.label}',
+      'Status: $statusText',
       'Network: ${tx.displayNetworkLabel}',
       'Transaction ID: ${tx.hash}',
       'When: $date $time',
@@ -97,13 +126,13 @@ class TransactionDetailScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: statusColor(tx.status).withValues(alpha: 0.12),
+                  color: pillColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
-                  tx.status.label,
+                  statusText,
                   style: TextStyle(
-                    color: statusColor(tx.status),
+                    color: pillColor,
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
                   ),
@@ -143,6 +172,12 @@ class TransactionDetailScreen extends StatelessWidget {
           _kv('Time', time),
           if (tx.fee != null)
             _kv('Network fee', p.hideBalances ? '••••' : '${tx.fee} ${tx.feeAsset ?? ''}'),
+          _kv(
+            'Confirmation',
+            confirmed
+                ? 'Confirmed${tx.blockNumber == null ? '' : ' in block ${tx.blockNumber}'}'
+                : 'Not confirmed',
+          ),
           if (tx.blockNumber != null) _kv('Block', '${tx.blockNumber}'),
           _kv('From', tx.from),
           _kv('To', tx.to),
@@ -159,23 +194,15 @@ class TransactionDetailScreen extends StatelessWidget {
           const SizedBox(height: 10),
           if (explorer != null) ...[
             OutlinedButton.icon(
-              onPressed: ReleaseConfig.liveBroadcastEnabled
-                  ? () => _openExplorer(context, explorer)
-                  : null,
+              onPressed: () => _openExplorer(context, explorer),
               icon: const Icon(Icons.open_in_new_rounded),
-              label: ReleaseConfig.liveBroadcastEnabled
-                  ? const Text('Open in explorer')
-                  : const Text('Explorer (unavailable — preview)'),
+              label: const Text('Open in explorer'),
             ),
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: ReleaseConfig.liveBroadcastEnabled
-                  ? () => copyText(context, explorer, label: 'Explorer link copied')
-                  : null,
-              icon: const Icon(Icons.link_rounded),
-              label: ReleaseConfig.liveBroadcastEnabled
-                  ? const Text('Copy explorer link')
-                  : const Text('Explorer link (preview only)'),
+          ] else ...[
+            const SoftBanner(
+              tone: BannerTone.info,
+              message: 'This network has no public explorer in this build.',
             ),
             const SizedBox(height: 10),
           ],
@@ -224,9 +251,9 @@ class TransactionDetailScreen extends StatelessWidget {
       case TxStatus.confirming:
         return 'Still confirming on $network. This usually finishes in a few minutes — keep this screen or check Activity later.';
       case TxStatus.completed:
-        return ReleaseConfig.canBroadcastTestnet
-            ? 'This ${tx.type.label.toLowerCase()} finished successfully on $network.'
-            : 'This ${tx.type.label.toLowerCase()} was recorded as a local preview on $network. It was not broadcast on-chain.';
+        return _confirmed(tx)
+            ? 'A verified receipt accepted this ${tx.type.label.toLowerCase()} on $network.'
+            : 'This ${tx.type.label.toLowerCase()} was submitted on $network. It is not confirmed yet.';
       case TxStatus.failed:
         return tx.note ??
             'This transfer did not complete. Amounts beyond any network fee already paid usually stay in your wallet. You can retry from Send.';

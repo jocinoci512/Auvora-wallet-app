@@ -318,7 +318,8 @@ record('login_after_reset', {
 let saw429 = false;
 let rateStatus = null;
 let rateCode = null;
-for (let i = 0; i < 4; i += 1) {
+// MAIL_RATE_LIMIT_MAX defaults to 5 per 15 minutes. The sixth request must be rejected.
+for (let i = 0; i < 6; i += 1) {
   const burst = await request(gateway, 'POST', '/api/v1/auth/resend-verification', {
     body: { email },
   });

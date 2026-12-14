@@ -7,6 +7,7 @@ import '../wallet_engine/bitcoin_receipt_confirmer.dart';
 import '../wallet_engine/evm_receipt_confirmer.dart';
 import '../wallet_engine/solana_receipt_confirmer.dart';
 import '../wallet_engine/tron_receipt_confirmer.dart';
+import 'device_transaction_journal.dart';
 import 'models.dart';
 import '../wallet_engine/transfer_intent_store.dart';
 import 'portfolio_repository.dart';
@@ -26,6 +27,7 @@ class PortfolioController extends ChangeNotifier {
   static const _kPinned = 'auvora_pinned_v1';
   static const _kSort = 'auvora_asset_sort_v1';
   static const _kEmptyMode = 'auvora_empty_portfolio_v1';
+  static const _kJournal = 'auvora_device_tx_journal_v1';
 
   PortfolioSnapshot? snapshot;
   bool loading = true;
@@ -51,6 +53,7 @@ class PortfolioController extends ChangeNotifier {
   final TronReceiptConfirmer _tronReceiptConfirmer = TronReceiptConfirmer();
   final Set<String> _activeReceiptPolls = {};
   final Set<String> _finalizedReceiptHashes = {};
+  final DeviceTransactionJournal _journal = DeviceTransactionJournal();
 
   /// Optional hook for deduped completion notifications (wired from [PreferencesController]).
   PortfolioTxCompletedHandler? txCompletedHandler;
@@ -75,6 +78,8 @@ class PortfolioController extends ChangeNotifier {
       (s) => s.name == sortName,
       orElse: () => AssetSort.valueDesc,
     );
+    _journal.replaceFromEncoded(prefs.getString(_kJournal));
+    _journal.recoverKnownEvidence(_knownAddresses);
 
     // Cache-first paint — never block the first frame on RPC.
     final cached = await _repo.loadCached();
@@ -139,15 +144,27 @@ class PortfolioController extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 18));
       if (refreshId != _refreshGeneration) return;
-      // Soft/resume sync must not drop on-device activity that adapters omit.
-      snapshot = mergeDeviceActivity(
+      final owners = {
+        ..._knownAddresses,
+        if (address != null && address.isNotEmpty) address,
+      };
+      _journal.recoverKnownEvidence(owners);
+      // Keep a transfer that was recorded while this refresh was already running.
+      final during = snapshot;
+      var merged = mergeDeviceActivity(
         loaded,
         previous: previous,
-        accountAddresses: {
-          ..._knownAddresses,
-          if (address != null && address.isNotEmpty) address,
-        },
+        accountAddresses: owners,
       );
+      if (during != null && !identical(during, previous)) {
+        merged = mergeDeviceActivity(
+          merged,
+          previous: during,
+          accountAddresses: owners,
+        );
+      }
+      snapshot = _withJournal(merged, owners);
+      await _persistJournal();
       lastSyncError = null;
     } catch (_) {
       if (refreshId != _refreshGeneration) return;
@@ -249,11 +266,22 @@ class PortfolioController extends ChangeNotifier {
   }) {
     if (previous == null || previous.transactions.isEmpty) return loaded;
     final seen = {for (final t in loaded.transactions) t.id};
+    final seenHashes = {
+      for (final tx in loaded.transactions) '${tx.network.name}:${tx.hash.trim().toLowerCase()}',
+    };
     final owners = accountAddresses ?? const <String>{};
+    bool owned(PortfolioTx tx) {
+      if (owners.isEmpty) return true;
+      bool matches(String value) =>
+          owners.any((owner) => owner.trim().toLowerCase() == value.trim().toLowerCase());
+      return matches(tx.from) || matches(tx.to);
+    }
+
     final extras = [
       for (final tx in previous.transactions)
         if (!seen.contains(tx.id) &&
-            (owners.isEmpty || owners.contains(tx.from) || owners.contains(tx.to)))
+            !seenHashes.contains('${tx.network.name}:${tx.hash.trim().toLowerCase()}') &&
+            owned(tx))
           tx,
     ];
     if (extras.isEmpty) return loaded;
@@ -474,11 +502,53 @@ class PortfolioController extends ChangeNotifier {
 
   PortfolioTx? txById(String id) {
     final list = snapshot?.transactions;
-    if (list == null) return null;
-    for (final t in list) {
-      if (t.id == id) return t;
+    if (list != null) {
+      for (final tx in list) {
+        if (tx.id == id) return tx;
+      }
     }
-    return null;
+    return _journal.findById(id, ownerAddresses: _knownAddresses);
+  }
+
+  PortfolioSnapshot _withJournal(PortfolioSnapshot loaded, Set<String> owners) {
+    final journalView = PortfolioSnapshot(
+      assets: loaded.assets,
+      transactions: _journal.visibleTo(owners),
+      contacts: loaded.contacts,
+      trend7d: loaded.trend7d,
+      change24hUsd: loaded.change24hUsd,
+      change24hPct: loaded.change24hPct,
+      updatedAt: loaded.updatedAt,
+      isPreview: loaded.isPreview,
+    );
+    return mergeDeviceActivity(
+      loaded,
+      previous: journalView,
+      accountAddresses: owners,
+    );
+  }
+
+  Future<void> _persistJournal() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kJournal, _journal.encode());
+  }
+
+  void _rememberTx(PortfolioTx tx) {
+    final chain = switch (tx.network) {
+      AssetNetwork.ethereum => 'chain:31337',
+      AssetNetwork.bnbSmartChain => 'chain:97',
+      AssetNetwork.polygon => 'chain:80002',
+      AssetNetwork.bitcoin => 'bitcoin:regtest',
+      AssetNetwork.tron => 'tron:local',
+      AssetNetwork.solana => 'solana:deferred',
+    };
+    _journal.remember(
+      DeviceTxRecord(
+        walletId: tx.from.trim().toLowerCase(),
+        chainIdentity: chain,
+        tx: tx,
+      ),
+    );
   }
 
   /// Records an outgoing transfer locally and deducts available balance.
@@ -941,6 +1011,10 @@ class PortfolioController extends ChangeNotifier {
     );
     notifyListeners();
     await _persistSnapshot();
+    for (final tx in txs) {
+      if (tx.id == id) _rememberTx(tx);
+    }
+    await _persistJournal();
   }
 
   /// Records a device-originated tx immediately and persists so sync cannot wipe it.
@@ -977,6 +1051,8 @@ class PortfolioController extends ChangeNotifier {
     }
     notifyListeners();
     await _persistSnapshot();
+    _rememberTx(prependTx);
+    await _persistJournal();
   }
 
   Future<void> _persistSnapshot() async {

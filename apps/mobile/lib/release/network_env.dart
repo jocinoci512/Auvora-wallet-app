@@ -20,6 +20,11 @@ abstract final class NetworkCatalog {
     defaultValue: false,
   );
 
+  static const bool _tronLocal = bool.fromEnvironment(
+    'AUVORA_QA_TRON_BROADCAST',
+    defaultValue: false,
+  );
+
   /// Networks exposed in Receive / Send selectors (product chain set).
   static const List<AssetNetwork> receiveNetworks = [
     AssetNetwork.ethereum,
@@ -47,6 +52,12 @@ abstract final class NetworkCatalog {
     if (AuvoraQaLocalEvm.isActive && network == AssetNetwork.ethereum) {
       return AuvoraQaLocalEvm.networkLabel;
     }
+    if (AuvoraQaLocalEvm.isActive && network == AssetNetwork.bnbSmartChain) {
+      return 'BNB Smart Chain · Local QA';
+    }
+    if (AuvoraQaLocalEvm.isActive && network == AssetNetwork.polygon) {
+      return 'Polygon · Local QA';
+    }
     if (AuvoraQaLocalSolana.isActive && network == AssetNetwork.solana) {
       return AuvoraQaLocalSolana.networkLabel;
     }
@@ -56,7 +67,7 @@ abstract final class NetworkCatalog {
       AssetNetwork.polygon => 'Polygon · Amoy',
       AssetNetwork.solana => 'Solana · Devnet',
       AssetNetwork.bitcoin => _bitcoinRegtest ? 'Bitcoin · Regtest' : 'Bitcoin · Testnet3',
-      AssetNetwork.tron => 'Tron · Nile',
+      AssetNetwork.tron => _tronLocal ? 'Tron · Local QA' : 'Tron · Nile',
     };
   }
 
@@ -65,6 +76,12 @@ abstract final class NetworkCatalog {
     if (env != NetworkEnv.testnet) return network.label;
     if (AuvoraQaLocalEvm.isActive && network == AssetNetwork.ethereum) {
       return AuvoraQaLocalEvm.laneLabel;
+    }
+    if (AuvoraQaLocalEvm.isActive && network == AssetNetwork.bnbSmartChain) {
+      return 'Local BSC QA';
+    }
+    if (AuvoraQaLocalEvm.isActive && network == AssetNetwork.polygon) {
+      return 'Local Polygon QA';
     }
     if (AuvoraQaLocalSolana.isActive && network == AssetNetwork.solana) {
       return AuvoraQaLocalSolana.laneLabel;
@@ -75,7 +92,7 @@ abstract final class NetworkCatalog {
       AssetNetwork.polygon => 'Amoy',
       AssetNetwork.solana => 'Devnet',
       AssetNetwork.bitcoin => _bitcoinRegtest ? 'Regtest' : 'Testnet3',
-      AssetNetwork.tron => 'Nile',
+      AssetNetwork.tron => _tronLocal ? 'Local QA' : 'Nile',
     };
   }
 
