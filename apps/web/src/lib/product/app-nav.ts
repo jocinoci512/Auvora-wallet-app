@@ -41,6 +41,9 @@ export const APP_NAV_HREFS: string[] = APP_NAV_SECTIONS.flatMap((s) => s.items.m
 export function isMarketingPath(pathname: string): boolean {
   if (pathname === '/') return true;
   if (pathname.startsWith('/legal')) return true;
+  if (pathname === '/account-deletion') return true;
+  if (pathname === '/learn') return true;
+  if (pathname === '/status') return true;
   if (pathname === '/trust') return true;
   if (pathname === '/design-system') return true;
   if (pathname.startsWith('/auth')) return true;

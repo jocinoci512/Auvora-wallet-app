@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     template: `%s · ${appName}`,
   },
   description:
-    'Auvora is a secure, non-custodial wallet for managing digital assets across Ethereum, Solana, Bitcoin, and more. Your keys stay on your device.',
+    'Auvora is a self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
   applicationName: appName,
   icons: {
     icon: [
@@ -52,14 +52,14 @@ export const metadata: Metadata = {
     siteName: appName,
     title: `${appName} — Secure, non-custodial multi-chain wallet`,
     description:
-      'Manage digital assets across Ethereum, Solana, Bitcoin, and more. Non-custodial by design — your keys never leave your device.',
+      'A self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
     ...(appUrl ? { url: appUrl } : {}),
   },
   twitter: {
     card: 'summary_large_image',
     title: `${appName} — Secure, non-custodial multi-chain wallet`,
     description:
-      'Manage digital assets across Ethereum, Solana, Bitcoin, and more. Non-custodial by design — your keys never leave your device.',
+      'A self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
   },
   robots: {
     index: false,
