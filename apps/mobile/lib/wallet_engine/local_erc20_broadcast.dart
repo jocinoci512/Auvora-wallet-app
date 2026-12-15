@@ -1,10 +1,15 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:convert/convert.dart';
 import 'package:web3dart/crypto.dart';
 
 import '../connections/evm_local_signer.dart';
+import '../transfer/authorized_transfer_plan.dart';
+import '../transfer/signing_authorization.dart';
 import 'evm_json_rpc.dart';
+import 'evm_live_fee_quote.dart';
+import 'evm_signed_transaction.dart';
 import 'evm_receipt_confirmer.dart';
 import 'evm_testnet_broadcast.dart';
 import 'local_native_transfer.dart';
@@ -57,11 +62,17 @@ class LocalErc20Broadcast {
     required String fromAddress,
     required String to,
     required BigInt amountMinor,
+    required int decimals,
+    required AuthorizedTransferPlan authorization,
     int accountIndex = 0,
     String network = 'ethereum',
     String asset = 'TEST',
   }) async {
     assertIsolated(rpcUrl: rpcUrl, chainId: chainId, contract: contract);
+    if (!DateTime.now().isBefore(authorization.expiresAt)) {
+      throw StateError('The approved transfer expired. Nothing was signed.');
+    }
+    final approvedFee = EvmLiveFeeQuote.parseFeeKey(authorization.feeKey);
     final reportedChain = await _rpc.ethChainId(rpcUrl);
     if (reportedChain != chainId) {
       throw StateError('The connected chain did not match this transfer. Nothing was signed.');
@@ -87,15 +98,18 @@ class LocalErc20Broadcast {
       records: await journal.all(),
     );
     final gasPrice = await _rpc.ethGasPrice(rpcUrl);
+    if (gasPrice != approvedFee.gasPrice) {
+      throw StateError('The approved fee does not match this transfer. Nothing was signed.');
+    }
     final estimated = await _rpc.ethEstimateGas(rpcUrl, {
       'from': fromAddress,
       'to': contract,
       'data': calldata,
     });
-    if (estimated <= 0 || estimated > 200000) {
+    final gasLimit = approvedFee.gasLimit;
+    if (estimated <= 0 || estimated > gasLimit || gasLimit > EvmLiveFeeQuote.tokenTransferGasLimit) {
       throw StateError('The network could not price this token transfer. Nothing was signed.');
     }
-    final gasLimit = estimated + 20000;
     final quotedFee = gasPrice * BigInt.from(gasLimit);
     final spendable = await _rpc.ethGetBalance(rpcUrl, fromAddress);
     if (spendable < quotedFee) {
@@ -128,6 +142,23 @@ class LocalErc20Broadcast {
       ),
     );
     intent = intentDraft;
+    final freshGas = await _rpc.ethGasPrice(rpcUrl);
+    if (freshGas != gasPrice) {
+      throw StateError('The approved fee does not match this transfer. Nothing was signed.');
+    }
+    requireSigningAuthorization(
+      authorization: authorization,
+      now: DateTime.now(),
+      accountAddress: fromAddress,
+      recipient: to,
+      amountMinor: amountMinor,
+      amountDecimals: decimals,
+      chainIdentity: 'chain:$chainId',
+      asset: asset,
+      contract: contract,
+      feeKey: '$freshGas:$gasLimit',
+      evmAddresses: true,
+    );
     final signed = _signer.signLegacyContractTransfer(
       mnemonic: mnemonic,
       fromAddress: fromAddress,
@@ -138,6 +169,16 @@ class LocalErc20Broadcast {
       chainId: chainId,
       gasLimit: gasLimit,
       accountIndex: accountIndex,
+    );
+    final dataBody = calldata.trim().toLowerCase().replaceFirst(RegExp(r'^0x'), '');
+    requireSignedLegacyTransfer(
+      signed: signed,
+      chainId: chainId,
+      to: contract,
+      valueWei: BigInt.zero,
+      gasPriceWei: gasPrice,
+      gasLimit: gasLimit,
+      data: Uint8List.fromList(hex.decode(dataBody)),
     );
     final localHash = '0x${hex.encode(keccak256(signed))}';
     intent = await journal.save(

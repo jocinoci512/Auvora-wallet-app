@@ -8,6 +8,7 @@ import '../engine/quote_engine.dart';
 import '../portfolio/models.dart';
 import '../release/auvora_qa_bitcoin_regtest.dart';
 import '../release/auvora_qa_local_evm.dart';
+import '../release/auvora_qa_tron_local.dart';
 import '../release/release_config.dart';
 import '../transfer/large_transfer_policy.dart';
 import 'asset_amount.dart';
@@ -137,6 +138,7 @@ class TransactionEngine {
         intentId: intentId,
         contract: localTron.contract,
         decimals: localTron.decimals,
+        authorization: authorization,
       );
     }
     if (_localEvmActive()) {
@@ -150,6 +152,7 @@ class TransactionEngine {
           intentId: intentId,
           contract: localToken.contract,
           decimals: localToken.decimals,
+          authorization: authorization,
         );
       }
     }
@@ -201,10 +204,12 @@ class TransactionEngine {
         asset: asset,
         to: to,
         amount: amount,
+        amountText: amountText ?? amount.toString(),
         amountMinor: amountMinor,
         fromAddress: fromAddress,
         mnemonic: mnemonic,
         intentId: intentId,
+        authorization: authorization,
       );
     }
     final chain = ChainIdMeta.fromAssetNetwork(asset.network);
@@ -452,11 +457,22 @@ class TransactionEngine {
     required AssetHolding asset,
     required String to,
     required double amount,
+    required String amountText,
     required BigInt amountMinor,
     required String fromAddress,
     required String mnemonic,
     required String? intentId,
+    required AuthorizedTransferPlan? authorization,
   }) async {
+    _requireTransferPlan(
+      authorization: authorization,
+      asset: asset,
+      to: to,
+      amountText: amountText,
+      fromAddress: fromAddress,
+      contract: '',
+      chainIdentity: 'chain:${_localEvmEndpointFor(asset.network).chainId}',
+    );
     final store = await _intentStore();
     final id = intentId ?? TransferIntentIds.create();
     final endpoint = _localEvmEndpointFor(asset.network);
@@ -471,6 +487,7 @@ class TransactionEngine {
         fromAddress: fromAddress,
         to: to,
         valueWei: amountMinor,
+        authorization: authorization!,
         accountIndex: _localAccountIndex,
         network: AuvoraQaLocalEvm.networkKeyFor(asset.network),
         asset: AuvoraQaLocalEvm.nativeAssetFor(asset.network),
@@ -589,7 +606,18 @@ class TransactionEngine {
     required String? intentId,
     required String contract,
     required int decimals,
+    required AuthorizedTransferPlan? authorization,
   }) async {
+    _requireTransferPlan(
+      authorization: authorization,
+      asset: asset,
+      to: to,
+      amountText: amountText,
+      fromAddress: '',
+      contract: contract,
+      chainIdentity: AuvoraQaTronLocal.trustedGenesis ?? '',
+      accountLater: true,
+    );
     final mnemonic = await _walletEngine.mnemonic();
     if (mnemonic == null) throw QuoteException('Wallet keys are unavailable on this device.');
     final fromAddress = _walletEngine.addressForNetwork(asset.network);
@@ -631,6 +659,8 @@ class TransactionEngine {
         fromAddress: fromAddress,
         to: to,
         amountMinor: amountMinor,
+        authorization: authorization!,
+        asset: asset.ticker,
         accountIndex: _localAccountIndex,
       );
       final confirmed = result.intent.state == TransferIntentState.confirmed;
@@ -675,6 +705,7 @@ class TransactionEngine {
     required String? intentId,
     required String contract,
     required int decimals,
+    required AuthorizedTransferPlan? authorization,
   }) async {
     final endpoint = _localEvmEndpointFor(asset.network);
     try {
@@ -686,6 +717,16 @@ class TransactionEngine {
     } on StateError catch (error) {
       throw QuoteException(error.message);
     }
+    _requireTransferPlan(
+      authorization: authorization,
+      asset: asset,
+      to: to,
+      amountText: amountText,
+      fromAddress: '',
+      contract: contract,
+      chainIdentity: 'chain:${endpoint.chainId}',
+      accountLater: true,
+    );
     final mnemonic = await _walletEngine.mnemonic();
     if (mnemonic == null) throw QuoteException('Wallet keys are unavailable on this device.');
     final fromAddress = _walletEngine.addressForNetwork(asset.network);
@@ -727,6 +768,8 @@ class TransactionEngine {
         fromAddress: fromAddress,
         to: to,
         amountMinor: amountMinor,
+        decimals: decimals,
+        authorization: authorization!,
         accountIndex: _localAccountIndex,
         network: AuvoraQaLocalEvm.networkKeyFor(asset.network),
         asset: asset.ticker.toUpperCase(),
@@ -970,6 +1013,38 @@ class TransactionEngine {
       if (txId is! String || txId.isEmpty) {
         throw QuoteException('The transfer could not be signed on this device. Nothing was broadcast.');
       }
+    }
+  }
+
+  void _requireTransferPlan({
+    required AuthorizedTransferPlan? authorization,
+    required AssetHolding asset,
+    required String to,
+    required String amountText,
+    required String fromAddress,
+    required String contract,
+    required String chainIdentity,
+    bool accountLater = false,
+  }) {
+    if (authorization == null) {
+      throw QuoteException('An approved transfer plan is required. Nothing was signed.');
+    }
+    if (!DateTime.now().isBefore(authorization.expiresAt)) {
+      throw QuoteException('The approved transfer expired. Nothing was signed.');
+    }
+    if (authorization.walletId.trim().isEmpty || authorization.accountId.trim().isEmpty) {
+      throw QuoteException('The approved wallet is incomplete. Nothing was signed.');
+    }
+    if (authorization.recipient.trim().toLowerCase() != to.trim().toLowerCase() ||
+        authorization.amountMinor != amountText ||
+        authorization.asset.toUpperCase() != asset.ticker.toUpperCase() ||
+        authorization.contract.trim().toLowerCase() != contract.trim().toLowerCase() ||
+        authorization.chainIdentity != chainIdentity) {
+      throw QuoteException('The approved transfer does not match this signature. Nothing was signed.');
+    }
+    if (!accountLater &&
+        authorization.accountAddress.trim().toLowerCase() != fromAddress.trim().toLowerCase()) {
+      throw QuoteException('The approved account does not match this transfer. Nothing was signed.');
     }
   }
 

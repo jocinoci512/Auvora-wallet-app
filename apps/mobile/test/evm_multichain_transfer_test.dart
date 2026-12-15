@@ -7,7 +7,9 @@ import 'dart:io';
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/release/auvora_qa_local_evm.dart';
+import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
 import 'package:auvora_wallet/wallet_engine/evm_json_rpc.dart';
+import 'package:auvora_wallet/wallet_engine/evm_live_fee_quote.dart';
 import 'package:auvora_wallet/wallet_engine/local_erc20_broadcast.dart';
 import 'package:auvora_wallet/wallet_engine/local_native_transfer.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
@@ -58,6 +60,8 @@ void main() {
         final value = BigInt.from(1000000000000000);
         final directory = Directory.systemTemp.createTempSync('auvora-${lane.id}-native');
         addTearDown(() => directory.deleteSync(recursive: true));
+        final gas = await rpc.ethGasPrice(lane.rpcUrl);
+        final nativeAsset = AuvoraQaLocalEvm.nativeAssetFor(lane.network);
         final result = await LocalNativeTransfer(rpc: rpc).send(
           journal: TransferIntentStore(FileIntentKeyValue(directory)),
           intentId: '${lane.id}-native-1',
@@ -67,9 +71,17 @@ void main() {
           fromAddress: from,
           to: recipient,
           valueWei: value,
+          authorization: _plan(
+            from: from,
+            to: recipient,
+            amount: '0.001',
+            asset: nativeAsset,
+            chain: 'chain:${lane.chainId}',
+            feeKey: '$gas:${EvmLiveFeeQuote.nativeTransferGasLimit}',
+          ),
           accountIndex: 1,
           network: AuvoraQaLocalEvm.networkKeyFor(lane.network),
-          asset: AuvoraQaLocalEvm.nativeAssetFor(lane.network),
+          asset: nativeAsset,
         );
         final afterSender = await rpc.ethGetBalance(lane.rpcUrl, from);
         final afterRecipient = await rpc.ethGetBalance(lane.rpcUrl, recipient);
@@ -131,6 +143,7 @@ void main() {
         final directory = Directory.systemTemp.createTempSync('auvora-${lane.id}-token');
         addTearDown(() => directory.deleteSync(recursive: true));
         final amount = BigInt.from(2500000);
+        final gas = await EvmJsonRpcClient().ethGasPrice(lane.rpcUrl);
         final result = await LocalErc20Broadcast().send(
           journal: TransferIntentStore(FileIntentKeyValue(directory)),
           intentId: '${lane.id}-usdc-1',
@@ -141,6 +154,16 @@ void main() {
           fromAddress: holder,
           to: AuvoraQaLocalEvm.controlledRecipient,
           amountMinor: amount,
+          decimals: 6,
+          authorization: _plan(
+            from: holder,
+            to: AuvoraQaLocalEvm.controlledRecipient,
+            amount: '2.5',
+            asset: 'USDC',
+            contract: contract,
+            chain: 'chain:${lane.chainId}',
+            feeKey: '$gas:${EvmLiveFeeQuote.tokenTransferGasLimit}',
+          ),
           network: AuvoraQaLocalEvm.networkKeyFor(lane.network),
           asset: 'USDC',
         );
@@ -200,6 +223,30 @@ const _lanes = [
     officialUsdc: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359',
   ),
 ];
+
+AuthorizedTransferPlan _plan({
+  required String from,
+  required String to,
+  required String amount,
+  required String asset,
+  required String chain,
+  required String feeKey,
+  String contract = '',
+}) {
+  return AuthorizedTransferPlan(
+    walletId: 'acceptance-wallet',
+    accountId: 'acceptance-account',
+    accountAddress: from,
+    chainIdentity: chain,
+    recipient: to,
+    amountMinor: amount,
+    asset: asset,
+    contract: contract,
+    feeKey: feeKey,
+    inputsFingerprint: '',
+    expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+  );
+}
 
 Future<Object?> _rpc(String rpcUrl, String method, List<Object?> params) async {
   final http.Response response;

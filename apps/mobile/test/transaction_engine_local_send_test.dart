@@ -8,6 +8,8 @@ import 'package:auvora_wallet/wallet_engine/blockchain_adapter.dart';
 import 'package:auvora_wallet/wallet_engine/evm_json_rpc.dart';
 import 'package:auvora_wallet/wallet_engine/key_store.dart';
 import 'package:auvora_wallet/wallet_engine/local_native_transfer.dart';
+import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
+import 'package:auvora_wallet/wallet_engine/evm_live_fee_quote.dart';
 import 'package:auvora_wallet/wallet_engine/transaction_engine.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:auvora_wallet/wallet_engine/wallet_engine.dart';
@@ -100,12 +102,14 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     final send = engine(from: from, accountIndex: accountIndex, directory: directory);
     const value = 1000000000000000;
+    final approved = await _approved(from: from, to: recipient, amount: '0.001', asset: 'ETH');
     final result = await send.submitSend(
       asset: _holding(ticker: 'ETH', balance: 1),
       to: recipient,
       amount: 0.001,
       amountText: '0.001',
       intentId: 'engine-native-1',
+      authorization: approved,
     );
     expect(result.submission.preview, isFalse);
     expect(result.submission.status, TxStatus.completed);
@@ -124,6 +128,7 @@ void main() {
         amount: 0.001,
         amountText: '0.001',
         intentId: 'engine-native-1',
+        authorization: approved,
       ),
       throwsA(isA<QuoteException>()),
     );
@@ -153,6 +158,7 @@ void main() {
       directory: directory,
       native: LocalNativeTransfer(rpc: _DropBroadcast()),
     );
+    final approved = await _approved(from: from, to: recipient, amount: '0.001', asset: 'ETH');
     await expectLater(
       send.submitSend(
         asset: _holding(ticker: 'ETH', balance: 1),
@@ -160,6 +166,7 @@ void main() {
         amount: 0.001,
         amountText: '0.001',
         intentId: 'engine-drop-1',
+        authorization: approved,
       ),
       throwsA(
         isA<QuoteException>().having(
@@ -181,6 +188,7 @@ void main() {
         amount: 0.001,
         amountText: '0.001',
         intentId: 'engine-drop-1',
+        authorization: approved,
       ),
       throwsA(isA<QuoteException>()),
     );
@@ -221,12 +229,21 @@ void main() {
       directory: directory,
       localToken: (_) => (contract: contract, decimals: 6),
     );
+    final approved = await _approved(
+      from: from,
+      to: recipient,
+      amount: '1.25',
+      asset: 'LQA',
+      contract: contract,
+      gasLimit: EvmLiveFeeQuote.tokenTransferGasLimit,
+    );
     final result = await send.submitSend(
       asset: _holding(ticker: 'LQA', balance: 10),
       to: recipient,
       amount: 1.25,
       amountText: '1.25',
       intentId: 'engine-token-1',
+      authorization: approved,
     );
     expect(result.submission.preview, isFalse);
     expect(result.submission.hash, matches(RegExp(r'^0x[0-9a-fA-F]{64}$')));
@@ -269,6 +286,31 @@ class _DropBroadcast extends EvmJsonRpcClient {
   Future<String> ethSendRawTransaction(String rpcUrl, String signedHex) {
     throw Exception('connection dropped');
   }
+}
+
+Future<AuthorizedTransferPlan> _approved({
+  required String from,
+  required String to,
+  required String amount,
+  required String asset,
+  String contract = '',
+  int? gasLimit,
+}) async {
+  final priceHex = await _rpc('eth_gasPrice', const []);
+  final gas = BigInt.parse((priceHex as String).replaceFirst(RegExp(r'^0x'), ''), radix: 16);
+  return AuthorizedTransferPlan(
+    walletId: 'acceptance-wallet',
+    accountId: 'acceptance-account',
+    accountAddress: from,
+    chainIdentity: 'chain:31337',
+    recipient: to,
+    amountMinor: amount,
+    asset: asset,
+    contract: contract,
+    feeKey: '$gas:${gasLimit ?? EvmLiveFeeQuote.nativeTransferGasLimit}',
+    inputsFingerprint: '',
+    expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+  );
 }
 
 AssetHolding _holding({required String ticker, required double balance}) {

@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/wallet_engine/evm_json_rpc.dart';
+import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
+import 'package:auvora_wallet/wallet_engine/evm_live_fee_quote.dart';
 import 'package:auvora_wallet/wallet_engine/local_native_transfer.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +43,13 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('auvora-native-journal');
     addTearDown(() => directory.deleteSync(recursive: true));
     final journal = TransferIntentStore(FileIntentKeyValue(directory));
+    final gas = await rpc.ethGasPrice(rpcUrl);
+    final approved = _plan(
+      from: from,
+      to: recipient,
+      amount: '0.001',
+      feeKey: '$gas:${EvmLiveFeeQuote.nativeTransferGasLimit}',
+    );
     final result = await LocalNativeTransfer(rpc: rpc).send(
       journal: journal,
       intentId: 'local-native-eth-1',
@@ -50,6 +59,7 @@ void main() {
       fromAddress: from,
       to: recipient,
       valueWei: value,
+      authorization: approved,
       accountIndex: 1,
     );
     final afterSender = await rpc.ethGetBalance(rpcUrl, from);
@@ -77,12 +87,37 @@ void main() {
         fromAddress: from,
         to: recipient,
         valueWei: value,
+        authorization: approved,
         accountIndex: 1,
       ),
       throwsStateError,
     );
     expect(await rpc.ethGetBalance(rpcUrl, recipient), afterRecipient);
   });
+}
+
+AuthorizedTransferPlan _plan({
+  required String from,
+  required String to,
+  required String amount,
+  required String feeKey,
+  String asset = 'ETH',
+  String contract = '',
+  String chain = 'chain:31337',
+}) {
+  return AuthorizedTransferPlan(
+    walletId: 'acceptance-wallet',
+    accountId: 'acceptance-account',
+    accountAddress: from,
+    chainIdentity: chain,
+    recipient: to,
+    amountMinor: amount,
+    asset: asset,
+    contract: contract,
+    feeKey: feeKey,
+    inputsFingerprint: '',
+    expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+  );
 }
 
 Future<Object?> _rpc(String method, List<Object?> params) async {

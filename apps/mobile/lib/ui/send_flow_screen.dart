@@ -44,6 +44,8 @@ import '../transfer/transfer_prepare_client.dart';
 import '../engine/quote_engine.dart';
 import '../wallet_engine/blockchain_adapter.dart';
 import '../wallet_engine/asset_amount.dart';
+import '../wallet_engine/local_trc20_broadcast.dart';
+import '../connections/tron_local_signer.dart';
 import '../wallet_engine/bitcoin_receipt_confirmer.dart';
 import '../wallet_engine/local_bitcoin_transfer.dart';
 import '../wallet_engine/evm_json_rpc.dart';
@@ -383,7 +385,9 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   bool get _usesLiveEvmFee {
     final asset = _asset;
     return asset != null &&
-        asset.network == AssetNetwork.ethereum &&
+        (asset.network == AssetNetwork.ethereum ||
+            asset.network == AssetNetwork.bnbSmartChain ||
+            asset.network == AssetNetwork.polygon) &&
         EvmTestnetBroadcast.enabledNow;
   }
 
@@ -511,10 +515,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
 
   bool get _usesLiveTronFee {
     final asset = _asset;
-    return asset != null &&
-        asset.network == AssetNetwork.tron &&
-        asset.ticker.toUpperCase() == 'TRX' &&
-        TronTestnetBroadcast.enabledNow;
+    if (asset == null || asset.network != AssetNetwork.tron || !TronTestnetBroadcast.enabledNow) {
+      return false;
+    }
+    return asset.ticker.toUpperCase() == 'TRX' || AuvoraQaLocalTrc20.forAsset(asset) != null;
   }
 
   bool get _usesLiveSolanaFee {
@@ -669,6 +673,37 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     final quotedFor = _quoteKeyFor(asset);
     setState(() => _feeRefreshing = true);
     try {
+      final localToken = AuvoraQaLocalTrc20.forAsset(asset);
+      if (localToken != null && quotedFor.recipient.isNotEmpty) {
+        final amountMinor = AssetAmount.parseDecimal(
+          _amountDecimalString(asset),
+          decimals: localToken.decimals,
+          maxMinor: AssetAmount.maxUint256,
+        );
+        final feeSun = await LocalTrc20Broadcast().quoteFeeSun(
+          rpcUrl: 'http://127.0.0.1:9090',
+          contract: localToken.contract,
+          fromAddress: from,
+          to: quotedFor.recipient,
+          amountMinor: amountMinor,
+        );
+        if (!mounted || generation != _tronFeeGeneration) return;
+        final currentAsset = _asset;
+        if (currentAsset == null || !quotedFor.matches(_quoteKeyFor(currentAsset))) return;
+        setState(() {
+          _liveTronQuoteKey = quotedFor;
+          _liveTronFee = FeeEstimate(
+            feeCrypto: feeSun / TronLocalSigner.sunPerTrx,
+            feeUsd: 0,
+            feeAsset: 'TRX',
+            arrivalLabel: 'Signing plan · local TRC20',
+            speed: _feeSpeed,
+            isLive: true,
+            feeMinorUnits: '$feeSun',
+          );
+        });
+        return;
+      }
       final layer = context.read<BlockchainLayer>();
       final chain = ChainIdMeta.fromAssetNetwork(asset.network);
       final estimate = await layer.adapterFor(chain).estimateFee(

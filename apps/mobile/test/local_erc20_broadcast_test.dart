@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
+import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
+import 'package:auvora_wallet/wallet_engine/evm_json_rpc.dart';
+import 'package:auvora_wallet/wallet_engine/evm_live_fee_quote.dart';
 import 'package:auvora_wallet/wallet_engine/local_erc20_broadcast.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,16 +77,32 @@ void main() {
 
     final directory = Directory.systemTemp.createTempSync('auvora-erc20-journal');
     addTearDown(() => directory.deleteSync(recursive: true));
+    final gas = await EvmJsonRpcClient().ethGasPrice(rpcUrl);
+    final approved = AuthorizedTransferPlan(
+      walletId: 'acceptance-wallet',
+      accountId: 'acceptance-account',
+      accountAddress: holder,
+      chainIdentity: 'chain:31337',
+      recipient: recipient,
+      amountMinor: '1.25',
+      asset: 'TEST',
+      contract: contract!,
+      feeKey: '$gas:${EvmLiveFeeQuote.tokenTransferGasLimit}',
+      inputsFingerprint: '',
+      expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+    );
     final result = await LocalErc20Broadcast().send(
       journal: TransferIntentStore(FileIntentKeyValue(directory)),
       intentId: 'local-erc20-1',
       rpcUrl: rpcUrl,
       chainId: 31337,
-      contract: contract!,
+      contract: contract,
       mnemonic: mnemonic,
       fromAddress: holder,
       to: recipient,
       amountMinor: BigInt.from(1250000),
+      decimals: 6,
+      authorization: approved,
     );
     expect(result.hash, startsWith('0x'));
     expect(result.intent.state, TransferIntentState.confirmed);
@@ -100,6 +119,8 @@ void main() {
         fromAddress: holder,
         to: recipient,
         amountMinor: BigInt.from(1250000),
+        decimals: 6,
+        authorization: approved,
       ),
       throwsStateError,
     );

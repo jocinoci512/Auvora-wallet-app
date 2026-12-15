@@ -4,6 +4,9 @@ import 'package:http/http.dart' as http;
 
 import '../connections/tron_local_signer.dart';
 import '../portfolio/models.dart';
+import '../transfer/authorized_transfer_plan.dart';
+import '../transfer/signing_authorization.dart';
+import 'asset_amount.dart';
 import '../release/auvora_qa_tron_local.dart';
 import 'transfer_intent_store.dart';
 import 'tron_node_transaction.dart';
@@ -44,9 +47,14 @@ class LocalTrc20Broadcast {
     required String fromAddress,
     required String to,
     required BigInt amountMinor,
+    required AuthorizedTransferPlan authorization,
+    String asset = 'USDT',
     int accountIndex = 0,
   }) async {
     assertIsolated(rpcUrl: rpcUrl, contract: contract);
+    if (!DateTime.now().isBefore(authorization.expiresAt)) {
+      throw StateError('The approved transfer expired. Nothing was signed.');
+    }
     if (amountMinor <= BigInt.zero || amountMinor.bitLength > 256) {
       throw StateError('Enter an amount this token can represent. Nothing was signed.');
     }
@@ -111,6 +119,14 @@ class LocalTrc20Broadcast {
       if (rawDataHex is! String) {
         throw StateError('The Tron transaction bytes were incomplete. Nothing was signed.');
       }
+      final approvedAmount = AssetAmount.parseDecimal(
+        authorization.amountMinor,
+        decimals: decimals,
+        maxMinor: AssetAmount.maxUint256,
+      );
+      if (approvedAmount != amountMinor) {
+        throw StateError('The approved amount does not match this transfer. Nothing was signed.');
+      }
       intent = await journal.save(
         TransferIntent(
           intentId: intentId,
@@ -126,6 +142,30 @@ class LocalTrc20Broadcast {
           blockchainIdentity: trustedGenesis,
           updatedAt: DateTime.now(),
         ),
+      );
+      final feeKey = energy < 0 ? '$feeLimit' : '$quotedFee';
+      requireSigningAuthorization(
+        authorization: authorization,
+        now: DateTime.now(),
+        accountAddress: fromAddress,
+        recipient: to,
+        amountMinor: amountMinor,
+        amountDecimals: decimals,
+        chainIdentity: trustedGenesis,
+        asset: asset,
+        contract: contract,
+        feeKey: feeKey,
+      );
+      requireApprovedTronNodeTransaction(
+        transaction: unsigned,
+        ownerBase58: fromAddress,
+        recipientBase58: to,
+        amount: amountMinor,
+        tokenContractBase58: contract,
+        connectedGenesisBlockId: observedGenesis,
+        approvedGenesisBlockId: trustedGenesis,
+        maxFeeLimitSun: feeLimit,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
       );
       final signature = _signer.signatureForRawData(
         mnemonic: mnemonic,
@@ -144,6 +184,17 @@ class LocalTrc20Broadcast {
           chainReference: txId,
           updatedAt: DateTime.now(),
         ),
+      );
+      requireApprovedTronNodeTransaction(
+        transaction: unsigned,
+        ownerBase58: fromAddress,
+        recipientBase58: to,
+        amount: amountMinor,
+        tokenContractBase58: contract,
+        connectedGenesisBlockId: observedGenesis,
+        approvedGenesisBlockId: trustedGenesis,
+        maxFeeLimitSun: feeLimit,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
       );
       Map<String, dynamic> broadcast;
       try {
@@ -213,6 +264,25 @@ class LocalTrc20Broadcast {
       type: TxType.receive,
     );
     return (hash: hash, feeSun: receipt.feeSun, intent: intent, sent: sent, received: received);
+  }
+
+  /// The fee the customer must approve. Signing refuses a different value.
+  Future<int> quoteFeeSun({
+    required String rpcUrl,
+    required String contract,
+    required String fromAddress,
+    required String to,
+    required BigInt amountMinor,
+  }) async {
+    assertIsolated(rpcUrl: rpcUrl, contract: contract);
+    final energyFee = await _energyFeeSun(rpcUrl);
+    final energy = await _energyUsed(rpcUrl, fromAddress, contract, to, amountMinor);
+    final quotedFee = energy < 0 ? 0 : energy * energyFee;
+    final feeLimit = energy < 0 ? 30000000 : (quotedFee <= 0 ? 20000000 : quotedFee * 2);
+    if (feeLimit > maxFeeLimitSun) {
+      throw StateError('The Tron fee limit exceeded the approved maximum. Nothing was signed.');
+    }
+    return energy < 0 ? feeLimit : quotedFee;
   }
 }
 

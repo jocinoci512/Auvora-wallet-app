@@ -118,7 +118,10 @@ class EvmRpcBlockchainAdapter implements BlockchainAdapter {
       try {
         final rpcUrl = await _rpc.resolveLiveTestnetRpc(chain: chain);
         final gasPrice = await _rpc.ethGasPrice(rpcUrl);
-        final quote = EvmLiveFeeQuote.fromGasPrice(gasPriceWei: gasPrice);
+        final quote = EvmLiveFeeQuote.fromGasPrice(
+          gasPriceWei: gasPrice,
+          gasLimit: EvmLiveFeeQuote.gasLimitForSymbol(assetSymbol),
+        );
         return TransactionFeeEstimate(
           networkFee: quote.feeNative,
           networkFeeAsset: quote.feeAssetLabel,

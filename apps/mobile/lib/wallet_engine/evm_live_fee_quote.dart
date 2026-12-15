@@ -26,6 +26,26 @@ class EvmLiveFeeQuote {
 
   static const int nativeTransferGasLimit = 21000;
 
+  /// Shared token-transfer limit. Review and the signer both use this value.
+  static const int tokenTransferGasLimit = 120000;
+
+  static int gasLimitForSymbol(String symbol) {
+    return switch (symbol.toUpperCase()) {
+      'ETH' || 'BNB' || 'POL' || 'MATIC' => nativeTransferGasLimit,
+      _ => tokenTransferGasLimit,
+    };
+  }
+
+  static ({BigInt gasPrice, int gasLimit}) parseFeeKey(String feeKey) {
+    final parts = feeKey.split(':');
+    final gasPrice = parts.length == 2 ? BigInt.tryParse(parts[0]) : null;
+    final gasLimit = parts.length == 2 ? int.tryParse(parts[1]) : null;
+    if (gasPrice == null || gasLimit == null || gasPrice <= BigInt.zero || gasLimit <= 0) {
+      throw StateError('The approved fee does not match this transfer. Nothing was signed.');
+    }
+    return (gasPrice: gasPrice, gasLimit: gasLimit);
+  }
+
   static String get nativeAssetLabel =>
       AuvoraQaLocalEvm.isActive ? 'QA ETH' : 'ETH';
 

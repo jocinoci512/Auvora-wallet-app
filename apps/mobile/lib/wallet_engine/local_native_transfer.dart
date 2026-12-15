@@ -1,9 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:convert/convert.dart';
 import 'package:web3dart/crypto.dart';
 
 import '../connections/evm_local_signer.dart';
+import '../transfer/authorized_transfer_plan.dart';
+import '../transfer/signing_authorization.dart';
+import 'asset_amount.dart';
 import 'evm_json_rpc.dart';
+import 'evm_live_fee_quote.dart';
 import 'evm_receipt_confirmer.dart';
+import 'evm_signed_transaction.dart';
 import 'evm_testnet_broadcast.dart';
 import 'transfer_intent_store.dart';
 
@@ -42,11 +49,16 @@ class LocalNativeTransfer {
     required String fromAddress,
     required String to,
     required BigInt valueWei,
+    required AuthorizedTransferPlan authorization,
     int accountIndex = 0,
     String network = 'ethereum',
     String asset = 'ETH',
   }) async {
+    const gasLimit = EvmLiveFeeQuote.nativeTransferGasLimit;
     assertIsolated(rpcUrl: rpcUrl, chainId: chainId);
+    if (!DateTime.now().isBefore(authorization.expiresAt)) {
+      throw StateError('The approved transfer expired. Nothing was signed.');
+    }
     final reportedChain = await _rpc.ethChainId(rpcUrl);
     if (reportedChain != chainId) {
       throw StateError('The connected chain did not match this transfer. Nothing was signed.');
@@ -69,7 +81,6 @@ class LocalNativeTransfer {
       records: await journal.all(),
     );
     final gasPrice = await _rpc.ethGasPrice(rpcUrl);
-    const gasLimit = 21000;
     final estimated = await _rpc.ethEstimateGas(rpcUrl, {
       'from': fromAddress,
       'to': to,
@@ -83,6 +94,19 @@ class LocalNativeTransfer {
     if (spendable < valueWei + quotedFee) {
       throw StateError('The spendable balance is not enough. Nothing was signed.');
     }
+    requireSigningAuthorization(
+      authorization: authorization,
+      now: DateTime.now(),
+      accountAddress: fromAddress,
+      recipient: to,
+      amountMinor: valueWei,
+      amountDecimals: AssetAmount.evmNativeDecimals,
+      chainIdentity: 'chain:$chainId',
+      asset: asset,
+      contract: '',
+      feeKey: '$gasPrice:$gasLimit',
+      evmAddresses: true,
+    );
     intent = await journal.save(
       TransferIntent(
         intentId: intentId,
@@ -100,6 +124,23 @@ class LocalNativeTransfer {
         updatedAt: DateTime.now(),
       ),
     );
+    final freshGas = await _rpc.ethGasPrice(rpcUrl);
+    if (freshGas != gasPrice) {
+      throw StateError('The approved fee does not match this transfer. Nothing was signed.');
+    }
+    requireSigningAuthorization(
+      authorization: authorization,
+      now: DateTime.now(),
+      accountAddress: fromAddress,
+      recipient: to,
+      amountMinor: valueWei,
+      amountDecimals: AssetAmount.evmNativeDecimals,
+      chainIdentity: 'chain:$chainId',
+      asset: asset,
+      contract: '',
+      feeKey: '$freshGas:$gasLimit',
+      evmAddresses: true,
+    );
     final signed = _signer.signLegacyNativeTransfer(
       mnemonic: mnemonic,
       fromAddress: fromAddress,
@@ -110,6 +151,15 @@ class LocalNativeTransfer {
       chainId: chainId,
       gasLimit: gasLimit,
       accountIndex: accountIndex,
+    );
+    requireSignedLegacyTransfer(
+      signed: signed,
+      chainId: chainId,
+      to: to,
+      valueWei: valueWei,
+      gasPriceWei: gasPrice,
+      gasLimit: gasLimit,
+      data: Uint8List(0),
     );
     final localHash = '0x${hex.encode(keccak256(signed))}';
     intent = await journal.save(
