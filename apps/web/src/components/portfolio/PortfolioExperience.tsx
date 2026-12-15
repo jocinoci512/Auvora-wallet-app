@@ -15,6 +15,7 @@ import {
 import { buildPortfolioInsights, computePortfolioHealthScore } from '../../lib/insights/demo';
 import { OFFLINE_CACHE_NS, readOfflineCache, writeOfflineCache } from '../../lib/offline/cache';
 import { useOnlineStatus } from '../../lib/offline/online-status';
+import { displayFiat, displayQuantity } from '../../lib/portfolio/balance-reading';
 import { loadLivePortfolio, type PortfolioDataState } from '../../lib/portfolio/live-portfolio';
 import { PlatformShell } from '../platform/PlatformShell';
 import '../../app/dashboard.css';
@@ -446,7 +447,7 @@ function AssetCard({
           </div>
         </span>
         <span className="pf-card__value">
-          {formatUsd(holding.valueUsd)}
+          {displayFiat({ ...holding, format: formatUsd })}
           <div className={`pf-card__sub ${holding.change24hPct >= 0 ? 'dash-pos' : 'dash-neg'}`}>
             {formatPct(holding.change24hPct)} 24h
           </div>
@@ -457,20 +458,25 @@ function AssetCard({
       </button>
       <div className="pf-card__body" hidden={!open}>
         <p className="cx-meta">
-          Companion preview holdings — not live vault balances. Use the mobile app for on-device
-          keys. 24h path is illustrative until market history is wired end-to-end.
+          {holding.balanceState === 'unavailable'
+            ? 'This balance was not read. It is not zero.'
+            : holding.balanceState === 'cached'
+              ? 'Cached balance from the last successful read.'
+              : 'Keys stay on your device. This page does not ask for a recovery phrase.'}
         </p>
         <p className="cx-meta">No verified price history is available for this asset.</p>
         <div className="dash-summary-grid">
           <div className="dash-stat">
             <span className="dash-stat__k">Balance</span>
-            <span className="dash-stat__v">
-              {holding.balance} {holding.symbol}
-            </span>
+            <span className="dash-stat__v">{displayQuantity(holding)}</span>
           </div>
           <div className="dash-stat">
             <span className="dash-stat__k">Price</span>
-            <span className="dash-stat__v">{formatUsd(holding.priceUsd)}</span>
+            <span className="dash-stat__v">
+              {holding.balanceState === 'unavailable' || !(holding.priceUsd > 0)
+                ? '—'
+                : formatUsd(holding.priceUsd)}
+            </span>
           </div>
           <div className="dash-stat">
             <span className="dash-stat__k">Unrealized P/L</span>

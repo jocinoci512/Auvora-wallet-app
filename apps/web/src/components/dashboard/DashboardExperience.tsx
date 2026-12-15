@@ -19,6 +19,7 @@ import {
   type PublishedPortfolio,
 } from '../../lib/dashboard/publish-portfolio';
 import { fetchPricesWithFailover } from '../../lib/portfolio/price-failover';
+import { displayQuantity } from '../../lib/portfolio/balance-reading';
 import { loadLivePortfolio } from '../../lib/portfolio/live-portfolio';
 import { PortfolioDashboard } from '../premium/PremiumViews';
 import {
@@ -282,8 +283,11 @@ export function DashboardExperience(): ReactElement {
           name: holding.name,
           symbol: holding.symbol,
           network: holding.network,
-          quantity: `${holding.balanceText ?? formatQuantity(holding.balance)} ${holding.symbol}`,
-          value: holding.valueUsd > 0 ? formatUsd(holding.valueUsd) : '—',
+          quantity: displayQuantity(holding),
+          value:
+            holding.balanceState === 'unavailable' || !(holding.valueUsd > 0)
+              ? '—'
+              : formatUsd(holding.valueUsd),
           href: `/assets/${encodeURIComponent(holding.id)}`,
         })),
         activity: activity.map((item) => ({
@@ -330,12 +334,4 @@ export function DashboardExperience(): ReactElement {
       }}
     />
   );
-}
-
-function formatQuantity(balance: number): string {
-  if (!Number.isFinite(balance)) return '—';
-  return new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 18,
-    useGrouping: false,
-  }).format(balance);
 }

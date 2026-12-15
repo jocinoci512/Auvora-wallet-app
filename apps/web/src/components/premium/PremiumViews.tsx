@@ -241,7 +241,7 @@ export function Coin({ symbol, artwork }: { symbol: string; artwork?: ReactNode 
   const code = symbol.toLowerCase();
   return (
     <span
-      className={`coin ${['btc', 'eth', 'usdt', 'usdc'].includes(code) ? code : ''}`}
+      className={`coin ${['btc', 'eth', 'usdt', 'usdc', 'bnb', 'pol', 'trx'].includes(code) ? code : ''}`}
       aria-hidden="true"
     >
       {artwork ??
@@ -255,8 +255,20 @@ export function Coin({ symbol, artwork }: { symbol: string; artwork?: ReactNode 
           '₮'
         ) : code === 'usdc' ? (
           '$'
+        ) : code === 'bnb' ? (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 3 15 6 12 9 9 6 12 3Zm0 6 3 3-3 3-3-3 3-3Zm-6 3 3 3-3 3-3-3 3-3Zm12 0 3 3-3 3-3-3 3-3Zm-6 3 3 3-3 3-3-3 3-3Z" />
+          </svg>
+        ) : code === 'pol' || code === 'matic' ? (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+          </svg>
+        ) : code === 'trx' ? (
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M4 6h16l-6 12H8L4 6Z" />
+          </svg>
         ) : (
-          symbol.slice(0, 3)
+          symbol.slice(0, 1)
         ))}
     </span>
   );

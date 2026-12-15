@@ -1,4 +1,4 @@
-import { interpretBalance } from './balance-reading';
+import { displayQuantity, interpretBalance } from './balance-reading';
 import { interpretActivityPayload } from '../activity/live-activity';
 import { publishPortfolio } from '../dashboard/publish-portfolio';
 import type { Holding } from '../dashboard-demo';
@@ -13,6 +13,25 @@ describe('interpretBalance', () => {
     expect(interpretBalance(null).state).toBe('unavailable');
     expect(interpretBalance('not-a-number').state).toBe('unavailable');
     expect(interpretBalance({}).state).toBe('unavailable');
+  });
+
+  it('does not show a missing balance text as numeric zero', () => {
+    expect(
+      displayQuantity({
+        balance: 0,
+        balanceState: 'unavailable',
+        balanceText: null,
+        symbol: 'ETH',
+      }),
+    ).toBe('Unavailable');
+    expect(
+      displayQuantity({
+        balance: 0,
+        balanceState: 'confirmed',
+        balanceText: '0',
+        symbol: 'ETH',
+      }),
+    ).toBe('0 ETH');
   });
 });
 

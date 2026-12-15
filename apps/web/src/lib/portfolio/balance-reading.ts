@@ -32,3 +32,43 @@ export function interpretBalance(raw: unknown): BalanceReading {
 export function isConfirmedHolding(holding: { balanceState?: string }): boolean {
   return holding.balanceState !== 'unavailable';
 }
+
+function formatConfirmedQuantity(balance: number): string {
+  if (!Number.isFinite(balance)) return 'Unavailable';
+  return new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 18,
+    useGrouping: false,
+  }).format(balance);
+}
+
+/**
+ * A null balance text is not a zero. Only an explicit confirmed or cached
+ * decimal is shown as a quantity.
+ */
+export function displayQuantity(holding: {
+  balance: number;
+  balanceState?: 'confirmed' | 'unavailable' | 'cached' | string;
+  balanceText?: string | null;
+  symbol: string;
+}): string {
+  if (holding.balanceState === 'unavailable') return 'Unavailable';
+  const text = holding.balanceText;
+  if (text == null || text.trim() === '') {
+    if (holding.balanceState === 'confirmed' || holding.balanceState === 'cached') {
+      return 'Unavailable';
+    }
+    return `${formatConfirmedQuantity(holding.balance)} ${holding.symbol}`;
+  }
+  const suffix = holding.balanceState === 'cached' ? ' · cached' : '';
+  return `${text} ${holding.symbol}${suffix}`;
+}
+
+export function displayFiat(holding: {
+  balanceState?: string;
+  valueUsd: number;
+  format: (amount: number) => string;
+}): string {
+  if (holding.balanceState === 'unavailable') return '—';
+  if (!(holding.valueUsd > 0)) return '—';
+  return holding.format(holding.valueUsd);
+}
