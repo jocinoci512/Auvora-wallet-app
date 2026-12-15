@@ -65,6 +65,7 @@ describe('ConfirmationEngine', () => {
       findById: jest.fn(),
       findByChainTxHash: jest.fn(),
       findByIdOrHash: jest.fn(),
+      findByIdOrHashForOwner: jest.fn(),
       list: jest.fn(),
       updateStatus: jest.fn().mockImplementation(async (id, status) => buildTx({ id, status })),
       updateConfirmations: jest
@@ -109,6 +110,7 @@ describe('ConfirmationEngine', () => {
       findById: jest.fn(),
       findByChainTxHash: jest.fn(),
       findByIdOrHash: jest.fn(),
+      findByIdOrHashForOwner: jest.fn(),
       list: jest.fn(),
       updateStatus: jest.fn(),
       updateConfirmations: jest.fn(),

@@ -57,6 +57,14 @@ export const PERMISSION_SIMULATION_READ: PermissionCode = 'simulation:read';
 export const PERMISSION_SIMULATION_MANAGE: PermissionCode = 'simulation:manage';
 export const PERMISSION_INFRASTRUCTURE_READ: PermissionCode = 'infrastructure:read';
 export const PERMISSION_OBSERVABILITY_READ: PermissionCode = 'observability:read';
+export const PERMISSION_COMPLIANCE_ADMIN: PermissionCode = 'compliance:admin';
+export const PERMISSION_COMPLIANCE_REVIEW: PermissionCode = 'compliance:review';
+export const PERMISSION_COMPLIANCE_CASES: PermissionCode = 'compliance:cases';
+export const PERMISSION_COMPLIANCE_RULES: PermissionCode = 'compliance:rules';
+export const PERMISSION_NOTIFICATION_ADMIN: PermissionCode = 'notification:admin';
+export const PERMISSION_NOTIFICATION_TEMPLATES: PermissionCode = 'notification:templates';
+export const PERMISSION_NOTIFICATION_WEBHOOKS: PermissionCode = 'notification:webhooks';
+export const PERMISSION_NOTIFICATION_BROADCAST: PermissionCode = 'notification:broadcast';
 
 /** All admin control-plane permission codes introduced for the 5-role model. */
 export const ADMIN_CONTROL_PLANE_PERMISSIONS: readonly PermissionCode[] = [
@@ -93,6 +101,14 @@ export const ADMIN_CONTROL_PLANE_PERMISSIONS: readonly PermissionCode[] = [
   PERMISSION_SIMULATION_MANAGE,
   PERMISSION_INFRASTRUCTURE_READ,
   PERMISSION_OBSERVABILITY_READ,
+  PERMISSION_COMPLIANCE_ADMIN,
+  PERMISSION_COMPLIANCE_REVIEW,
+  PERMISSION_COMPLIANCE_CASES,
+  PERMISSION_COMPLIANCE_RULES,
+  PERMISSION_NOTIFICATION_ADMIN,
+  PERMISSION_NOTIFICATION_TEMPLATES,
+  PERMISSION_NOTIFICATION_WEBHOOKS,
+  PERMISSION_NOTIFICATION_BROADCAST,
 ] as const;
 
 export const ROLE_USER = 'user';
@@ -181,6 +197,14 @@ const SUPER_ADMIN_PERMISSIONS: readonly PermissionCode[] = [
   PERMISSION_ROLES_MANAGE,
   PERMISSION_BLOCKCHAIN_ADMIN,
   PERMISSION_BLOCKCHAIN_SYNC,
+  PERMISSION_COMPLIANCE_ADMIN,
+  PERMISSION_COMPLIANCE_REVIEW,
+  PERMISSION_COMPLIANCE_CASES,
+  PERMISSION_COMPLIANCE_RULES,
+  PERMISSION_NOTIFICATION_ADMIN,
+  PERMISSION_NOTIFICATION_TEMPLATES,
+  PERMISSION_NOTIFICATION_WEBHOOKS,
+  PERMISSION_NOTIFICATION_BROADCAST,
 ] as const;
 
 /**

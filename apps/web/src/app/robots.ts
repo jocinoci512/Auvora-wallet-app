@@ -1,11 +1,7 @@
 import type { MetadataRoute } from 'next';
+import { robotsPolicy } from '../lib/seo-policy';
 
-/** Closed Beta: do not index. Sitemap is withheld until public GA. */
+/** Closed beta: disallow indexing until public launch is approved. */
 export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: {
-      userAgent: '*',
-      disallow: '/',
-    },
-  };
+  return robotsPolicy(false);
 }

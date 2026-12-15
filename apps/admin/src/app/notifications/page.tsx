@@ -27,7 +27,9 @@ export default function AdminNotificationsPage(): ReactElement {
       setError(
         err instanceof AuvoraClientError && err.status === 401
           ? 'Your Admin session expired. Sign in again.'
-          : formatApiError(err),
+          : err instanceof AuvoraClientError && err.status === 403
+            ? 'This role cannot administer notifications.'
+            : formatApiError(err),
       );
     }
   }, []);

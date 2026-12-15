@@ -114,6 +114,19 @@ export class PrismaChainTransactionRepository implements ChainTransactionReposit
     return record ? mapTransaction(record) : null;
   }
 
+  async findByIdOrHashForOwner(
+    idOrHash: string,
+    ownerUserId: string,
+  ): Promise<ChainTransactionRecord | null> {
+    const identity = UUID_RE.test(idOrHash)
+      ? { OR: [{ id: idOrHash }, { txHash: idOrHash }] }
+      : { txHash: idOrHash };
+    const record = await this.prisma.chainTransaction.findFirst({
+      where: { AND: [identity, { address: { ownerUserId } }] },
+    });
+    return record ? mapTransaction(record) : null;
+  }
+
   async list(
     filters: ChainTransactionFilters,
   ): Promise<{ items: ChainTransactionRecord[]; total: number }> {

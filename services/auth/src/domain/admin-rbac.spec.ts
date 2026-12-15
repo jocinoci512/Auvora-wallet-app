@@ -181,6 +181,13 @@ describe('admin RBAC capability matrix', () => {
     expect(has(ROLE_SUPER_ADMIN, 'users:delete')).toBe(true);
     expect(has(ROLE_ADMIN, 'users:delete')).toBe(false);
     expect(has(ROLE_ADMIN, 'blockchain:admin')).toBe(false);
+    expect(has(ROLE_SUPER_ADMIN, 'compliance:review')).toBe(true);
+    expect(has(ROLE_SUPER_ADMIN, 'notification:admin')).toBe(true);
+    expect(has(ROLE_ADMIN, 'compliance:admin')).toBe(false);
+    expect(has(ROLE_ADMIN, 'notification:admin')).toBe(false);
+    expect(has(ROLE_READ_ONLY, 'compliance:review')).toBe(false);
+    expect(has(ROLE_SUPPORT, 'notification:broadcast')).toBe(false);
+    expect(has(ROLE_SECURITY_ANALYST, 'compliance:cases')).toBe(false);
   });
 
   it('portal membership does not grant mutation permissions the role lacks', () => {

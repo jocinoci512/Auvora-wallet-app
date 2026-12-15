@@ -65,6 +65,10 @@ export interface ChainTransactionRepositoryPort {
   findById(id: string): Promise<ChainTransactionRecord | null>;
   findByChainTxHash(chain: ChainNetwork, txHash: string): Promise<ChainTransactionRecord | null>;
   findByIdOrHash(idOrHash: string): Promise<ChainTransactionRecord | null>;
+  findByIdOrHashForOwner(
+    idOrHash: string,
+    ownerUserId: string,
+  ): Promise<ChainTransactionRecord | null>;
   list(
     filters: ChainTransactionFilters,
   ): Promise<{ items: ChainTransactionRecord[]; total: number }>;

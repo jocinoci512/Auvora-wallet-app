@@ -125,6 +125,14 @@ export const ADMIN_ROLE_PERMISSIONS: Readonly<Record<string, readonly string[]>>
     'transactions:review:large',
     'simulation:read',
     'simulation:manage',
+    'compliance:admin',
+    'compliance:review',
+    'compliance:cases',
+    'compliance:rules',
+    'notification:admin',
+    'notification:templates',
+    'notification:webhooks',
+    'notification:broadcast',
   ],
 };
 

@@ -3,6 +3,12 @@
 export const PUBLIC_ROUTES = [
   '/',
   '/learn',
+  '/learn/self-custody',
+  '/learn/network-fees',
+  '/learn/erc20-and-trc20',
+  '/learn/bitcoin',
+  '/learn/recovery-phrase',
+  '/learn/wallet-security',
   '/trust',
   '/legal/privacy',
   '/legal/terms',

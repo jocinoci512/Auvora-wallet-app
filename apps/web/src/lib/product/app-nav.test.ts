@@ -19,6 +19,7 @@ describe('app-nav', () => {
     expect(isMarketingPath('/')).toBe(true);
     expect(isMarketingPath('/auth/login')).toBe(true);
     expect(isMarketingPath('/legal/privacy')).toBe(true);
+    expect(isMarketingPath('/learn/self-custody')).toBe(true);
     expect(isMarketingPath('/dashboard')).toBe(false);
   });
 

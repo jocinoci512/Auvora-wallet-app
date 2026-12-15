@@ -196,6 +196,17 @@ export class TransactionEngine {
     return tx;
   }
 
+  async getTransactionForOwner(
+    idOrHash: string,
+    ownerUserId: string,
+  ): Promise<ChainTransactionRecord> {
+    const tx = await this.transactions.findByIdOrHashForOwner(idOrHash, ownerUserId);
+    if (!tx) {
+      throw new NotFoundError('Transaction not found');
+    }
+    return tx;
+  }
+
   async listTransactions(
     filters: ChainTransactionFilters,
   ): Promise<{ items: ChainTransactionRecord[]; total: number }> {

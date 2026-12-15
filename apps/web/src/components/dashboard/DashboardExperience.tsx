@@ -293,8 +293,8 @@ export function DashboardExperience(): ReactElement {
         activity: activity.map((item) => ({
           id: item.id,
           title: item.title,
-          subtitle: [item.network, item.status, item.createdAt].filter(Boolean).join(' · '),
-          amount: item.amount,
+          subtitle: [item.network, item.statusLabel, item.createdAt].filter(Boolean).join(' · '),
+          amount: item.amount || 'Unavailable',
           incoming: item.incoming,
           href: `/activity/${encodeURIComponent(item.id)}`,
         })),

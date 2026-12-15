@@ -33,6 +33,8 @@ describe('admin client RBAC convenience matrix', () => {
       'simulation:read',
       'transactions:review:large',
       'security:read',
+      'compliance:review',
+      'notification:admin',
     ]) {
       expect(hasPermission(op, permission)).toBe(true);
     }
@@ -45,6 +47,9 @@ describe('admin client RBAC convenience matrix', () => {
       expect(perms).not.toContain('wallets:write');
       expect(perms).not.toContain('wallets:admin');
     }
+    expect(ADMIN_ROLE_PERMISSIONS.read_only).not.toContain('compliance:review');
+    expect(ADMIN_ROLE_PERMISSIONS.support).not.toContain('notification:admin');
+    expect(ADMIN_ROLE_PERMISSIONS.admin).not.toContain('compliance:admin');
   });
 
   it('does not treat a customer role as admin-capable', () => {

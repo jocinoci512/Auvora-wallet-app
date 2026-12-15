@@ -1,23 +1,16 @@
 'use client';
 
-import { Download, ExternalLink } from 'lucide-react';
+import { Download } from 'lucide-react';
 import Link from 'next/link';
 import { useDeferredValue, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { getStoredAccessToken } from '../../lib/api-client';
-import { loadLiveActivity, type ActivityDataState } from '../../lib/activity/live-activity';
-import { tradingAsActivityTx } from '../../lib/trading/activity';
 import {
-  DEMO_ACTIVITY,
-  exportActivityCsv,
-  groupActivityByDay,
-} from '../../lib/wallet-experience/demo-activity';
-import type {
-  ActivityTx,
-  TxDirection,
-  TxStatus,
-  WalletAsset,
-  WalletNetwork,
-} from '../../lib/wallet-experience/types';
+  loadLiveActivity,
+  type ActivityDataState,
+  type LiveActivityItem,
+} from '../../lib/activity/live-activity';
+import { DEMO_ACTIVITY } from '../../lib/wallet-experience/demo-activity';
+import type { ActivityTx, TxDirection, TxStatus } from '../../lib/wallet-experience/types';
 import { TransactionShell } from '../transaction/TransactionShell';
 import '../../app/core-experience.css';
 
@@ -30,39 +23,103 @@ function slugId(value: string): string {
   );
 }
 
-function badgeClass(status: TxStatus): string {
-  return `cx-badge cx-badge--${status}`;
+function shown(value: string | null | undefined): string {
+  return value && value.trim() ? value : 'Unavailable';
 }
 
-function mapLiveStatus(raw: string): TxStatus {
-  const s = raw.toLowerCase();
-  if (s.includes('fail') || s.includes('error') || s.includes('revert')) return 'failed';
-  if (s.includes('drop') || s.includes('cancel')) return 'dropped';
-  if (s.includes('pend') || s.includes('queued')) return 'pending';
-  return 'confirmed';
+function formatWhen(value: string): string {
+  if (!value) return 'Unavailable';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Unavailable' : date.toLocaleString();
 }
 
-function mapLiveAsset(network?: string, title?: string): WalletAsset {
-  const blob = `${title ?? ''} ${network ?? ''}`.toLowerCase();
-  if (blob.includes('usdt')) return 'USDT';
-  if (blob.includes('usdc')) return 'USDC';
-  const chain = mapLiveNetwork(network);
-  if (chain === 'bitcoin') return 'BTC';
-  if (chain === 'bnb') return 'BNB';
-  if (chain === 'tron') return 'TRX';
-  if (chain === 'polygon') return 'MATIC';
-  if (chain === 'solana') return 'SOL';
-  return 'ETH';
+type HistoryRow = {
+  id: string;
+  title: string;
+  asset: string;
+  network: string;
+  direction: string;
+  directionKey: string;
+  status: string;
+  statusKey: string;
+  networkKey: string | null;
+  amount: string;
+  prefix: string;
+  fee: string;
+  hash: string;
+  from: string;
+  to: string;
+  timestamp: string;
+  href: string | null;
+  contract: string | null;
+};
+
+function fromLive(item: LiveActivityItem): HistoryRow {
+  const direction =
+    item.direction === 'receive'
+      ? 'Receive'
+      : item.direction === 'send'
+        ? 'Send'
+        : item.direction === 'internal'
+          ? 'Internal'
+          : 'Unavailable';
+  return {
+    id: item.id,
+    title: item.title,
+    asset: shown(item.assetSymbol),
+    network: shown(item.network),
+    direction,
+    directionKey: item.direction,
+    status: item.statusLabel,
+    statusKey:
+      item.status === 'cancelled' ? 'dropped' : item.status === 'unknown' ? 'unknown' : item.status,
+    networkKey:
+      item.network === 'Bitcoin'
+        ? 'bitcoin'
+        : item.network === 'Ethereum'
+          ? 'ethereum'
+          : item.network === 'Solana'
+            ? 'solana'
+            : item.network === 'Polygon'
+              ? 'polygon'
+              : item.network === 'BNB Smart Chain'
+                ? 'bnb'
+                : item.network === 'Tron'
+                  ? 'tron'
+                  : null,
+    amount: shown(item.amount),
+    prefix: item.direction === 'receive' ? '+' : item.direction === 'send' ? '−' : '',
+    fee: shown(item.fee),
+    hash: shown(item.hash),
+    from: shown(item.fromAddress),
+    to: shown(item.toAddress),
+    timestamp: item.createdAt,
+    href: item.id.startsWith('row-') ? null : `/activity/${encodeURIComponent(item.id)}`,
+    contract: item.contractAddress,
+  };
 }
 
-function mapLiveNetwork(raw?: string): WalletNetwork {
-  const n = (raw ?? '').toLowerCase();
-  if (n.includes('bitcoin') || n === 'btc') return 'bitcoin';
-  if (n.includes('solana') || n === 'sol') return 'solana';
-  if (n.includes('polygon') || n === 'matic' || n === 'pol') return 'polygon';
-  if (n.includes('bnb') || n.includes('bsc')) return 'bnb';
-  if (n.includes('tron') || n === 'trx') return 'tron';
-  return 'ethereum';
+function fromDemo(tx: ActivityTx): HistoryRow {
+  return {
+    id: tx.id,
+    title: 'Sample',
+    asset: tx.asset,
+    network: tx.network,
+    direction: tx.direction,
+    directionKey: tx.direction,
+    status: tx.status,
+    statusKey: tx.status,
+    networkKey: tx.network,
+    amount: tx.amount,
+    prefix: tx.direction === 'receive' ? '+' : '',
+    fee: tx.fee ?? 'Unavailable',
+    hash: tx.hash,
+    from: tx.from,
+    to: tx.to,
+    timestamp: tx.timestamp,
+    href: null,
+    contract: null,
+  };
 }
 
 export function TransactionHistoryExperience({
@@ -75,102 +132,116 @@ export function TransactionHistoryExperience({
   const [status, setStatus] = useState<'all' | TxStatus>('all');
   const [direction, setDirection] = useState<'all' | TxDirection>('all');
   const [network, setNetwork] = useState<'all' | ActivityTx['network']>('all');
-  const [selected, setSelected] = useState<ActivityTx | null>(null);
-  const [trading, setTrading] = useState<ActivityTx[]>([]);
-  const [liveRows, setLiveRows] = useState<ActivityTx[]>([]);
-  const [dataState, setDataState] = useState<ActivityDataState>('demo');
+  const [selected, setSelected] = useState<HistoryRow | null>(null);
+  const [liveRows, setLiveRows] = useState<LiveActivityItem[]>([]);
+  const [dataState, setDataState] = useState<ActivityDataState>('unavailable');
   const [dataMessage, setDataMessage] = useState('Loading activity…');
-  const [signedIn, setSignedIn] = useState(false);
+  const [session, setSession] = useState<'pending' | 'in' | 'out'>('pending');
 
   useEffect(() => {
-    setSignedIn(Boolean(getStoredAccessToken()));
-  }, []);
-
-  useEffect(() => {
-    const refresh = (): void => {
-      setTrading(tradingAsActivityTx());
-    };
-    refresh();
-    const onVis = (): void => {
-      if (document.visibilityState === 'visible') refresh();
-    };
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('storage', refresh);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('storage', refresh);
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const live = await loadLiveActivity();
-      if (cancelled) return;
+    let generation = 0;
+    const load = async (): Promise<void> => {
+      const current = ++generation;
+      const token = getStoredAccessToken();
+      setSession(token ? 'in' : 'out');
+      setLiveRows([]);
+      setSelected(null);
+      if (!token) {
+        if (current === generation) {
+          setDataState('demo');
+          setDataMessage('Sample activity is shown until you sign in.');
+        }
+        return;
+      }
+      const live = await loadLiveActivity(token);
+      if (current !== generation || (getStoredAccessToken() ?? '') !== token) return;
       setDataState(live.state);
       setDataMessage(live.message);
-      if (live.state === 'live' || live.state === 'empty') {
-        setLiveRows(
-          live.items.map((item) => ({
-            id: item.id,
-            hash: item.subtitle,
-            direction: item.incoming ? 'receive' : 'send',
-            status: mapLiveStatus(item.status),
-            network: mapLiveNetwork(item.network),
-            asset: mapLiveAsset(item.network, item.title),
-            amount: item.amount || '—',
-            amountUsd: 0,
-            from: '—',
-            to: '—',
-            timestamp: item.createdAt,
-            note: item.title,
-            explorerUrl: `/activity/${encodeURIComponent(item.id)}`,
-          })),
-        );
-      } else {
-        setLiveRows([]);
-      }
-    })();
+      setLiveRows(live.state === 'live' ? live.items : []);
+    };
+    void load();
+    const onAuth = (): void => {
+      void load();
+    };
+    window.addEventListener('auvora-auth-user-updated', onAuth);
     return () => {
-      cancelled = true;
+      generation += 1;
+      window.removeEventListener('auvora-auth-user-updated', onAuth);
     };
   }, []);
 
   const source = useMemo(() => {
-    // Signed-in: never silently inject DEMO_ACTIVITY. Unsigned / demo: sample ok.
-    const base = initial?.length
-      ? initial
-      : signedIn || dataState === 'live' || dataState === 'empty' || dataState === 'unavailable'
-        ? liveRows
-        : DEMO_ACTIVITY;
-    return [...trading, ...base].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-  }, [initial, trading, liveRows, signedIn, dataState]);
+    if (session === 'pending' || session === 'in') {
+      return liveRows.map(fromLive);
+    }
+    const sample = (initial?.length ? initial : DEMO_ACTIVITY).map(fromDemo);
+    return sample;
+  }, [initial, liveRows, session]);
 
   const filtered = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
     return source.filter((tx) => {
-      if (status !== 'all' && tx.status !== status) return false;
-      if (direction !== 'all' && tx.direction !== direction) return false;
-      if (network !== 'all' && tx.network !== network) return false;
+      if (status !== 'all' && tx.statusKey !== status) return false;
+      if (direction !== 'all' && tx.directionKey !== direction) return false;
+      if (network !== 'all' && tx.networkKey !== network) return false;
       if (!q) return true;
       return (
         tx.hash.toLowerCase().includes(q) ||
         tx.asset.toLowerCase().includes(q) ||
         tx.from.toLowerCase().includes(q) ||
         tx.to.toLowerCase().includes(q) ||
-        (tx.note ?? '').toLowerCase().includes(q) ||
-        tx.network.includes(q) ||
-        tx.direction.includes(q)
+        (tx.contract ?? '').toLowerCase().includes(q) ||
+        tx.network.toLowerCase().includes(q) ||
+        tx.direction.toLowerCase().includes(q)
       );
     });
   }, [source, deferredQuery, status, direction, network]);
 
-  const groups = useMemo(() => groupActivityByDay(filtered), [filtered]);
+  const groups = useMemo(() => {
+    const map = new Map<string, HistoryRow[]>();
+    for (const tx of filtered) {
+      const label = tx.timestamp
+        ? formatWhen(tx.timestamp).split(',')[0] || 'Date unavailable'
+        : 'Date unavailable';
+      const bucket = map.get(label) ?? [];
+      bucket.push(tx);
+      map.set(label, bucket);
+    }
+    return Array.from(map.entries()).map(([label, items]) => ({ label, items }));
+  }, [filtered]);
 
   function downloadCsv(): void {
-    const csv = exportActivityCsv(filtered);
+    const header = [
+      'direction',
+      'status',
+      'network',
+      'asset',
+      'amount',
+      'fee',
+      'hash',
+      'from',
+      'to',
+      'timestamp',
+    ];
+    const csv = [
+      header.join(','),
+      ...filtered.map((tx) =>
+        [
+          tx.direction,
+          tx.status,
+          tx.network,
+          tx.asset,
+          tx.amount,
+          tx.fee,
+          tx.hash,
+          tx.from,
+          tx.to,
+          tx.timestamp,
+        ]
+          .map((value) => `"${value.replace(/"/g, '""')}"`)
+          .join(','),
+      ),
+    ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -197,10 +268,8 @@ export function TransactionHistoryExperience({
       backLabel="Wallet"
     >
       <div className="cx-alert cx-alert--info" role="status">
-        {dataMessage}
-        {dataState === 'demo' && !signedIn
-          ? ' Sample / local preview history — not a complete live ledger.'
-          : ''}
+        {session === 'pending' ? 'Loading activity…' : dataMessage}
+        {session === 'out' ? ' Sample history is not your account ledger.' : ''}
       </div>
       <div className="cx-wide">
         <div className="cx-toolbar" role="search">
@@ -275,17 +344,15 @@ export function TransactionHistoryExperience({
                           {tx.direction} · {tx.asset}
                         </strong>
                         <p className="cx-meta">
-                          {tx.network}
-                          {tx.note ? ` · ${tx.note}` : ''} ·{' '}
-                          {new Date(tx.timestamp).toLocaleTimeString()}
+                          {tx.network} · {formatWhen(tx.timestamp)}
                         </p>
                       </div>
                       <div className="cx-tx-right">
                         <span>
-                          {tx.direction === 'receive' ? '+' : '-'}
+                          {tx.prefix}
                           {tx.amount} {tx.asset}
                         </span>
-                        <span className={badgeClass(tx.status)}>{tx.status}</span>
+                        <span>{tx.status}</span>
                       </div>
                     </button>
                   </li>
@@ -310,9 +377,7 @@ export function TransactionHistoryExperience({
             <dl className="cx-confirm">
               <div>
                 <dt>Status</dt>
-                <dd>
-                  <span className={badgeClass(selected.status)}>{selected.status}</span>
-                </dd>
+                <dd>{selected.status}</dd>
               </div>
               <div>
                 <dt>Hash</dt>
@@ -323,16 +388,13 @@ export function TransactionHistoryExperience({
               <div>
                 <dt>Amount</dt>
                 <dd>
-                  {selected.amount} {selected.asset} ($
-                  {selected.amountUsd.toLocaleString()})
+                  {selected.prefix}
+                  {selected.amount} {selected.asset}
                 </dd>
               </div>
               <div>
                 <dt>Fee</dt>
-                <dd>
-                  {selected.fee ?? '—'}
-                  {selected.feeUsd != null ? ` ($${selected.feeUsd})` : ''}
-                </dd>
+                <dd>{selected.fee}</dd>
               </div>
               <div>
                 <dt>Network</dt>
@@ -351,15 +413,12 @@ export function TransactionHistoryExperience({
                 </dd>
               </div>
             </dl>
-            {selected.explorerUrl.startsWith('http') ? (
-              <a className="cx-link" href={selected.explorerUrl} target="_blank" rel="noreferrer">
-                <ExternalLink size={14} aria-hidden /> Open in explorer
-              </a>
-            ) : (
-              <Link className="cx-link" href={selected.explorerUrl}>
-                View in app
+            {selected.href ? (
+              <Link className="cx-link" href={selected.href}>
+                Open this transaction
               </Link>
-            )}
+            ) : null}
+            {selected.contract ? <p className="cx-meta">Contract {selected.contract}</p> : null}
           </section>
         ) : null}
       </div>

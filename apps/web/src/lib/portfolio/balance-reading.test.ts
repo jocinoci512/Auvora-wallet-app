@@ -57,7 +57,61 @@ describe('interpretActivityPayload', () => {
     expect(live.items[0]).toMatchObject({
       amount: '1.5',
       incoming: true,
+      direction: 'receive',
+      status: 'confirmed',
+      network: 'Ethereum',
       createdAt: '2026-12-14T00:00:00.000Z',
+      assetSymbol: null,
+    });
+  });
+
+  it('does not invent status, network, asset, or send direction', () => {
+    const live = interpretActivityPayload({
+      data: {
+        items: [
+          {
+            id: 'tx-2',
+            title: 'Sent USDT on Ethereum',
+            amount: '4',
+            createdAt: '2026-12-14T00:00:00.000Z',
+          },
+        ],
+      },
+    });
+    expect(live.items[0]).toMatchObject({
+      status: 'unknown',
+      statusLabel: 'Unavailable',
+      network: null,
+      assetSymbol: null,
+      direction: 'unknown',
+      incoming: null,
+    });
+  });
+
+  it('keeps an explicit token contract separate from the chain name', () => {
+    const live = interpretActivityPayload({
+      data: {
+        items: [
+          {
+            id: 'tx-3',
+            direction: 'OUTGOING',
+            status: 'MEMPOOL',
+            chain: 'TRON',
+            amount: '10',
+            feeAmount: '1',
+            metadata: { assetSymbol: 'USDT', contractAddress: 'TContract' },
+          },
+        ],
+      },
+    });
+    expect(live.items[0]).toMatchObject({
+      direction: 'send',
+      incoming: false,
+      status: 'pending',
+      network: 'Tron',
+      assetSymbol: 'USDT',
+      contractAddress: 'TContract',
+      fee: '1',
     });
   });
 });

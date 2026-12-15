@@ -174,8 +174,8 @@ export class BlockchainController {
 
   @Get('transactions/:idOrHash')
   @Permissions(PERMISSION_BLOCKCHAIN_READ)
-  async getTransaction(@Param() params: TxIdOrHashParamDto) {
-    const data = await this.transactionEngine.getTransaction(params.idOrHash);
+  async getTransaction(@CurrentUser() user: JwtAccessClaims, @Param() params: TxIdOrHashParamDto) {
+    const data = await this.transactionEngine.getTransactionForOwner(params.idOrHash, user.sub);
     return successResponse(data);
   }
 

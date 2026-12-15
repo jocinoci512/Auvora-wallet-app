@@ -44,6 +44,10 @@ export default function AdminCompliancePage(): ReactElement {
     } catch (err) {
       if (err instanceof AuvoraClientError && err.status === 401) {
         setError('Your Admin session expired. Sign in again.');
+      } else if (err instanceof AuvoraClientError && err.status === 403) {
+        setError(
+          'This role cannot review compliance. A restricted role is not granted that permission.',
+        );
       } else {
         setError(formatApiError(err));
       }

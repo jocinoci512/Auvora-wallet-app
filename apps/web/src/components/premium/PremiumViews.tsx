@@ -234,7 +234,7 @@ export type ActivityRow = {
   title: string;
   subtitle: string;
   amount: string;
-  incoming?: boolean;
+  incoming?: boolean | null;
   href?: string;
 };
 export function Coin({ symbol, artwork }: { symbol: string; artwork?: ReactNode }) {
@@ -777,7 +777,15 @@ export function PortfolioDashboard({ model: m }: { model: DashboardModel }) {
             m.activity.map((a) => (
               <div className="activity-row" key={a.id}>
                 <span className="feature-icon">
-                  <Icon name={a.incoming ? 'arrow-down' : 'arrow-up'} />
+                  <Icon
+                    name={
+                      a.incoming === true
+                        ? 'arrow-down'
+                        : a.incoming === false
+                          ? 'arrow-up'
+                          : 'activity'
+                    }
+                  />
                 </span>
                 <div className="event">
                   {a.href ? (
@@ -789,7 +797,11 @@ export function PortfolioDashboard({ model: m }: { model: DashboardModel }) {
                   )}
                   <small>{a.subtitle}</small>
                 </div>
-                <strong className={a.incoming ? 'positive' : undefined}>
+                <strong
+                  className={
+                    a.incoming === true ? 'positive' : a.incoming === false ? 'negative' : undefined
+                  }
+                >
                   {masked ? '••••' : a.amount}
                 </strong>
               </div>
