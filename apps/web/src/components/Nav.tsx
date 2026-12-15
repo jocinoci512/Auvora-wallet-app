@@ -14,7 +14,7 @@ import {
 import './premium/premium.css';
 import { isMarketingPath } from '../lib/product/app-nav';
 import { getCachedUser, isSignedIn, loadMe, signOut, type AuthUser } from '../lib/auth/session';
-import { formatAccountLabel, profileLoadingLabel } from '../lib/auth/profile-display';
+import { profileLoadingLabel } from '../lib/auth/profile-display';
 import { AccessTokenPanel } from './AccessTokenPanel';
 import '../app/wallet-shell.css';
 import '../app/consumer.css';
@@ -143,15 +143,7 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
         nav={CUSTOMER_NAV}
         current={pathname}
         logo={<PremiumLogo />}
-        account={
-          <strong>
-            {profileLoading
-              ? profileLoadingLabel()
-              : user
-                ? formatAccountLabel(user)
-                : 'Wallet workspace'}
-          </strong>
-        }
+        account={<strong>{profileLoadingLabel(user, profileLoading)}</strong>}
         tools={
           <>
             <ThemeToggle />

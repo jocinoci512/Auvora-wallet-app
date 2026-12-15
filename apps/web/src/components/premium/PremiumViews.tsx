@@ -430,16 +430,18 @@ export function MarketingHome() {
             <p className="fine muted">Availability varies by release.</p>
           </div>
           <div className="networks">
-            {[
-              ['BTC', 'Bitcoin'],
-              ['ETH', 'Ethereum'],
-              ['BNB', 'BNB Chain'],
-              ['POL', 'Polygon'],
-              ['TRX', 'Tron'],
-            ].map(([s, n]) => (
-              <span className="network" key={s}>
-                <Coin symbol={s} />
-                {n}
+            {(
+              [
+                { symbol: 'BTC', name: 'Bitcoin' },
+                { symbol: 'ETH', name: 'Ethereum' },
+                { symbol: 'BNB', name: 'BNB Chain' },
+                { symbol: 'POL', name: 'Polygon' },
+                { symbol: 'TRX', name: 'Tron' },
+              ] satisfies { symbol: string; name: string }[]
+            ).map((network) => (
+              <span className="network" key={network.symbol}>
+                <Coin symbol={network.symbol} />
+                {network.name}
               </span>
             ))}
           </div>
