@@ -120,12 +120,20 @@ export function AdminSidebar(): ReactElement {
         aria-label="Admin navigation"
       >
         <div className="admin-sidebar__brand">
-          <BrandLogo
-            variant="primary"
-            height={26}
-            alt="Auvora Admin"
-            className="admin-sidebar__logo"
-          />
+          <span className="admin-sidebar__logo-swap">
+            <BrandLogo
+              variant="primary"
+              height={26}
+              alt="Auvora Admin"
+              className="admin-sidebar__logo admin-sidebar__logo--light"
+            />
+            <BrandLogo
+              variant="reverse"
+              height={26}
+              alt="Auvora Admin"
+              className="admin-sidebar__logo admin-sidebar__logo--dark"
+            />
+          </span>
           <p className="admin-sidebar__brand-label">Admin</p>
         </div>
         {NAV_GROUPS.map((group) => {

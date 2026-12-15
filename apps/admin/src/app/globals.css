@@ -754,6 +754,18 @@ code {
   margin: 0 0.45rem 0.85rem;
 }
 
+.admin-sidebar__logo--dark {
+  display: none;
+}
+
+[data-theme='dark'] .admin-sidebar__logo--light {
+  display: none;
+}
+
+[data-theme='dark'] .admin-sidebar__logo--dark {
+  display: block;
+}
+
 .admin-sidebar__brand-label {
   margin: 0;
   font-size: 0.6875rem;

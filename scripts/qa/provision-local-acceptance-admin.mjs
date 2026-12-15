@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 
@@ -33,15 +34,28 @@ function hostOf(value) {
 }
 
 const databaseHost = hostOf(env.DATABASE_URL ?? '');
+const databaseName = (() => {
+  try {
+    return new URL(env.DATABASE_URL ?? '').pathname.replace(/^\//, '').toLowerCase();
+  } catch {
+    return '';
+  }
+})();
 const publicHost = hostOf(env.APP_PUBLIC_URL ?? 'http://127.0.0.1:3000');
 const localHost = databaseHost === 'localhost' || databaseHost === '127.0.0.1';
+const productionName = !databaseName || /prod/.test(databaseName);
 if (
+  process.env.AUVORA_ALLOW_LOCAL_ACCEPTANCE !== '1' ||
   env.NODE_ENV === 'production' ||
   !localHost ||
+  productionName ||
   (publicHost && publicHost !== 'localhost' && publicHost !== '127.0.0.1')
 ) {
   console.log(
-    JSON.stringify({ ok: false, reason: 'refusing non-local database or production environment' }),
+    JSON.stringify({
+      ok: false,
+      reason: 'refusing without explicit local authorization or against a non-local database',
+    }),
   );
   process.exit(1);
 }
@@ -54,6 +68,30 @@ process.env.DATABASE_URL = env.DATABASE_URL;
 const { PrismaClient } = require(path.join(root, 'database/generated/client'));
 const argon2 = createRequire(path.join(root, 'services/auth/package.json'))('argon2');
 const prisma = new PrismaClient();
+const identity = await prisma.$queryRawUnsafe(
+  'SELECT inet_server_addr()::text AS addr, current_database() AS name',
+);
+const row = Array.isArray(identity) ? identity[0] : null;
+const serverAddr = String(row?.addr ?? '').replace(/\/\d+$/, '');
+const connectedName = String(row?.name ?? '').toLowerCase();
+if (
+  (serverAddr !== '127.0.0.1' && serverAddr !== '::1') ||
+  connectedName !== databaseName ||
+  /prod/.test(connectedName)
+) {
+  console.log(
+    JSON.stringify({ ok: false, reason: 'connected database is not the isolated local database' }),
+  );
+  await prisma.$disconnect();
+  process.exit(1);
+}
+
+function protectSecret(file) {
+  if (process.platform !== 'win32' || !process.env.USERNAME) return;
+  spawnSync('icacls', [file, '/inheritance:r', '/grant:r', `${process.env.USERNAME}:(R,W)`], {
+    stdio: 'ignore',
+  });
+}
 
 const seedEmail = (env.SEED_ADMIN_EMAIL ?? '').toLowerCase();
 const seed = seedEmail
@@ -91,20 +129,26 @@ if (!fs.existsSync(secretsFile)) {
   fs.writeFileSync(secretsFile, JSON.stringify({ userId: user.id, email, password }), {
     encoding: 'utf8',
   });
+  protectSecret(secretsFile);
   created = true;
 }
 
 let mfaReset = false;
 if (process.env.AUVORA_RESET_ACCEPTANCE_MFA === '1' && fs.existsSync(secretsFile)) {
   const stored = JSON.parse(fs.readFileSync(secretsFile, 'utf8'));
-  if (typeof stored.email === 'string' && stored.email.endsWith('@auvora-acceptance.test')) {
+  if (
+    typeof stored.email === 'string' &&
+    typeof stored.userId === 'string' &&
+    stored.email.endsWith('@auvora-acceptance.test')
+  ) {
     const account = await prisma.user.findUnique({ where: { email: stored.email } });
-    if (account) {
+    if (account && account.id === stored.userId) {
       await prisma.mfaRecoveryCode.deleteMany({ where: { userId: account.id } });
       await prisma.mfaTotpCredential.deleteMany({ where: { userId: account.id } });
       await prisma.user.update({ where: { id: account.id }, data: { mfaEnabled: false } });
       delete stored.totpSecret;
       fs.writeFileSync(secretsFile, JSON.stringify(stored));
+      protectSecret(secretsFile);
       mfaReset = true;
     }
   }

@@ -583,7 +583,7 @@ code {
 .mh-hero__demo-note {
   margin: 0.75rem 0 0;
   font-size: 0.8rem;
-  color: var(--auvora-color-text-muted, #5c6570);
+  color: #d7e6ea;
 }
 
 @media (prefers-reduced-motion: reduce) {

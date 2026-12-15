@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactElement } from 'react';
-import { usePrefersReducedMotion } from './motion';
+import { useState, type ReactElement } from 'react';
 
 const ASSETS = [
   { name: 'Ethereum', ticker: 'ETH', amount: '8.2104', fiat: '$24,180', delta: '+1.2%' },
@@ -21,23 +20,8 @@ export function WalletPreview({
   interactive = true,
   className = '',
 }: WalletPreviewProps): ReactElement {
-  const reduced = usePrefersReducedMotion();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Portfolio');
-  const [balance, setBalance] = useState(reduced ? 55850 : 54210);
-
-  useEffect(() => {
-    if (reduced || !interactive) {
-      setBalance(55850);
-      return;
-    }
-    const id = window.setInterval(() => {
-      setBalance((b) => {
-        const next = b + (Math.random() > 0.45 ? 12 : -7);
-        return Math.min(56240, Math.max(54880, next));
-      });
-    }, 2200);
-    return () => window.clearInterval(id);
-  }, [interactive, reduced]);
+  const balance = 55850;
 
   const formatted = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -55,10 +39,9 @@ export function WalletPreview({
         </div>
         <div className="mh-device__screen">
           <p className="mh-device__wallet">Personal · Multi-chain</p>
-          <p className="mh-device__balance-label">Total balance</p>
-          <p className="mh-device__balance" data-live>
-            {formatted}
-          </p>
+          <p className="mh-device__balance-label">Demonstration balance</p>
+          <p className="mh-device__balance">{formatted}</p>
+          <p className="mh-device__balance-label">Not a live balance</p>
           <div className="mh-device__verbs" role="presentation">
             <span>Receive</span>
             <span>Assets</span>

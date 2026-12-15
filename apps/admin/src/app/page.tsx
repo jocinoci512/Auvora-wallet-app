@@ -301,7 +301,7 @@ export default function HomePage(): ReactElement {
           />
           <Metric
             label="Unhealthy services"
-            value={state.ops?.unhealthyServiceCount ?? null}
+            value={reportedUnhealthy(state.ops)}
             href="/observability/health"
             unavailable="Unavailable"
           />
@@ -366,6 +366,16 @@ export default function HomePage(): ReactElement {
       ) : null}
     </div>
   );
+}
+
+function reportedUnhealthy(ops: OpsDashboardOverview | null): number | null {
+  if (!ops || ops.services.length === 0) return null;
+  const known = new Set(['healthy', 'online', 'ok', 'offline', 'degraded', 'unhealthy']);
+  if (ops.services.some((row) => !known.has(row.status.toLowerCase()))) return null;
+  return ops.services.filter((row) => {
+    const status = row.status.toLowerCase();
+    return status === 'offline' || status === 'degraded' || status === 'unhealthy';
+  }).length;
 }
 
 function Metric({
