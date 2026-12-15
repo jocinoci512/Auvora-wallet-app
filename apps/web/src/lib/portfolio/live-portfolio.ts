@@ -1,14 +1,20 @@
 'use client';
 
 import { createApiClient, getStoredAccessToken } from '../api-client';
-import { DEMO_HOLDINGS, DEMO_PERFORMANCE, type Holding } from '../dashboard-demo';
+import {
+  DEMO_HOLDINGS,
+  DEMO_PERFORMANCE,
+  type Holding,
+  type PerformancePoint,
+} from '../dashboard-demo';
+import { interpretBalance } from './balance-reading';
 
 export type PortfolioDataState = 'live' | 'cached' | 'demo' | 'unavailable';
 
 export type LivePortfolioResult = {
   state: PortfolioDataState;
   holdings: Holding[];
-  performance: typeof DEMO_PERFORMANCE;
+  performance: PerformancePoint[];
   message: string;
   generatedAt: string | null;
 };
@@ -22,13 +28,6 @@ type WatchRow = {
   ownershipVerifiedAt?: string | null;
 };
 
-type BalanceRow = {
-  balance?: string | null;
-  confirmed?: string | null;
-  amount?: string | null;
-  symbol?: string | null;
-};
-
 const NETWORK_LABEL: Record<string, { network: string; symbol: string; name: string }> = {
   BITCOIN: { network: 'Bitcoin', symbol: 'BTC', name: 'Bitcoin' },
   ETHEREUM: { network: 'Ethereum', symbol: 'ETH', name: 'Ether' },
@@ -38,17 +37,9 @@ const NETWORK_LABEL: Record<string, { network: string; symbol: string; name: str
   POLYGON: { network: 'Polygon', symbol: 'POL', name: 'Polygon' },
 };
 
-function parseAmount(raw: unknown): number {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  if (typeof raw === 'string') {
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : 0;
-  }
-  if (raw && typeof raw === 'object') {
-    const o = raw as BalanceRow;
-    return parseAmount(o.balance ?? o.confirmed ?? o.amount ?? 0);
-  }
-  return 0;
+function unreadHolding(watch: WatchRow, i: number): Holding {
+  const base = toHolding(watch, 0, i);
+  return { ...base, balanceState: 'unavailable', balanceText: null };
 }
 
 function toHolding(watch: WatchRow, amount: number, i: number): Holding {
@@ -65,6 +56,9 @@ function toHolding(watch: WatchRow, amount: number, i: number): Holding {
     name: meta.name,
     network: meta.network,
     balance: amount,
+    balanceState: 'confirmed',
+    balanceText: String(amount),
+    assetKind: 'native',
     priceUsd: 0,
     valueUsd: 0,
     change24hPct: 0,
@@ -127,34 +121,38 @@ export async function loadLivePortfolio(options?: {
         const wallets = engine.wallets ?? [];
         if (wallets.length) {
           const holdings = wallets.map((w, i) => {
-            const amount = parseAmount(w.chainBalance ?? w.ledgerBalance);
-            const meta = NETWORK_LABEL[String(w.assetChain)] ?? {
-              network: String(w.assetChain),
-              symbol: w.assetSymbol,
-              name: w.assetSymbol,
-            };
+            const reading = interpretBalance(w.chainBalance ?? w.ledgerBalance);
+            const native = NETWORK_LABEL[String(w.assetChain)];
+            const symbol = w.assetSymbol || native?.symbol || 'ASSET';
+            const sameAsNative = native?.symbol === symbol;
             const id = w.walletId || `eng-${i}`;
             return {
               id,
-              symbol: meta.symbol,
-              name: meta.name,
-              network: meta.network,
-              balance: amount,
+              symbol,
+              name: sameAsNative ? native.name : symbol,
+              network: native?.network ?? String(w.assetChain),
+              balance: reading.state === 'confirmed' ? reading.amount : 0,
+              balanceState: reading.state,
+              balanceText: reading.state === 'confirmed' ? reading.text : null,
+              assetKind: sameAsNative ? 'native' : 'token',
               priceUsd: 0,
               valueUsd: 0,
               change24hPct: 0,
               allocationPct: 0,
               walletId: id,
-              walletLabel: w.label || w.alias || meta.network,
+              walletLabel: w.label || w.alias || (native?.network ?? symbol),
             } satisfies Holding;
           });
+          const anyConfirmed = holdings.some((holding) => holding.balanceState === 'confirmed');
           return {
-            state: 'live',
+            state: anyConfirmed ? 'live' : 'unavailable',
             holdings,
-            performance: DEMO_PERFORMANCE,
-            message:
-              'Live chain balances from registered public wallets (server-side RPC). Prices may still be unavailable.',
-            generatedAt: engine.generatedAt ?? new Date().toISOString(),
+            performance: [],
+            message: anyConfirmed
+              ? 'Live chain balances from registered public wallets. Prices may still be unavailable.'
+              : 'Registered wallets were found, but their balances were not read.',
+            generatedAt:
+              anyConfirmed && typeof engine.generatedAt === 'string' ? engine.generatedAt : null,
           };
         }
       } catch {
@@ -162,24 +160,23 @@ export async function loadLivePortfolio(options?: {
       }
 
       if (publicSession?.accounts?.length) {
-        const holdings = publicSession.accounts.map((a, i) =>
-          toHolding(
-            {
-              id: `session-${a.assetCode}`,
-              network: a.network,
-              address: a.address,
-              label: `${a.network} · ${a.address.slice(0, 6)}…`,
-            },
-            0,
-            i,
-          ),
-        );
         return {
-          state: 'live',
-          holdings,
-          performance: DEMO_PERFORMANCE,
-          message: 'Wallet unlocked on this device. Balances refresh when chain data is available.',
-          generatedAt: publicSession.initializedAt,
+          state: 'unavailable',
+          holdings: publicSession.accounts.map((a, i) =>
+            unreadHolding(
+              {
+                id: `session-${a.assetCode}`,
+                network: a.network,
+                address: a.address,
+                label: `${a.network} · ${a.address.slice(0, 6)}…`,
+              },
+              i,
+            ),
+          ),
+          performance: [],
+          message:
+            'A wallet is initialized on this device. That is not a balance reading, and no synchronization time is shown.',
+          generatedAt: null,
         };
       }
 
@@ -213,12 +210,19 @@ export async function loadLivePortfolio(options?: {
         if (!network || !address) return;
         try {
           const bal = await client.getPublicChainBalance(network, address);
-          const amount = parseAmount(bal);
-          if (amount > 0 || bal != null) liveHits += 1;
-          holdings.push(toHolding(w, amount, i));
+          const reading = interpretBalance(bal);
+          if (reading.state === 'confirmed') {
+            liveHits += 1;
+            const holding = toHolding(w, reading.amount, i);
+            holding.balanceText = reading.text;
+            holdings.push(holding);
+          } else {
+            failures += 1;
+            holdings.push(unreadHolding(w, i));
+          }
         } catch {
           failures += 1;
-          holdings.push(toHolding(w, 0, i));
+          holdings.push(unreadHolding(w, i));
         }
       }),
     );
@@ -227,24 +231,23 @@ export async function loadLivePortfolio(options?: {
       return {
         state: 'unavailable',
         holdings: [],
-        performance: DEMO_PERFORMANCE,
+        performance: [],
         message: 'Could not load balances for registered addresses.',
         generatedAt: null,
       };
     }
 
-    const state: PortfolioDataState =
-      liveHits > 0 ? 'live' : failures === watches.length ? 'unavailable' : 'live';
+    const state: PortfolioDataState = liveHits > 0 ? 'live' : 'unavailable';
 
     return {
       state,
       holdings,
-      performance: DEMO_PERFORMANCE,
+      performance: [],
       message:
-        state === 'live'
-          ? 'Live balances from registered public addresses via server-side providers (Alchemy primary when configured).'
-          : 'Registered addresses found but balances unavailable right now.',
-      generatedAt: new Date().toISOString(),
+        failures > 0
+          ? 'Some registered addresses did not return a balance. Those assets are unavailable, not zero.'
+          : 'Live balances from registered public addresses. The provider did not include a synchronization time.',
+      generatedAt: null,
     };
   } catch {
     try {
@@ -252,22 +255,22 @@ export async function loadLivePortfolio(options?: {
       const publicSession = ensurePublicSessionFromDeviceVault();
       if (publicSession?.accounts?.length) {
         return {
-          state: 'live',
+          state: 'unavailable',
           holdings: publicSession.accounts.map((a, i) =>
-            toHolding(
+            unreadHolding(
               {
                 id: `session-${a.assetCode}`,
                 network: a.network,
                 address: a.address,
                 label: `${a.network} · ${a.address.slice(0, 6)}…`,
               },
-              0,
               i,
             ),
           ),
-          performance: DEMO_PERFORMANCE,
-          message: 'Wallet unlocked on this device. Live network data is temporarily unavailable.',
-          generatedAt: publicSession.initializedAt,
+          performance: [],
+          message:
+            'Live network data is temporarily unavailable. Local addresses are not shown as zero.',
+          generatedAt: null,
         };
       }
     } catch {
@@ -276,7 +279,7 @@ export async function loadLivePortfolio(options?: {
     return {
       state: 'unavailable',
       holdings: [],
-      performance: DEMO_PERFORMANCE,
+      performance: [],
       message: 'Portfolio API unavailable. Try again — demo data is not shown as live.',
       generatedAt: null,
     };

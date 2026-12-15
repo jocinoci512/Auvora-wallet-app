@@ -2,15 +2,15 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
-import { DonutChart, LineChart } from '../charts/Charts';
+import { DonutChart } from '../charts/Charts';
 import { CountUp } from '../charts/CountUp';
 import {
   DEMO_HOLDINGS,
-  DEMO_PERFORMANCE,
   formatPct,
   formatUsd,
   portfolioTotals,
   type Holding,
+  type PerformancePoint,
 } from '../../lib/dashboard-demo';
 import { buildPortfolioInsights, computePortfolioHealthScore } from '../../lib/insights/demo';
 import { OFFLINE_CACHE_NS, readOfflineCache, writeOfflineCache } from '../../lib/offline/cache';
@@ -30,7 +30,7 @@ const COLORS = [
 type SortKey = 'value' | 'change' | 'symbol' | 'allocation';
 type PortfolioCachePayload = {
   holdings: Holding[];
-  performance: typeof DEMO_PERFORMANCE;
+  performance: PerformancePoint[];
 };
 
 export function PortfolioExperience(): ReactElement {
@@ -38,16 +38,16 @@ export function PortfolioExperience(): ReactElement {
   const [query, setQuery] = useState('');
   const [network, setNetwork] = useState('all');
   const [sort, setSort] = useState<SortKey>('value');
-  const [openId, setOpenId] = useState<string | null>(DEMO_HOLDINGS[0]?.id ?? null);
-  const [holdings, setHoldings] = useState<Holding[]>(DEMO_HOLDINGS);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [holdings, setHoldings] = useState<Holding[]>([]);
   const [fromCache, setFromCache] = useState(false);
   const [cacheAgeLabel, setCacheAgeLabel] = useState<string | null>(null);
-  const [dataState, setDataState] = useState<PortfolioDataState>('demo');
+  const [dataState, setDataState] = useState<PortfolioDataState>('unavailable');
   const [dataMessage, setDataMessage] = useState<string>('Loading portfolio…');
   const [loading, setLoading] = useState(true);
   const [score, setScore] = useState(0);
-  const [factors, setFactors] = useState(() => computePortfolioHealthScore(DEMO_HOLDINGS).factors);
-  const [insights, setInsights] = useState(() => buildPortfolioInsights(DEMO_HOLDINGS).slice(0, 3));
+  const [factors, setFactors] = useState(() => computePortfolioHealthScore([]).factors);
+  const [insights, setInsights] = useState(() => buildPortfolioInsights([]).slice(0, 3));
 
   const hydrate = useCallback(
     async (preferLive: boolean) => {
@@ -92,13 +92,13 @@ export function PortfolioExperience(): ReactElement {
       );
       setFromCache(false);
       setCacheAgeLabel(null);
-      if (live.state === 'live' || live.state === 'demo') {
+      if (live.state === 'live') {
         writeOfflineCache(
           OFFLINE_CACHE_NS.portfolio,
           'holdings',
           {
-            holdings: live.holdings.length ? live.holdings : DEMO_HOLDINGS,
-            performance: live.performance,
+            holdings: live.holdings.filter((holding) => holding.balanceState !== 'unavailable'),
+            performance: [],
           },
           1000 * 60 * 60 * 12,
         );
@@ -317,11 +317,9 @@ export function PortfolioExperience(): ReactElement {
               Historical performance
             </h2>
           </div>
-          <LineChart
-            data={DEMO_PERFORMANCE}
-            height={160}
-            ariaLabel="Portfolio historical performance"
-          />
+          <p className="cx-meta">
+            Portfolio history is not available. Market prices are not used as a performance chart.
+          </p>
         </section>
         <section className="dash-card dash-span-4" aria-labelledby="pf-alloc">
           <div className="dash-card__head">
@@ -462,17 +460,7 @@ function AssetCard({
           Companion preview holdings — not live vault balances. Use the mobile app for on-device
           keys. 24h path is illustrative until market history is wired end-to-end.
         </p>
-        <LineChart
-          data={[
-            { v: holding.valueUsd * (1 - holding.change24hPct / 200) },
-            { v: holding.valueUsd * (1 - holding.change24hPct / 400) },
-            { v: holding.valueUsd },
-            { v: holding.valueUsd * (1 + holding.change24hPct / 400) },
-            { v: holding.valueUsd },
-          ]}
-          height={88}
-          ariaLabel={`${holding.symbol} illustrative recent path`}
-        />
+        <p className="cx-meta">No verified price history is available for this asset.</p>
         <div className="dash-summary-grid">
           <div className="dash-stat">
             <span className="dash-stat__k">Balance</span>

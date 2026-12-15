@@ -16,6 +16,12 @@ export type Holding = {
   costBasisUsd?: number;
   walletId: string;
   walletLabel: string;
+  /** Absent means a legacy confirmed number. Unavailable must not be treated as zero. */
+  balanceState?: 'confirmed' | 'unavailable' | 'cached';
+  /** Exact decimal text from the source. Absent when the balance was not read. */
+  balanceText?: string | null;
+  assetKind?: 'native' | 'token';
+  contractAddress?: string | null;
 };
 
 export type TxPreview = {

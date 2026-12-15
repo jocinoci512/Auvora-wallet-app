@@ -14,7 +14,18 @@ export type PublishedPortfolio = {
   showCompleteTotal: boolean;
 };
 
+function confirmed(holding: Holding): boolean {
+  return holding.balanceState !== 'unavailable';
+}
+
 export function classifyValuation(holdings: Holding[]): Valuation {
+  if (holdings.some((holding) => !confirmed(holding))) {
+    const priced = holdings.filter(
+      (holding) =>
+        confirmed(holding) && holding.balance > 0 && (holding.priceUsd > 0 || holding.valueUsd > 0),
+    );
+    return priced.length ? 'partial' : 'none';
+  }
   const positive = holdings.filter((holding) => holding.balance > 0);
   if (!positive.length) return holdings.length ? 'complete' : 'none';
   const priced = positive.filter((holding) => holding.priceUsd > 0 || holding.valueUsd > 0);
@@ -61,7 +72,8 @@ export function publishPortfolio(input: {
     };
   }
   const establishedZero =
-    input.holdings.length > 0 && input.holdings.every((holding) => holding.balance === 0);
+    input.holdings.length > 0 &&
+    input.holdings.every((holding) => confirmed(holding) && holding.balance === 0);
   const valuation = classifyValuation(input.holdings);
   return {
     state: input.holdings.length === 0 ? 'empty' : 'live',
