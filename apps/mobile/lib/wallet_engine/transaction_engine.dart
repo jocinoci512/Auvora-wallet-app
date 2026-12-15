@@ -302,6 +302,19 @@ class TransactionEngine {
       preview: previewOnly,
     );
     var record = await _saveIntent(store, prepared);
+    if (!previewOnly && asset.network == AssetNetwork.tron) {
+      _requireTransferPlan(
+        authorization: authorization,
+        asset: asset,
+        to: to,
+        amountText: amountText ?? amount.toString(),
+        fromAddress: fromAddress,
+        contract: '',
+        chainIdentity: AuvoraQaTronLocal.trustedGenesis ?? asset.network.name,
+      );
+    } else if (authorization != null && !DateTime.now().isBefore(authorization.expiresAt)) {
+      throw QuoteException('The approved transfer expired. Nothing was signed.');
+    }
     final signed = await adapter.signTransaction(
       draft: draft,
       mnemonic: mnemonic,
@@ -1034,6 +1047,12 @@ class TransactionEngine {
     }
     if (authorization.walletId.trim().isEmpty || authorization.accountId.trim().isEmpty) {
       throw QuoteException('The approved wallet is incomplete. Nothing was signed.');
+    }
+    final vault = _walletEngine.wallet;
+    if (vault != null &&
+        (authorization.walletId != vault.walletId ||
+            authorization.accountId != vault.activeAccountId)) {
+      throw QuoteException('The approved wallet does not match this device. Nothing was signed.');
     }
     if (authorization.recipient.trim().toLowerCase() != to.trim().toLowerCase() ||
         authorization.amountMinor != amountText ||

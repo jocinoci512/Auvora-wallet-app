@@ -143,7 +143,9 @@ class LocalTrc20Broadcast {
           updatedAt: DateTime.now(),
         ),
       );
-      final feeKey = energy < 0 ? '$feeLimit' : '$quotedFee';
+      if (quotedFee > feeLimit) {
+        throw StateError('The Tron fee limit exceeded the approved maximum. Nothing was signed.');
+      }
       requireSigningAuthorization(
         authorization: authorization,
         now: DateTime.now(),
@@ -154,7 +156,8 @@ class LocalTrc20Broadcast {
         chainIdentity: trustedGenesis,
         asset: asset,
         contract: contract,
-        feeKey: feeKey,
+        feeKey: authorization.feeKey,
+        maximumLiveFee: feeLimit,
       );
       requireApprovedTronNodeTransaction(
         transaction: unsigned,
@@ -282,7 +285,7 @@ class LocalTrc20Broadcast {
     if (feeLimit > maxFeeLimitSun) {
       throw StateError('The Tron fee limit exceeded the approved maximum. Nothing was signed.');
     }
-    return energy < 0 ? feeLimit : quotedFee;
+    return feeLimit;
   }
 }
 

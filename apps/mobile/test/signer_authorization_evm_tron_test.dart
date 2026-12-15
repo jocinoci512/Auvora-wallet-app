@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:auvora_wallet/connections/evm_local_signer.dart';
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
+import 'package:auvora_wallet/transfer/signing_authorization.dart';
 import 'package:auvora_wallet/wallet_engine/evm_json_rpc.dart';
 import 'package:auvora_wallet/wallet_engine/evm_signed_transaction.dart';
 import 'package:auvora_wallet/wallet_engine/local_native_transfer.dart';
@@ -116,6 +117,38 @@ void main() {
         data: Uint8List(0),
       ),
       throwsA(isA<StateError>().having((error) => error.message, 'message', contains('amount'))),
+    );
+  });
+
+  test('a Tron fee limit above the approved maximum is refused', () {
+    final approved = AuthorizedTransferPlan(
+      walletId: 'acceptance-wallet',
+      accountId: 'acceptance-account',
+      accountAddress: 'TSender',
+      chainIdentity: 'genesis',
+      recipient: 'TRecipient',
+      amountMinor: '1',
+      asset: 'USDT',
+      contract: 'TContract',
+      feeKey: '1000',
+      inputsFingerprint: '',
+      expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+    );
+    expect(
+      () => requireSigningAuthorization(
+        authorization: approved,
+        now: DateTime.now(),
+        accountAddress: 'TSender',
+        recipient: 'TRecipient',
+        amountMinor: BigInt.one,
+        amountDecimals: 0,
+        chainIdentity: 'genesis',
+        asset: 'USDT',
+        contract: 'TContract',
+        feeKey: '1000',
+        maximumLiveFee: 2000,
+      ),
+      throwsA(isA<StateError>().having((error) => error.message, 'message', contains('fee'))),
     );
   });
 

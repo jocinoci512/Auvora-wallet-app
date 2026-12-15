@@ -12,6 +12,7 @@ import 'package:auvora_wallet/engine/quote_engine.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/wallet_engine/blockchain_adapter.dart';
 import 'package:auvora_wallet/wallet_engine/key_store.dart';
+import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
 import 'package:auvora_wallet/wallet_engine/transaction_engine.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:auvora_wallet/wallet_engine/tron_receipt_confirmer.dart';
@@ -71,12 +72,26 @@ void main() {
         openIntents: () async => TransferIntentStore(FileIntentKeyValue(directory)),
       );
       const amountSun = 1000000;
+      final approved = AuthorizedTransferPlan(
+        walletId: 'acceptance-wallet',
+        accountId: 'acceptance-account',
+        accountAddress: from,
+        chainIdentity: 'tron',
+        recipient: to,
+        amountMinor: '1',
+        asset: 'TRX',
+        contract: '',
+        feeKey: '0',
+        inputsFingerprint: '',
+        expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+      );
       final result = await engine.submitSend(
         asset: _trx(funded / 1000000),
         to: to,
         amount: 1,
         amountText: '1',
         intentId: 'local-trx-1',
+        authorization: approved,
       );
 
       expect(result.submission.preview, isFalse);
@@ -114,6 +129,7 @@ void main() {
           amount: 1,
           amountText: '1',
           intentId: 'local-trx-1',
+          authorization: approved,
         ),
         throwsA(isA<QuoteException>()),
       );

@@ -696,7 +696,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
             feeCrypto: feeSun / TronLocalSigner.sunPerTrx,
             feeUsd: 0,
             feeAsset: 'TRX',
-            arrivalLabel: 'Signing plan · local TRC20',
+            arrivalLabel: 'Maximum network fee · local TRC20',
             speed: _feeSpeed,
             isLive: true,
             feeMinorUnits: '$feeSun',

@@ -12,6 +12,8 @@ import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/release/auvora_qa_tron_local.dart';
 import 'package:auvora_wallet/wallet_engine/blockchain_adapter.dart';
 import 'package:auvora_wallet/wallet_engine/key_store.dart';
+import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
+import 'package:auvora_wallet/wallet_engine/local_trc20_broadcast.dart';
 import 'package:auvora_wallet/wallet_engine/transaction_engine.dart';
 import 'package:auvora_wallet/wallet_engine/transfer_intent_store.dart';
 import 'package:auvora_wallet/wallet_engine/tron_testnet_broadcast.dart';
@@ -82,12 +84,33 @@ void main() {
         );
       }
 
+      final maximumFee = await LocalTrc20Broadcast().quoteFeeSun(
+        rpcUrl: rpc,
+        contract: contract,
+        fromAddress: from,
+        to: to,
+        amountMinor: BigInt.from(1250000),
+      );
+      final approved = AuthorizedTransferPlan(
+        walletId: 'acceptance-wallet',
+        accountId: 'acceptance-account',
+        accountAddress: from,
+        chainIdentity: trusted,
+        recipient: to,
+        amountMinor: '1.25',
+        asset: 'tUSDT',
+        contract: contract,
+        feeKey: '$maximumFee',
+        inputsFingerprint: '',
+        expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+      );
       final result = await engine().submitSend(
         asset: _token(beforeFrom / 1000000),
         to: to,
         amount: 1.25,
         amountText: '1.25',
         intentId: 'local-trc20-1',
+        authorization: approved,
       );
       expect(result.submission.preview, isFalse);
       expect(result.submission.status, TxStatus.completed);
@@ -120,6 +143,7 @@ void main() {
           amount: 1.25,
           amountText: '1.25',
           intentId: 'local-trc20-1',
+          authorization: approved,
         ),
         throwsA(isA<QuoteException>()),
       );

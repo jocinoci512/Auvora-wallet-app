@@ -17,6 +17,7 @@ void requireSigningAuthorization({
   required String contract,
   required String feeKey,
   bool evmAddresses = false,
+  int? maximumLiveFee,
 }) {
   if (!now.isBefore(authorization.expiresAt)) {
     throw StateError('The approved transfer expired. Nothing was signed.');
@@ -48,7 +49,12 @@ void requireSigningAuthorization({
   if (approvedAmount != amountMinor) {
     throw StateError('The approved amount does not match this transfer. Nothing was signed.');
   }
-  if (authorization.feeKey != feeKey) {
+  if (maximumLiveFee != null) {
+    final approved = int.tryParse(authorization.feeKey);
+    if (approved == null || maximumLiveFee > approved) {
+      throw StateError('The approved fee does not cover this transfer. Nothing was signed.');
+    }
+  } else if (authorization.feeKey != feeKey) {
     throw StateError('The approved fee does not match this transfer. Nothing was signed.');
   }
 }
