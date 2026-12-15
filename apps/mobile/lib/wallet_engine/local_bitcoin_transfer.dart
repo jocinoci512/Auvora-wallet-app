@@ -31,6 +31,15 @@ class LocalBitcoinTransfer {
   /// Local estimate only. It is not a live mempool quote.
   static const int estimatedSatPerVb = 2;
 
+  static String inputsFingerprint(List<BitcoinUtxo> inputs) {
+    final ordered = List<BitcoinUtxo>.from(inputs)
+      ..sort((a, b) {
+        final tx = a.txid.compareTo(b.txid);
+        return tx != 0 ? tx : a.vout.compareTo(b.vout);
+      });
+    return ordered.map((input) => '${input.txid}:${input.vout}').join(',');
+  }
+
   static void assertIsolated(String rpcUrl) {
     final host = Uri.tryParse(rpcUrl)?.host.toLowerCase() ?? '';
     if (host != '127.0.0.1' && host != 'localhost') {
@@ -49,10 +58,26 @@ class LocalBitcoinTransfer {
     required String to,
     required int amountSat,
     int? approvedFeeSat,
+    String? approvedInputsFingerprint,
+    String? approvedRecipient,
+    String? approvedAccountAddress,
+    DateTime? authorizationExpiresAt,
     int accountIndex = 0,
   }) async {
     if (approvedFeeSat == null) {
       throw StateError('An approved Bitcoin fee is required. Nothing was signed.');
+    }
+    if (approvedInputsFingerprint == null || approvedInputsFingerprint.isEmpty) {
+      throw StateError('The approved Bitcoin inputs are required. Nothing was signed.');
+    }
+    if (approvedRecipient == null || approvedRecipient != to) {
+      throw StateError('The approved recipient does not match this transfer. Nothing was signed.');
+    }
+    if (approvedAccountAddress == null || approvedAccountAddress != fromAddress) {
+      throw StateError('The approved account does not match this transfer. Nothing was signed.');
+    }
+    if (authorizationExpiresAt == null || !DateTime.now().isBefore(authorizationExpiresAt)) {
+      throw StateError('The approved Bitcoin transfer expired. Nothing was signed.');
     }
     assertIsolated(rpcUrl);
     if (amountSat < BitcoinLocalSigner.dustThresholdSatoshis) {
@@ -71,6 +96,11 @@ class LocalBitcoinTransfer {
     if (approvedFeeSat != selection.feeSatoshis) {
       throw StateError(
         'The Bitcoin fee changed before signing. Review the updated fee. Nothing was signed.',
+      );
+    }
+    if (inputsFingerprint(selection.inputs) != approvedInputsFingerprint) {
+      throw StateError(
+        'The Bitcoin inputs changed after approval. Nothing was signed.',
       );
     }
     final inputSum = selection.inputs.fold<int>(0, (sum, input) => sum + input.valueSatoshis);
@@ -197,17 +227,12 @@ class LocalBitcoinTransfer {
       targetSatoshis: amountSat,
       satPerVb: estimatedSatPerVb,
     );
-    final inputs = List<BitcoinUtxo>.from(selection.inputs)
-      ..sort((a, b) {
-        final tx = a.txid.compareTo(b.txid);
-        return tx != 0 ? tx : a.vout.compareTo(b.vout);
-      });
     return (
       feeSat: selection.feeSatoshis,
       changeSat: selection.changeSatoshis,
       vsize: selection.estimatedVsize,
       inputCount: selection.inputs.length,
-      inputsFingerprint: inputs.map((input) => '${input.txid}:${input.vout}').join(','),
+      inputsFingerprint: inputsFingerprint(selection.inputs),
     );
   }
 

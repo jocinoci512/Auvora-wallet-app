@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:auvora_wallet/crypto/hd_derivation.dart';
 import 'package:auvora_wallet/engine/quote_engine.dart';
+import 'package:auvora_wallet/transfer/authorized_transfer_plan.dart';
 import 'package:auvora_wallet/portfolio/models.dart';
 import 'package:auvora_wallet/release/auvora_qa_bitcoin_regtest.dart';
 import 'package:auvora_wallet/wallet_engine/blockchain_adapter.dart';
@@ -90,6 +91,19 @@ void main() {
           arrivalLabel: 'Signing plan',
           feeMinorUnits: '${planned.feeSat}',
           isLive: true,
+        ),
+        authorization: AuthorizedTransferPlan(
+          walletId: 'wallet-2',
+          accountId: 'account-0',
+          accountAddress: from,
+          chainIdentity: LocalBitcoinTransfer.regtestGenesis,
+          recipient: to,
+          amountMinor: '0.001',
+          asset: 'BTC',
+          contract: '',
+          feeKey: '${planned.feeSat}',
+          inputsFingerprint: planned.inputsFingerprint,
+          expiresAt: DateTime.now().add(AuthorizedTransferPlan.lifetime),
         ),
       );
       expect(result.submission.preview, isFalse);

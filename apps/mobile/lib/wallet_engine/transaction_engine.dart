@@ -12,6 +12,7 @@ import '../release/release_config.dart';
 import '../transfer/large_transfer_policy.dart';
 import 'asset_amount.dart';
 import 'blockchain_adapter.dart';
+import '../transfer/authorized_transfer_plan.dart';
 import 'local_bitcoin_transfer.dart';
 import 'bitcoin_testnet_broadcast.dart';
 import 'evm_testnet_broadcast.dart';
@@ -41,6 +42,7 @@ class TransactionEngine {
     LocalTrc20Broadcast? localTrc20,
     ({String contract, int decimals})? Function(AssetHolding asset)? localTronToken,
     String? localTronRpcUrl,
+    LocalBitcoinTransfer? localBitcoin,
   })  : _walletEngine = walletEngine,
         _blockchainLayer = blockchainLayer,
         _intents = intents,
@@ -54,7 +56,8 @@ class TransactionEngine {
         _localAccountIndex = localAccountIndex,
         _localTrc20 = localTrc20 ?? LocalTrc20Broadcast(),
         _localTronToken = localTronToken,
-        _localTronRpcUrl = localTronRpcUrl ?? 'http://127.0.0.1:9090';
+        _localTronRpcUrl = localTronRpcUrl ?? 'http://127.0.0.1:9090',
+        _localBitcoin = localBitcoin ?? LocalBitcoinTransfer();
 
   final WalletEngine _walletEngine;
   final BlockchainLayer _blockchainLayer;
@@ -71,6 +74,7 @@ class TransactionEngine {
   final LocalTrc20Broadcast _localTrc20;
   final ({String contract, int decimals})? Function(AssetHolding asset)? _localTronToken;
   final String _localTronRpcUrl;
+  final LocalBitcoinTransfer _localBitcoin;
 
   Future<({PortfolioTx tx, TransactionSubmissionResult submission})> submitSend({
     required AssetHolding asset,
@@ -80,6 +84,7 @@ class TransactionEngine {
     String? amountText,
     String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
+    AuthorizedTransferPlan? authorization,
   }) {
     return _submissions.run(() => _submitSend(
           asset: asset,
@@ -89,6 +94,7 @@ class TransactionEngine {
           amountText: amountText,
           intentId: intentId,
           confirmedFeeQuote: confirmedFeeQuote,
+          authorization: authorization,
         ));
   }
 
@@ -100,6 +106,7 @@ class TransactionEngine {
     String? amountText,
     String? intentId,
     TransactionFeeEstimate? confirmedFeeQuote,
+    AuthorizedTransferPlan? authorization,
   }) async {
     if (asset.network == AssetNetwork.bitcoin &&
         asset.ticker.toUpperCase() == 'BTC' &&
@@ -110,6 +117,7 @@ class TransactionEngine {
         amount: amount,
         amountText: amountText ?? amount.toString(),
         intentId: intentId,
+        authorization: authorization,
         approvedFeeSat: () {
           final approved = int.tryParse(confirmedFeeQuote?.feeMinorUnits ?? '');
           if (approved == null) {
@@ -489,6 +497,7 @@ class TransactionEngine {
     required String amountText,
     required String? intentId,
     required int? approvedFeeSat,
+    required AuthorizedTransferPlan? authorization,
   }) async {
     if (AuvoraQaBitcoinRegtest.rpcUser.isEmpty || AuvoraQaBitcoinRegtest.rpcPassword.isEmpty) {
       throw QuoteException('The local Bitcoin node is not configured. Nothing was signed.');
@@ -507,7 +516,20 @@ class TransactionEngine {
     final store = await _intentStore();
     final id = intentId ?? TransferIntentIds.create();
     try {
-      final result = await LocalBitcoinTransfer().send(
+      if (authorization == null) {
+        throw QuoteException('An approved transfer plan is required. Nothing was signed.');
+      }
+      if (!DateTime.now().isBefore(authorization.expiresAt)) {
+        throw QuoteException('The approved transfer expired. Nothing was signed.');
+      }
+      if (authorization.recipient != to ||
+          authorization.accountAddress != fromAddress ||
+          authorization.amountMinor != amountText ||
+          authorization.feeKey != '$approvedFeeSat' ||
+          authorization.asset.toUpperCase() != 'BTC') {
+        throw QuoteException('The approved transfer does not match this signature. Nothing was signed.');
+      }
+      final result = await _localBitcoin.send(
         journal: store,
         intentId: id,
         rpcUrl: AuvoraQaBitcoinRegtest.rpcUrl,
@@ -518,6 +540,10 @@ class TransactionEngine {
         to: to,
         amountSat: amountMinor.toInt(),
         approvedFeeSat: approvedFeeSat,
+        approvedInputsFingerprint: authorization.inputsFingerprint,
+        approvedRecipient: authorization.recipient,
+        approvedAccountAddress: authorization.accountAddress,
+        authorizationExpiresAt: authorization.expiresAt,
         accountIndex: _localAccountIndex,
       );
       final submission = TransactionSubmissionResult(

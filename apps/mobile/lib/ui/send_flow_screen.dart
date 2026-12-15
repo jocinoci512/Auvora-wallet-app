@@ -2351,6 +2351,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         intentId: _transferIntentId,
         memo: 'Sent from Auvora',
         confirmedFeeQuote: _confirmedFeeQuote(),
+        authorization: _authorizedPlan,
       );
       if (result.submission.status != TxStatus.unknown) {
         _transferIntentId = null;
