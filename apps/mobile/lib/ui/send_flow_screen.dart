@@ -23,6 +23,7 @@ import '../release/auvora_qa_local_trc20.dart';
 import '../release/auvora_qa_local_evm.dart';
 import '../release/auvora_qa_isolated_solana.dart';
 import '../release/auvora_qa_local_solana.dart';
+import '../release/auvora_qa_tron_local.dart';
 import '../release/network_env.dart';
 import '../release/qa_app_identity.dart';
 import '../release/release_config.dart';
@@ -32,6 +33,7 @@ import '../state/wallet_controller.dart';
 import '../state/wallet_session_restore.dart';
 import '../theme/aether_theme.dart';
 import '../transfer/address_book.dart';
+import '../transfer/authorized_transfer_plan.dart';
 import '../transfer/address_validation.dart';
 import '../transfer/domain_resolution.dart';
 import '../transfer/customer_transfer_status.dart';
@@ -121,6 +123,8 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   LiveQuoteKey? _liveTronQuoteKey;
   FeeEstimate? _liveBitcoinFee;
   LiveQuoteKey? _liveBitcoinQuoteKey;
+  String _bitcoinInputsFingerprint = '';
+  AuthorizedTransferPlan? _authorizedPlan;
   int _feeGeneration = 0;
   int _tronFeeGeneration = 0;
   int _bitcoinFeeGeneration = 0;
@@ -353,9 +357,10 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   }
 
   void _go(_SendStep s) {
-    if (s == _SendStep.amount || s == _SendStep.recipient || s == _SendStep.asset) {
+    if (s == _SendStep.amount || s == _SendStep.recipient || s == _SendStep.asset || s == _SendStep.review) {
       _prepareIdempotencyKey = null;
       _pendingReviewId = null;
+      _authorizedPlan = null;
     }
     setState(() => _step = s);
     if (s == _SendStep.asset) {
@@ -411,30 +416,84 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
   bool get _requiresAuthorizedFee =>
       _usesRegtestBitcoinFee || _usesLiveEvmFee || _usesLiveTronFee || _usesLiveSolanaFee;
 
-  /// Refreshes the quote and refuses to continue when it no longer matches
-  /// the fee the customer is looking at.
-  Future<bool> _feeStillAuthorized(String? approvedKey) async {
+  AuthorizedTransferPlan? _capturePlan() {
+    final asset = _asset;
+    final feeKey = _feeAuthorizationKey();
+    final from = asset == null ? null : _wallet.addressFor(asset.network);
+    if (asset == null || feeKey == null || feeKey.isEmpty || from == null || from.isEmpty) {
+      return null;
+    }
+    final account = _wallet.wallet?.activeAccount;
+    final localToken = AuvoraQaLocalErc20.forAsset(asset) ?? AuvoraQaLocalTrc20.forAsset(asset);
+    return AuthorizedTransferPlan(
+      walletId: _wallet.wallet?.walletId ?? '',
+      accountId: account?.id ?? '',
+      accountAddress: from,
+      chainIdentity: _chainIdentityFor(asset),
+      recipient: _toCtrl.text.trim(),
+      amountMinor: _amountDecimalString(asset),
+      asset: asset.ticker,
+      contract: localToken?.contract ?? '',
+      feeKey: feeKey,
+      inputsFingerprint: _usesRegtestBitcoinFee ? _bitcoinInputsFingerprint : '',
+      expiresAt: DateTime.now().add(AuthorizedTransferPlan.lifetime),
+    );
+  }
+
+  String _chainIdentityFor(AssetHolding asset) {
+    if (asset.network == AssetNetwork.bitcoin && AuvoraQaBitcoinRegtest.isActive) {
+      return LocalBitcoinTransfer.regtestGenesis;
+    }
+    if (AuvoraQaLocalEvm.isActive) {
+      final chainId = AuvoraQaLocalEvm.chainIdFor(asset.network);
+      if (chainId != null) return 'chain:$chainId';
+    }
+    final tron = AuvoraQaTronLocal.trustedGenesis;
+    if (asset.network == AssetNetwork.tron && tron != null) return tron;
+    return asset.network.name;
+  }
+
+  /// Compares a fresh quote with the plan approved on Review.
+  /// A changed quote is not stored as a new approval.
+  Future<bool> _feeStillAuthorized() async {
+    final approved = _authorizedPlan;
     await _refreshLiveEvmFee();
     await _refreshLiveSolanaFee();
     await _refreshLiveTronFee();
     await _refreshRegtestBitcoinFee();
     if (!mounted) return false;
     if (!_requiresAuthorizedFee) return true;
-    final current = _feeAuthorizationKey();
-    if (approvedKey == null || approvedKey.isEmpty || current != approvedKey) {
-      setState(() {
-        _submitting = false;
-        _doubleTapGuard = false;
-        _step = _SendStep.review;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('The fee changed. Review the updated fee. Nothing was signed.'),
-        ),
-      );
-      return false;
-    }
-    return true;
+    final current = _capturePlan();
+    final mismatch = approved == null || current == null
+        ? AuthorizationMismatch.fee
+        : approved.compare(current, DateTime.now());
+    if (mismatch == AuthorizationMismatch.accepted) return true;
+    setState(() {
+      _submitting = false;
+      _doubleTapGuard = false;
+      _authorizedPlan = null;
+      _step = _SendStep.review;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_authorizationMessage(mismatch))),
+    );
+    return false;
+  }
+
+  String _authorizationMessage(AuthorizationMismatch mismatch) {
+    return switch (mismatch) {
+      AuthorizationMismatch.expired =>
+        'The approved fee expired. Review the transfer again. Nothing was signed.',
+      AuthorizationMismatch.recipient =>
+        'The recipient changed. Review the transfer again. Nothing was signed.',
+      AuthorizationMismatch.amount =>
+        'The amount changed. Review the transfer again. Nothing was signed.',
+      AuthorizationMismatch.account || AuthorizationMismatch.wallet =>
+        'The wallet account changed. Review the transfer again. Nothing was signed.',
+      AuthorizationMismatch.inputs =>
+        'The Bitcoin inputs changed. Review the transfer again. Nothing was signed.',
+      _ => 'The approved transfer changed. Review it again. Nothing was signed.',
+    };
   }
 
   bool get _bitcoinFeeReady {
@@ -761,6 +820,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       if (current == null || !quotedFor.matches(_quoteKeyFor(current))) return;
       setState(() {
         _liveBitcoinQuoteKey = quotedFor;
+        _bitcoinInputsFingerprint = plan.inputsFingerprint;
         _liveBitcoinFee = FeeEstimate(
           feeCrypto: plan.feeSat / 100000000,
           feeUsd: 0,
@@ -1786,8 +1846,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                   !(_usesLiveTronFee && !_tronFeeReady) &&
                   !(_usesRegtestBitcoinFee && !_bitcoinFeeReady)
               ? () async {
-                  final approved = _feeAuthorizationKey();
-                  if (_requiresAuthorizedFee && (approved == null || approved.isEmpty)) {
+                  if (_requiresAuthorizedFee && _authorizedPlan == null) {
                     _showBlocked(
                       SendFailureReport.preSign(
                         stage: SendFailureStage.feeUnavailable,
@@ -1796,7 +1855,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
                     );
                     return;
                   }
-                  if (!await _feeStillAuthorized(approved)) return;
+                  if (!await _feeStillAuthorized()) return;
                   if (!mounted) return;
                   if (_usesLiveEvmFee && (_liveEvmFee == null || !_liveEvmFee!.isLive)) {
                     _showBlocked(
@@ -1923,9 +1982,21 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
     if (!mounted) return;
     final reviewAsset = _asset;
     if (reviewAsset != null && _isolatedQaSend(reviewAsset)) {
+      final approved = _capturePlan();
+      if (_requiresAuthorizedFee && approved == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('An approved fee is required. Nothing was signed.'),
+            ),
+          );
+        }
+        return;
+      }
       setState(() {
         _submitting = false;
         _pendingReviewId = null;
+        _authorizedPlan = approved;
         _step = _SendStep.ready;
       });
       return;
@@ -2217,8 +2288,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
       if (!mounted) return;
       setState(() => _progress = _TxProgressPhase.pending);
 
-      final approvedFee = _feeAuthorizationKey();
-      if (_requiresAuthorizedFee && (approvedFee == null || approvedFee.isEmpty)) {
+      if (_requiresAuthorizedFee && _authorizedPlan == null) {
         _showBlocked(
           SendFailureReport.preSign(
             stage: SendFailureStage.feeUnavailable,
@@ -2227,7 +2297,7 @@ class _SendFlowScreenState extends State<SendFlowScreen> with WidgetsBindingObse
         );
         return;
       }
-      if (!await _feeStillAuthorized(approvedFee)) return;
+      if (!await _feeStillAuthorized()) return;
       if (!mounted) return;
       if (!mounted) return;
       if (_usesLiveTronFee && !_tronFeeReady) {

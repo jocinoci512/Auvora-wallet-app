@@ -176,7 +176,7 @@ class LocalBitcoinTransfer {
 
   /// Same coin selection the signer will use. This is the fee that will be
   /// signed, not a public mempool quote.
-  Future<({int feeSat, int changeSat, int vsize, int inputCount})> quote({
+  Future<({int feeSat, int changeSat, int vsize, int inputCount, String inputsFingerprint})> quote({
     required String rpcUrl,
     required String rpcUser,
     required String rpcPassword,
@@ -197,11 +197,17 @@ class LocalBitcoinTransfer {
       targetSatoshis: amountSat,
       satPerVb: estimatedSatPerVb,
     );
+    final inputs = List<BitcoinUtxo>.from(selection.inputs)
+      ..sort((a, b) {
+        final tx = a.txid.compareTo(b.txid);
+        return tx != 0 ? tx : a.vout.compareTo(b.vout);
+      });
     return (
       feeSat: selection.feeSatoshis,
       changeSat: selection.changeSatoshis,
       vsize: selection.estimatedVsize,
       inputCount: selection.inputs.length,
+      inputsFingerprint: inputs.map((input) => '${input.txid}:${input.vout}').join(','),
     );
   }
 
