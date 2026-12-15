@@ -46,6 +46,17 @@ export function EducationHubExperience(): ReactElement {
         </>
       }
     >
+      <nav className="actions" aria-label="Guides" style={{ marginBottom: 20 }}>
+        <Link className="btn ghost" href="/learn/self-custody">
+          Self-custody
+        </Link>
+        <Link className="btn ghost" href="/learn/network-fees">
+          Network fees
+        </Link>
+        <Link className="btn ghost" href="/learn/erc20-and-trc20">
+          ERC-20 and TRC-20
+        </Link>
+      </nav>
       {active ? (
         <section className="cx-panel" aria-labelledby="learn-lesson-title">
           <button type="button" className="cx-btn cx-btn--ghost" onClick={() => setActiveId(null)}>

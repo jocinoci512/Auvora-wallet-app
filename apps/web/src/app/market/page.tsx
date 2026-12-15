@@ -2,6 +2,7 @@
 
 import { AuvoraClientError } from '@auvora/sdk';
 import Link from 'next/link';
+import { Coin } from '../../components/premium/PremiumViews';
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { formatApiError, getStoredAccessToken } from '../../lib/api-client';
 
@@ -44,7 +45,7 @@ export default function MarketDataPage(): ReactElement {
     } catch (err) {
       setError(
         err instanceof AuvoraClientError && err.status === 401
-          ? 'Unauthorized — save a JWT access token above.'
+          ? 'Sign in to load market prices for this account.'
           : formatApiError(err),
       );
     }
@@ -55,40 +56,62 @@ export default function MarketDataPage(): ReactElement {
   }, [load]);
 
   return (
-    <main className="page">
-      <header className="page__header">
-        <h1>Market overview</h1>
-        <nav className="page__subnav">
-          <Link href="/market">Overview</Link>
-          <Link href="/market/portfolio">Portfolio</Link>
-          <Link href="/market/watchlist">Watchlist</Link>
-        </nav>
-      </header>
-      {error ? <div className="alert alert--error">{error}</div> : null}
-      {overview ? (
-        <>
-          <p>
-            Provider {overview.provider} · Generated {overview.generatedAt}
-          </p>
-          <h2>Assets</h2>
-          <ul className="stack">
-            {overview.assets.map((asset) => (
-              <li key={`${asset.network}-${asset.symbol}`}>
-                {asset.symbol} ({asset.network}) — ${asset.priceUsd}
-                {asset.change24hPct != null ? ` · 24h ${asset.change24hPct}%` : ''}
-              </li>
-            ))}
-          </ul>
-          <h2>Trending</h2>
-          <ul className="stack">
-            {overview.trending.map((item) => (
-              <li key={item.symbol}>
-                {item.symbol} — ${item.priceUsd} · {item.change24hPct}%
-              </li>
-            ))}
-          </ul>
-        </>
+    <div>
+      <div className="page-title">
+        <div>
+          <h1>Markets</h1>
+          <p>Prices are market data. They are not your balances.</p>
+        </div>
+        <div className="actions">
+          <Link className="btn ghost" href="/market/watchlist">
+            Watchlist
+          </Link>
+          <Link className="btn ghost" href="/portfolio">
+            Portfolio
+          </Link>
+        </div>
+      </div>
+      {error ? (
+        <div className="notice warning" role="status">
+          {error}
+        </div>
       ) : null}
-    </main>
+      {!overview && !error ? <p className="muted">Loading prices…</p> : null}
+      {overview ? (
+        <div className="card">
+          <div className="card-head">
+            <h2>Prices</h2>
+            <span className="fine muted">{overview.provider}</span>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Asset</th>
+                  <th scope="col">Network</th>
+                  <th scope="col">Price</th>
+                  <th scope="col">24h</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.assets.map((asset) => (
+                  <tr key={`${asset.network}-${asset.symbol}`}>
+                    <td>
+                      <span className="network">
+                        <Coin symbol={asset.symbol} />
+                        {asset.symbol}
+                      </span>
+                    </td>
+                    <td>{asset.network}</td>
+                    <td>${asset.priceUsd}</td>
+                    <td>{asset.change24hPct != null ? `${asset.change24hPct}%` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

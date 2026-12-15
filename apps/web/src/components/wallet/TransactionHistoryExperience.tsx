@@ -42,6 +42,19 @@ function mapLiveStatus(raw: string): TxStatus {
   return 'confirmed';
 }
 
+function mapLiveAsset(network?: string, title?: string): WalletAsset {
+  const blob = `${title ?? ''} ${network ?? ''}`.toLowerCase();
+  if (blob.includes('usdt')) return 'USDT';
+  if (blob.includes('usdc')) return 'USDC';
+  const chain = mapLiveNetwork(network);
+  if (chain === 'bitcoin') return 'BTC';
+  if (chain === 'bnb') return 'BNB';
+  if (chain === 'tron') return 'TRX';
+  if (chain === 'polygon') return 'MATIC';
+  if (chain === 'solana') return 'SOL';
+  return 'ETH';
+}
+
 function mapLiveNetwork(raw?: string): WalletNetwork {
   const n = (raw ?? '').toLowerCase();
   if (n.includes('bitcoin') || n === 'btc') return 'bitcoin';
@@ -103,11 +116,11 @@ export function TransactionHistoryExperience({
           live.items.map((item) => ({
             id: item.id,
             hash: item.subtitle,
-            direction: 'contract' as TxDirection,
+            direction: item.incoming ? 'receive' : 'send',
             status: mapLiveStatus(item.status),
             network: mapLiveNetwork(item.network),
-            asset: 'ETH' as WalletAsset,
-            amount: '—',
+            asset: mapLiveAsset(item.network, item.title),
+            amount: item.amount || '—',
             amountUsd: 0,
             from: '—',
             to: '—',

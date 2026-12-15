@@ -1,7 +1,7 @@
 'use client';
 
 import { AuvoraClientError, type Wallet } from '@auvora/sdk';
-import { Alert, Button, EmptyState, LoadingBlock, PageHeader, Skeleton } from '@auvora/ui';
+import { Alert, Button, EmptyState } from '@auvora/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { createApiClient, formatApiError } from '../../lib/api-client';
@@ -44,37 +44,28 @@ export default function WalletsPage(): ReactElement {
   }, [load]);
 
   return (
-    <main>
-      <PageHeader
-        title="Wallets"
-        subtitle={loading ? 'Loading…' : `${total} wallet${total === 1 ? '' : 's'}`}
-        actions={
-          <>
-            <Link href="/wallets/onboarding">
-              <Button variant="secondary">Onboarding</Button>
-            </Link>
-            <Link href="/activity">
-              <Button variant="ghost">Activity</Button>
-            </Link>
-            <Link href="/wallets/create">
-              <Button>New wallet</Button>
-            </Link>
-          </>
-        }
-      />
+    <div>
+      <div className="page-title">
+        <div>
+          <h1>Wallets</h1>
+          <p>{loading ? 'Loading wallets…' : `${total} wallet${total === 1 ? '' : 's'}`}</p>
+        </div>
+        <div className="actions">
+          <Link className="btn ghost" href="/wallets/onboarding">
+            Set up
+          </Link>
+          <Link className="btn primary" href="/wallets/create">
+            New wallet
+          </Link>
+        </div>
+      </div>
 
-      {loading ? (
-        <>
-          <LoadingBlock message="Loading wallets…" />
-          <Skeleton rows={4} label="Loading wallet list" />
-        </>
-      ) : null}
+      {loading ? <p className="muted">Loading wallets…</p> : null}
 
       {unauthorized ? (
-        <Alert tone="warn" title="Sign in required">
-          Save a JWT access token above, then refresh this page. Use{' '}
-          <code>POST /api/v1/auth/login</code> on the gateway to obtain one.
-        </Alert>
+        <div className="notice warning" role="status">
+          Sign in to see wallets for this account. Auvora does not ask for a recovery phrase here.
+        </div>
       ) : null}
 
       {error ? (
@@ -104,21 +95,33 @@ export default function WalletsPage(): ReactElement {
       ) : null}
 
       {!loading && wallets.length > 0 ? (
-        <ul className="wallet-list">
-          {wallets.map((wallet) => (
-            <li key={wallet.id} className="wallet-card">
-              <Link href={`/wallets/${wallet.id}`} className="wallet-card__link">
-                <div className="wallet-card__primary">
-                  <span className="wallet-card__asset">{wallet.assetCode}</span>
-                  {wallet.label ? <span className="wallet-card__label">{wallet.label}</span> : null}
-                  {wallet.alias ? <span className="wallet-card__alias">{wallet.alias}</span> : null}
-                </div>
-                <span className={statusClass(wallet.status)}>{wallet.status}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Asset</th>
+                  <th scope="col">Label</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wallets.map((wallet) => (
+                  <tr key={wallet.id}>
+                    <td>
+                      <Link href={`/wallets/${wallet.id}`}>{wallet.assetCode}</Link>
+                    </td>
+                    <td>{wallet.label || wallet.alias || '—'}</td>
+                    <td>
+                      <span className={statusClass(wallet.status)}>{wallet.status}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : null}
-    </main>
+    </div>
   );
 }
