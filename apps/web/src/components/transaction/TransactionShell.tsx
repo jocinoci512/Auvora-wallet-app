@@ -160,7 +160,7 @@ export function humanizeError(raw: string | null | undefined, fallback: string):
   if (!raw) return fallback;
   const t = raw.toLowerCase();
   if (t.includes('401') || t.includes('unauthorized')) {
-    return 'Sign-in is required. Save your access token, then try again.';
+    return 'Sign in to your Auvora account, then try again.';
   }
   if (
     t.includes('user rejected') ||

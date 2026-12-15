@@ -1,5 +1,5 @@
 import { displayQuantity, interpretBalance } from './balance-reading';
-import { interpretActivityPayload } from '../activity/live-activity';
+import { interpretActivityPayload, sessionStillOwnsRequest } from '../activity/live-activity';
 import { publishPortfolio } from '../dashboard/publish-portfolio';
 import type { Holding } from '../dashboard-demo';
 
@@ -113,6 +113,15 @@ describe('interpretActivityPayload', () => {
       contractAddress: 'TContract',
       fee: '1',
     });
+  });
+});
+
+describe('sessionStillOwnsRequest', () => {
+  it('drops a parsed transaction after logout or an account switch', () => {
+    expect(sessionStillOwnsRequest('account-a', 'account-a')).toBe(true);
+    expect(sessionStillOwnsRequest('account-a', 'account-b')).toBe(false);
+    expect(sessionStillOwnsRequest('account-a', null)).toBe(false);
+    expect(sessionStillOwnsRequest('', 'account-a')).toBe(false);
   });
 });
 

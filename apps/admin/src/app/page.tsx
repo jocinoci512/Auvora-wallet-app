@@ -1,17 +1,9 @@
 'use client';
 
 import type { AnalyticsInsightsSummary, OpsDashboardOverview } from '@auvora/sdk';
-import {
-  Alert,
-  Button,
-  EmptyState,
-  LoadingBlock,
-  PageHeader,
-  Skeleton,
-  StatusBadge,
-} from '@auvora/ui';
+import { Alert, Button, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '@auvora/ui';
 import Link from 'next/link';
-import { Suspense, useCallback, useEffect, useState, type ReactElement } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { RealtimeActivityFeed } from '../components/RealtimeActivityFeed';
 import { MfaEnabledNotice } from '../components/MfaEnabledNotice';
 import { adminListSimulationAccounts, adminReviewSummary } from '../lib/admin-control-plane';
@@ -60,6 +52,7 @@ function shouldRefreshDashboard(event: AdminEvent): boolean {
 }
 
 export default function HomePage(): ReactElement {
+  const requestVersion = useRef(0);
   const [loading, setLoading] = useState(true);
   const [state, setState] = useState<OverviewState>({
     users: null,
@@ -80,6 +73,7 @@ export default function HomePage(): ReactElement {
   const { status: realtimeStatus, events: realtimeEvents, reconnect } = useAdminRealtimeContext();
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     const client = createApiClient();
     const next: OverviewState = {
@@ -98,39 +92,70 @@ export default function HomePage(): ReactElement {
       analytics: null,
       errors: [],
     };
+    const settled = new Set<keyof OverviewState>();
+    const publish = (): void => {
+      if (version !== requestVersion.current) return;
+      setState((current) => {
+        const merged = { ...current, errors: [...next.errors] };
+        for (const key of settled) {
+          if (key === 'errors') continue;
+          (merged as Record<string, unknown>)[key] = (next as Record<string, unknown>)[key];
+        }
+        return merged;
+      });
+    };
     const tasks: Array<Promise<void>> = [
       client
         .adminSearchUsers({ take: 1 })
         .then((result) => {
           next.users = result.total;
+          settled.add('users');
         })
         .catch((err) => {
+          next.users = null;
+          settled.add('users');
           next.errors.push(formatAdminError(err));
         }),
       client
         .adminSearchUsers({ status: 'ACTIVE', take: 1 })
         .then((result) => {
           next.activeUsers = result.total;
+          settled.add('activeUsers');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.activeUsers = null;
+          settled.add('activeUsers');
+        }),
       client
         .adminSearchUsers({ status: 'SUSPENDED', take: 1 })
         .then((result) => {
           next.suspended = result.total;
+          settled.add('suspended');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.suspended = null;
+          settled.add('suspended');
+        }),
       client
         .adminListWallets({ take: 1 })
         .then((result) => {
           next.wallets = result.total;
+          settled.add('wallets');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.wallets = null;
+          settled.add('wallets');
+        }),
       client
         .adminListAudit({ take: 1 })
         .then((result) => {
           next.auditEvents = result.total;
+          settled.add('auditEvents');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.auditEvents = null;
+          settled.add('auditEvents');
+        }),
       client
         .adminProductionSystemHealth()
         .then((mesh) => {
@@ -150,59 +175,103 @@ export default function HomePage(): ReactElement {
             maintenanceNotices: [],
             slos: [],
           };
+          settled.add('ops');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.ops = null;
+          settled.add('ops');
+        }),
       client
         .adminObservabilityDashboard()
         .then((obs) => {
           next.openAlertCount = obs.openAlertCount;
+          settled.add('openAlertCount');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.openAlertCount = null;
+          settled.add('openAlertCount');
+        }),
       client
         .adminAnalyticsInsights()
         .then((analytics) => {
           next.analytics = analytics;
+          settled.add('analytics');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.analytics = null;
+          settled.add('analytics');
+        }),
       fetch(`${env.NEXT_PUBLIC_API_URL}/api/v1/admin/connections/sessions`, {
         credentials: 'include',
       })
         .then(async (res) => {
-          if (!res.ok) return;
+          if (!res.ok) {
+            next.connectionSessions = null;
+            settled.add('connectionSessions');
+            return;
+          }
           const payload = (await res.json()) as { data?: { active?: number } };
           next.connectionSessions = payload.data?.active ?? null;
+          settled.add('connectionSessions');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.connectionSessions = null;
+          settled.add('connectionSessions');
+        }),
       adminReviewSummary()
         .then((summary) => {
           next.pendingReviews = summary.pending;
+          settled.add('pendingReviews');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.pendingReviews = null;
+          settled.add('pendingReviews');
+        }),
       adminListSimulationAccounts()
         .then((items) => {
           next.testAccounts = items.length;
+          settled.add('testAccounts');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.testAccounts = null;
+          settled.add('testAccounts');
+        }),
       client
         .adminNotificationDashboard()
         .then((metrics) => {
           next.queuedNotifications = metrics.queueLength ?? null;
+          settled.add('queuedNotifications');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.queuedNotifications = null;
+          settled.add('queuedNotifications');
+        }),
       client
         .adminInfrastructureDashboard()
         .then((infra) => {
           next.enabledFlags = infra.enabledFeatureFlagCount ?? null;
+          settled.add('enabledFlags');
         })
-        .catch(() => undefined),
+        .catch(() => {
+          next.enabledFlags = null;
+          settled.add('enabledFlags');
+        }),
     ];
-    await Promise.all(tasks);
-    setState(next);
-    setLoading(false);
+    await Promise.allSettled(
+      tasks.map((task) =>
+        task.finally(() => {
+          publish();
+        }),
+      ),
+    );
+    if (version === requestVersion.current) setLoading(false);
   }, []);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestVersion.current += 1;
+    };
   }, [load]);
   useRealtimeRefetch(shouldRefreshDashboard, () => void load(), 2000);
 
@@ -263,86 +332,84 @@ export default function HomePage(): ReactElement {
         </Alert>
       ) : null}
 
+      <div className="ops-dashboard-title">
+        <h2>Operations overview</h2>
+        <p>Account and service metrics</p>
+      </div>
       {loading ? (
-        <>
-          <LoadingBlock message="Loading operational metrics…" />
-          <Skeleton rows={3} label="Loading dashboard" />
-        </>
-      ) : (
-        <section className="admin-kpi-grid" aria-label="Operational metrics">
-          <Metric label="Total users" value={state.users} href="/users" />
-          <Metric label="Active users" value={state.activeUsers} href="/users" />
-          <Metric label="Suspended accounts" value={state.suspended} href="/users" />
-          <Metric label="Connected wallets" value={state.wallets} href="/wallets" />
-          <Metric
-            label="Active connections"
-            value={state.connectionSessions}
-            href="/connections"
-            hint="WalletConnect sessions currently active"
-          />
-          <Metric label="Security events" value={state.auditEvents} href="/security/audit" />
-          <Metric
-            label="Pending reviews"
-            value={state.pendingReviews}
-            href="/transaction-reviews"
-          />
-          <Metric label="TEST accounts" value={state.testAccounts} href="/simulation" />
-          <Metric
-            label="Queued notifications"
-            value={state.queuedNotifications}
-            unavailable="Not deployed"
-          />
-          <Metric label="Enabled flags" value={state.enabledFlags} unavailable="Not configured" />
-          <Metric
-            label="Open alerts"
-            value={state.openAlertCount}
-            href="/observability/health"
-            unavailable="Not deployed"
-          />
-          <Metric
-            label="Unhealthy services"
-            value={reportedUnhealthy(state.ops)}
-            href="/observability/health"
-            unavailable="Unavailable"
-          />
-        </section>
-      )}
-
-      <section className="admin-section panel" aria-label="Service health">
-        <h2>Service health</h2>
-        {!state.ops || state.ops.services.length === 0 ? (
-          <EmptyState
-            title="Health unavailable"
-            description="Production mesh health has not reported yet."
-          />
-        ) : (
-          <ul className="stack">
-            {state.ops.services.map((service) => (
-              <li key={service.serviceName}>
-                <span className={`health-pill health-pill--${healthTone(service.status)}`}>
-                  {healthLabel(service.status)}
-                </span>{' '}
-                {service.serviceName}
-                {state.ops?.generatedAt ? (
-                  <span className="page-subtitle">
-                    {' '}
-                    · last checked {formatWhen(state.ops.generatedAt)}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="admin-section">
-        <RealtimeActivityFeed
-          status={realtimeStatus}
-          events={realtimeEvents}
-          onReconnect={reconnect}
-          limit={12}
+        <LoadingBlock message="Refreshing metrics. Available results appear as they arrive." />
+      ) : null}
+      <section className="admin-kpi-grid" aria-label="Operational metrics" aria-busy={loading}>
+        <Metric label="Total users" value={state.users} href="/users" />
+        <Metric label="Active users" value={state.activeUsers} href="/users" />
+        <Metric label="Suspended accounts" value={state.suspended} href="/users" />
+        <Metric label="Connected wallets" value={state.wallets} href="/wallets" />
+        <Metric
+          label="Active connections"
+          value={state.connectionSessions}
+          href="/connections"
+          hint="WalletConnect sessions currently active"
+        />
+        <Metric label="Security events" value={state.auditEvents} href="/security/audit" />
+        <Metric label="Pending reviews" value={state.pendingReviews} href="/transaction-reviews" />
+        <Metric label="TEST accounts" value={state.testAccounts} href="/simulation" />
+        <Metric
+          label="Queued notifications"
+          value={state.queuedNotifications}
+          unavailable="Unavailable"
+        />
+        <Metric label="Enabled flags" value={state.enabledFlags} unavailable="Not configured" />
+        <Metric
+          label="Open alerts"
+          value={state.openAlertCount}
+          href="/observability/health"
+          unavailable="Not deployed"
+        />
+        <Metric
+          label="Unhealthy services"
+          value={reportedUnhealthy(state.ops)}
+          href="/observability/health"
+          unavailable="Unavailable"
         />
       </section>
+
+      <div className="ops-dashboard-grid">
+        <section className="admin-section panel" aria-label="Service health">
+          <h2>Service health</h2>
+          {!state.ops || state.ops.services.length === 0 ? (
+            <EmptyState
+              title="Health unavailable"
+              description="Production mesh health has not reported yet."
+            />
+          ) : (
+            <ul className="stack">
+              {state.ops.services.map((service) => (
+                <li key={service.serviceName}>
+                  <span className={`health-pill health-pill--${healthTone(service.status)}`}>
+                    {healthLabel(service.status)}
+                  </span>{' '}
+                  {service.serviceName}
+                  {state.ops?.generatedAt ? (
+                    <span className="page-subtitle">
+                      {' '}
+                      · last checked {formatWhen(state.ops.generatedAt)}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="admin-section">
+          <RealtimeActivityFeed
+            status={realtimeStatus}
+            events={realtimeEvents}
+            onReconnect={reconnect}
+            limit={12}
+          />
+        </section>
+      </div>
 
       {state.analytics ? (
         <section className="admin-section panel" aria-label="Product signals">

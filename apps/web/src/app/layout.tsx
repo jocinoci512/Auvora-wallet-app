@@ -11,6 +11,7 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import '@auvora/ui/styles.css';
 import './globals.css';
+import './premium-interiors.css';
 
 const appName = env.NEXT_PUBLIC_APP_NAME;
 const appUrl = env.NEXT_PUBLIC_APP_URL;

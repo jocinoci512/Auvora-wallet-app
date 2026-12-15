@@ -12,10 +12,12 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import '@auvora/ui/styles.css';
 import './globals.css';
+import './premium-operations.css';
 
 export const metadata: Metadata = {
   title: env.NEXT_PUBLIC_APP_NAME,
   description: 'Auvora Wallet control plane',
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }): ReactElement {

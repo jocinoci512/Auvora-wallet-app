@@ -187,6 +187,14 @@ export function interpretActivityPayload(body: unknown): LiveActivityResult {
   };
 }
 
+/** True only while the request still belongs to the session that started it. */
+export function sessionStillOwnsRequest(
+  requestToken: string,
+  currentToken: string | null | undefined,
+): boolean {
+  return requestToken.length > 0 && currentToken === requestToken;
+}
+
 export async function loadLiveActivity(expectedToken?: string | null): Promise<LiveActivityResult> {
   const token = expectedToken === undefined ? getStoredAccessToken() : expectedToken || null;
   if (!token) {
@@ -209,7 +217,7 @@ export async function loadLiveActivity(expectedToken?: string | null): Promise<L
         signal: AbortSignal.timeout(15_000),
       },
     );
-    if ((getStoredAccessToken() ?? '') !== token) {
+    if (!sessionStillOwnsRequest(token, getStoredAccessToken())) {
       return {
         state: 'unavailable',
         items: [],
@@ -224,7 +232,7 @@ export async function loadLiveActivity(expectedToken?: string | null): Promise<L
       };
     }
     const body = (await response.json()) as unknown;
-    if ((getStoredAccessToken() ?? '') !== token) {
+    if (!sessionStillOwnsRequest(token, getStoredAccessToken())) {
       return {
         state: 'unavailable',
         items: [],

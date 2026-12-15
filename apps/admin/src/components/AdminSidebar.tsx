@@ -68,6 +68,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Administration',
     items: [
+      { href: '/notifications', label: 'Notifications', permission: 'notification:admin' },
       { href: '/operators', label: 'Admin Management', permission: 'admins:read' },
       { href: '/settings', label: 'Settings' },
     ],
@@ -77,7 +78,6 @@ const NAV_GROUPS: NavGroup[] = [
 const DEFERRED: NavItem[] = [
   { href: '/payments', label: 'Payments' },
   { href: '/custody', label: 'Custody' },
-  { href: '/notifications', label: 'Notifications' },
   { href: '/analytics', label: 'Analytics' },
   { href: '/observability', label: 'Observability' },
   { href: '/infrastructure', label: 'Infrastructure' },
@@ -94,6 +94,56 @@ function isCurrent(pathname: string, href: string): boolean {
     );
   }
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function OpsNavIcon({ href }: { href: string }): ReactElement {
+  const mark =
+    href === '/dashboard' ? (
+      <>
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
+      </>
+    ) : href === '/users' || href === '/operators' ? (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+      </>
+    ) : href === '/wallets' ? (
+      <>
+        <rect x="3" y="5" width="18" height="15" rx="3" />
+        <path d="M16 11h5v5h-5a2.5 2.5 0 0 1 0-5Z" />
+      </>
+    ) : href.startsWith('/security') || href === '/compliance' ? (
+      <>
+        <path d="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6Z" />
+        <path d="m8 12 3 3 5-6" />
+      </>
+    ) : href === '/notifications' ? (
+      <path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9m-9 12a3 3 0 0 0 6 0" />
+    ) : href === '/settings' ? (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3" />
+      </>
+    ) : (
+      <path d="M3 12h4l3-7 4 14 3-7h4" />
+    );
+  return (
+    <svg
+      className="ops-nav-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {mark}
+    </svg>
+  );
 }
 
 export function AdminSidebar(): ReactElement {
@@ -134,7 +184,7 @@ export function AdminSidebar(): ReactElement {
               className="admin-sidebar__logo admin-sidebar__logo--dark"
             />
           </span>
-          <p className="admin-sidebar__brand-label">Admin</p>
+          <p className="admin-sidebar__brand-label">Operations workspace</p>
         </div>
         {NAV_GROUPS.map((group) => {
           const visible = group.items.filter(
@@ -154,7 +204,8 @@ export function AdminSidebar(): ReactElement {
                         aria-current={current ? 'page' : undefined}
                         onClick={() => setOpen(false)}
                       >
-                        {item.label}
+                        <OpsNavIcon href={item.href} />
+                        <span>{item.label}</span>
                       </Link>
                     </li>
                   );

@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { useEffect, useState, type ReactElement } from 'react';
 import { env } from '../../env';
 import { getStoredAccessToken } from '../../lib/api-client';
-import { interpretActivityPayload, type LiveActivityItem } from '../../lib/activity/live-activity';
+import {
+  interpretActivityPayload,
+  sessionStillOwnsRequest,
+  type LiveActivityItem,
+} from '../../lib/activity/live-activity';
 
 function shown(value: string | null | undefined): string {
   return value && value.trim() ? value : 'Unavailable';
@@ -36,7 +40,8 @@ export function TransactionDetailExperience({ txId }: { txId: string }): ReactEl
             signal: AbortSignal.timeout(15_000),
           },
         );
-        if (current !== generation || (getStoredAccessToken() ?? '') !== token) return;
+        if (current !== generation || !sessionStillOwnsRequest(token, getStoredAccessToken()))
+          return;
         if (response.status === 404) {
           setMessage('This transaction is not on the signed-in account.');
           return;
@@ -46,12 +51,16 @@ export function TransactionDetailExperience({ txId }: { txId: string }): ReactEl
           return;
         }
         const body = (await response.json()) as { data?: unknown };
+        if (current !== generation || !sessionStillOwnsRequest(token, getStoredAccessToken()))
+          return;
         const interpreted = interpretActivityPayload({ data: { items: [body.data] } });
         const row = interpreted.items[0];
         if (!row) {
           setMessage('Transaction details are unavailable.');
           return;
         }
+        if (current !== generation || !sessionStillOwnsRequest(token, getStoredAccessToken()))
+          return;
         setItem(row);
         setMessage('');
       } catch {
