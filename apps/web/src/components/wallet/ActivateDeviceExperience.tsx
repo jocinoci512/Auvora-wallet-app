@@ -230,7 +230,7 @@ export function ActivateDeviceExperience(): ReactElement {
       {route === 'checking' ? (
         <section className="ob-panel">
           <h2>Checking your wallet…</h2>
-          <p>{busy ? 'Contacting Auvora…' : (error ?? 'Preparing this device.')}</p>
+          <p>{busy ? 'Contacting Auvora…' : 'Preparing this device.'}</p>
           {error ? <div className="ob-alert ob-alert--error">{error}</div> : null}
         </section>
       ) : null}

@@ -7,6 +7,12 @@ describe('formatApiError', () => {
     expect(msg).not.toMatch(/NEXT_PUBLIC/i);
   });
 
+  it('does not show a raw gateway status to customers', () => {
+    expect(formatApiError(new Error('Request failed with status 504'))).toBe(
+      'This part of Auvora is unavailable right now. Try again in a moment.',
+    );
+  });
+
   it('keeps rate-limit copy customer-safe', () => {
     expect(formatApiError(new Error('429 Too Many Requests'))).toMatch(/Too many attempts/i);
   });
