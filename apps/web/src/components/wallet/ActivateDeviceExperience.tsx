@@ -218,7 +218,7 @@ export function ActivateDeviceExperience(): ReactElement {
           : route === 'ready'
             ? 'Your wallet is ready on this device.'
             : route === 'missing'
-              ? 'We could not find a secure backup for this account yet.'
+              ? 'This account does not have a wallet yet.'
               : route === 'recover'
                 ? 'Use your recovery phrase only if you cannot unlock from another device.'
                 : 'Checking for your encrypted wallet backup…'
@@ -280,17 +280,20 @@ export function ActivateDeviceExperience(): ReactElement {
 
       {route === 'missing' ? (
         <section className="ob-panel" aria-labelledby="ob-missing">
-          <h2 id="ob-missing">Secure backup not found yet</h2>
+          <h2 id="ob-missing">Create your wallet</h2>
           <p>
-            Sign in on the device where you created your wallet (for example Auvora QA on Android)
-            so it can finish secure backup. Then unlock here with your Auvora password — no recovery
-            phrase required.
+            This account does not have a wallet yet. Create one on this device, or restore a wallet
+            you already keep somewhere else. Auvora does not ask for a recovery phrase during
+            ordinary sign-in.
           </p>
           {error ? <div className="ob-alert ob-alert--error">{error}</div> : null}
           <div className="ob-actions">
+            <Link className="ob-btn ob-btn--primary" href="/wallets/create">
+              Create a wallet
+            </Link>
             <button
               type="button"
-              className="ob-btn ob-btn--primary"
+              className="ob-btn ob-btn--ghost"
               disabled={busy}
               onClick={() => {
                 setBusy(true);

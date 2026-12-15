@@ -17,6 +17,9 @@ import {
 } from '../../lib/wallet-experience/recovery-demo';
 import { hashPin, setSecurityPrefs } from '../../lib/wallet-experience/security-prefs';
 import { NETWORKS } from '../../lib/wallet-experience/types';
+
+/** Solana is not offered until that network is available. */
+const CREATE_NETWORKS = NETWORKS.filter((network) => network.id !== 'solana');
 import {
   setOnboardingAuth,
   setUserPrefs,
@@ -267,7 +270,7 @@ export function CreateWalletExperience(): ReactElement {
           <h2 style={{ marginTop: '1.25rem' }}>Primary network</h2>
           <p>You can add more networks anytime.</p>
           <div className="ob-choice-grid" role="radiogroup" aria-label="Network">
-            {NETWORKS.map((n) => (
+            {CREATE_NETWORKS.map((n) => (
               <button
                 key={n.id}
                 type="button"

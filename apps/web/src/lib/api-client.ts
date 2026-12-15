@@ -80,6 +80,9 @@ export function formatApiError(error: unknown): string {
     if (/failed to fetch|networkerror|econnrefused|load failed|network request failed/i.test(msg)) {
       return "We couldn't connect to Auvora. Please try again.";
     }
+    if (/^unauthorized$|\b401\b/i.test(msg)) {
+      return 'Sign in again to continue.';
+    }
     if (/\b50[234]\b|bad gateway|gateway timeout|service unavailable/i.test(msg)) {
       return 'This part of Auvora is unavailable right now. Try again in a moment.';
     }

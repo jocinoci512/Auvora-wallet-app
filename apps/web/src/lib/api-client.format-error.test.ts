@@ -7,6 +7,10 @@ describe('formatApiError', () => {
     expect(msg).not.toMatch(/NEXT_PUBLIC/i);
   });
 
+  it('asks the customer to sign in again instead of saying Unauthorized', () => {
+    expect(formatApiError(new Error('Unauthorized'))).toBe('Sign in again to continue.');
+  });
+
   it('does not show a raw gateway status to customers', () => {
     expect(formatApiError(new Error('Request failed with status 504'))).toBe(
       'This part of Auvora is unavailable right now. Try again in a moment.',
