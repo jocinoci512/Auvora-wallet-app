@@ -69,7 +69,12 @@ export async function loadLiveActivity(): Promise<LiveActivityResult> {
         title: String(r.type ?? r.status ?? 'Transaction'),
         subtitle: String(r.hash ?? r.reference ?? r.toAddress ?? 'On-chain activity'),
         status: String(r.status ?? 'UNKNOWN'),
-        createdAt: String(r.createdAt ?? r.confirmedAt ?? new Date().toISOString()),
+        createdAt:
+          typeof r.createdAt === 'string'
+            ? r.createdAt
+            : typeof r.confirmedAt === 'string'
+              ? r.confirmedAt
+              : '',
         network: r.chain ? String(r.chain) : undefined,
       };
     });

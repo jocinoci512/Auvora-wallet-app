@@ -3,9 +3,21 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { AuvoraClientError } from '@auvora/sdk';
 import { isSignedIn } from '../../lib/auth/session';
+import { getStoredAccessToken } from '../../lib/api-client';
 import { useAccountHealth } from '../../lib/account/account-health';
+import { loadLiveActivity, type LiveActivityItem } from '../../lib/activity/live-activity';
 import { applyQuotes, formatUsd, portfolioTotals, type Holding } from '../../lib/dashboard-demo';
-import { classifyHttpStatus, type DashboardIssue } from '../../lib/dashboard/status-copy';
+import {
+  classifyHttpStatus,
+  issueCopy,
+  type DashboardIssue,
+} from '../../lib/dashboard/status-copy';
+import { dashboardWalletEmptyCopy } from '../../lib/dashboard/wallet-empty-copy';
+import {
+  mergePricedHoldings,
+  publishPortfolio,
+  type PublishedPortfolio,
+} from '../../lib/dashboard/publish-portfolio';
 import { fetchPricesWithFailover } from '../../lib/portfolio/price-failover';
 import { loadLivePortfolio } from '../../lib/portfolio/live-portfolio';
 import { PortfolioDashboard } from '../premium/PremiumViews';
@@ -14,6 +26,7 @@ import {
   ensurePublicWalletsRegistered,
   hasInitializedWebWallet,
 } from '../../lib/vault/wallet-public-session';
+import { getUserPrefs } from '../../lib/wallet-experience/user-prefs';
 import { web3Fetch } from '../../lib/web3/api';
 import '../../app/wallet-dashboard.css';
 
@@ -31,12 +44,15 @@ function formatUpdated(iso: string | null): string | null {
 export function DashboardExperience(): ReactElement {
   const health = useAccountHealth();
   const [holdings, setHoldings] = useState<Holding[]>([]);
-  const [mode, setMode] = useState<'demo' | 'live' | 'empty'>('empty');
+  const [published, setPublished] = useState<PublishedPortfolio | null>(null);
   const [hint, setHint] = useState('');
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [activity, setActivity] = useState<LiveActivityItem[]>([]);
+  const [activityNote, setActivityNote] = useState('');
   const [issues, setIssues] = useState<DashboardIssue[]>([]);
   const [ready, setReady] = useState(false);
   const [hideBalances, setHideBalances] = useState(false);
+  const [currency, setCurrency] = useState('USD');
+  const [sessionEpoch, setSessionEpoch] = useState(0);
   const [sessions, setSessions] = useState<{ active: number; pending: number; live: boolean }>({
     active: 0,
     pending: 0,
@@ -51,6 +67,7 @@ export function DashboardExperience(): ReactElement {
     } catch {
       /* ignore */
     }
+    setCurrency(getUserPrefs().currency);
     setSignedIn(isSignedIn());
     try {
       const session = ensurePublicSessionFromDeviceVault();
@@ -66,7 +83,22 @@ export function DashboardExperience(): ReactElement {
   }, []);
 
   useEffect(() => {
+    const onAuth = () => {
+      setHoldings([]);
+      setPublished(null);
+      setActivity([]);
+      setReady(false);
+      setSignedIn(isSignedIn());
+      setSessionEpoch((value) => value + 1);
+    };
+    window.addEventListener('auvora-auth-user-updated', onAuth);
+    return () => window.removeEventListener('auvora-auth-user-updated', onAuth);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
+    const requestToken = getStoredAccessToken() ?? '';
+    const stillCurrent = () => !cancelled && (getStoredAccessToken() ?? '') === requestToken;
     void (async () => {
       const nextIssues: DashboardIssue[] = [];
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -81,70 +113,101 @@ export function DashboardExperience(): ReactElement {
         return;
       }
       if (preview === 'empty') {
-        if (cancelled) return;
+        if (!stillCurrent()) return;
         setHoldings([]);
-        setMode('empty');
+        setPublished(
+          publishPortfolio({
+            signedIn: isSignedIn(),
+            portfolioState: 'live',
+            holdings: [],
+            generatedAt: null,
+          }),
+        );
         setHint('');
         setReady(true);
         return;
       }
 
       const portfolio = await loadLivePortfolio();
-      if (cancelled) return;
+      if (!stillCurrent()) return;
 
-      let rows = portfolio.holdings;
-      // Chain RPC delay is informational — do not treat empty registration as outage
-      // when the local vault is already unlocked on this device.
+      const signedInNow = isSignedIn();
+      const snapshot = publishPortfolio({
+        signedIn: signedInNow,
+        portfolioState: portfolio.state,
+        holdings: portfolio.holdings,
+        generatedAt: portfolio.generatedAt,
+      });
       if (
         portfolio.state === 'unavailable' &&
-        isSignedIn() &&
+        signedInNow &&
         !hasInitializedWebWallet() &&
-        rows.length === 0
+        snapshot.holdings.length === 0
       ) {
         nextIssues.push('rpc');
       }
 
-      setHoldings(isSignedIn() && portfolio.state === 'demo' ? [] : rows);
-      setMode(
-        isSignedIn() && portfolio.state === 'demo'
-          ? 'empty'
-          : portfolio.state === 'demo'
-            ? 'demo'
-            : rows.length
-              ? 'live'
-              : 'empty',
-      );
-      setUpdatedAt(portfolio.generatedAt ?? (rows.length ? new Date().toISOString() : null));
+      setHoldings(snapshot.holdings);
+      setPublished(snapshot);
       setHint(portfolio.message);
       setIssues([...nextIssues]);
       setWalletReady(hasInitializedWebWallet());
       setReady(true);
 
-      try {
-        const prices = await fetchPricesWithFailover(rows.map((h) => h.symbol.toLowerCase()));
-        if (cancelled) return;
-        if (prices.quotes.length) {
-          rows = applyQuotes(rows, prices.quotes);
-          setHoldings(rows);
-        }
-        if (!prices.live && rows.some((h) => h.balance > 0)) {
-          nextIssues.push('market');
-        }
-        setHint(portfolio.message + (prices.sourceLabel ? ` · ${prices.sourceLabel}` : ''));
-        setIssues([...nextIssues]);
-      } catch {
-        if (!cancelled) {
-          nextIssues.push('market');
+      const activityResult = await loadLiveActivity();
+      if (stillCurrent() && signedInNow && activityResult.state !== 'demo') {
+        setActivity(activityResult.items);
+        setActivityNote(activityResult.message);
+      }
+
+      if (snapshot.holdings.length === 0 || snapshot.state === 'demo') {
+        /* A signed-in demo snapshot has no rows. Do not price the discarded sample. */
+      } else {
+        try {
+          const prices = await fetchPricesWithFailover(
+            snapshot.holdings.map((holding) => holding.symbol.toLowerCase()),
+          );
+          if (!stillCurrent()) return;
+          const quoted = prices.quotes.length
+            ? applyQuotes(snapshot.holdings, prices.quotes)
+            : snapshot.holdings;
+          const merged = mergePricedHoldings({
+            signedIn: signedInNow,
+            base: snapshot.holdings,
+            priced: quoted,
+            requestToken,
+            currentToken: getStoredAccessToken() ?? '',
+          });
+          if (merged) {
+            setHoldings(merged);
+            setPublished(
+              publishPortfolio({
+                signedIn: signedInNow,
+                portfolioState: portfolio.state === 'demo' ? 'unavailable' : portfolio.state,
+                holdings: merged,
+                generatedAt: snapshot.generatedAt,
+              }),
+            );
+          }
+          if (!prices.live && merged?.some((holding) => holding.balance > 0)) {
+            nextIssues.push('market');
+          }
+          setHint(portfolio.message + (prices.sourceLabel ? ` · ${prices.sourceLabel}` : ''));
           setIssues([...nextIssues]);
+        } catch {
+          if (stillCurrent()) {
+            nextIssues.push('market');
+            setIssues([...nextIssues]);
+          }
         }
       }
 
-      if (!isSignedIn()) return;
+      if (!signedInNow) return;
       try {
         const summary = await web3Fetch<{ activeSessions?: number; pendingRequests?: number }>(
           '/api/v1/connections/dapps/sessions/summary',
         );
-        if (!cancelled) {
+        if (stillCurrent()) {
           setSessions({
             active: Number(summary.activeSessions ?? 0),
             pending: Number(summary.pendingRequests ?? 0),
@@ -156,13 +219,13 @@ export function DashboardExperience(): ReactElement {
         const classified = classifyHttpStatus(status);
         if (classified && !nextIssues.includes(classified)) nextIssues.push(classified);
         else if (!nextIssues.includes('backend')) nextIssues.push('backend');
-        if (!cancelled) setIssues([...nextIssues]);
+        if (stillCurrent()) setIssues([...nextIssues]);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [sessionEpoch]);
 
   const totals = useMemo(() => portfolioTotals(holdings), [holdings]);
 
@@ -178,37 +241,29 @@ export function DashboardExperience(): ReactElement {
     });
   }
 
-  const showDemo = mode === 'demo' && !signedIn;
-  const priced = holdings.some((holding) => holding.valueUsd > 0);
-  const hasBalance = holdings.some((holding) => holding.balance > 0);
-  const offline = issues.includes('offline');
-  const viewMode = !ready
-    ? 'loading'
-    : showDemo
-      ? 'demo'
-      : offline
-        ? 'unavailable'
-        : holdings.length
-          ? 'live'
-          : 'empty';
-  const total =
-    viewMode === 'loading' || viewMode === 'unavailable'
-      ? null
-      : viewMode === 'empty'
-        ? '$0.00'
-        : hasBalance && !priced && !showDemo
-          ? null
-          : formatUsd(totals.total);
+  const view = published;
+  const showDemo = view?.state === 'demo' && !signedIn;
+  const viewMode = !ready || !view ? 'loading' : showDemo ? 'demo' : view.state;
+  const total = viewMode === 'loading' || !view?.showCompleteTotal ? null : formatUsd(totals.total);
+  const emptyGuide = dashboardWalletEmptyCopy({ signedIn, walletReady });
+  const currencyNote =
+    currency === 'USD' ? '' : `Your preference is ${currency}. Values shown here stay in USD.`;
   const notice = [
     showDemo ? '' : hint,
-    issues.includes('market')
-      ? 'Market prices are unavailable, so dollar values are not shown.'
+    view?.valuation === 'partial'
+      ? 'Portfolio value is incomplete because some assets have no price.'
       : '',
-    offline ? 'This browser appears to be offline.' : '',
+    view?.valuation === 'none' && view.state === 'live'
+      ? 'Quantities are shown. A complete dollar total is not available.'
+      : '',
+    currencyNote,
+    activityNote,
+    issues.map((issue) => issueCopy(issue).body).join(' '),
     health.level === 'degraded' ? health.message : '',
     sessions.live
       ? `Connected sessions: ${sessions.active}. Pending requests: ${sessions.pending}.`
       : '',
+    viewMode === 'empty' || viewMode === 'unavailable' ? emptyGuide.body : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -220,41 +275,66 @@ export function DashboardExperience(): ReactElement {
         total,
         updatedLabel: showDemo
           ? 'Illustrative balance'
-          : (formatUpdated(updatedAt) ??
-            (hasBalance && !priced ? 'Quantity confirmed · price unavailable' : undefined)),
+          : (formatUpdated(view?.generatedAt ?? null) ?? undefined),
         notice: notice || undefined,
-        assets: holdings.map((holding) => ({
+        assets: (showDemo ? holdings : (view?.holdings ?? [])).map((holding) => ({
           id: holding.id,
           name: holding.name,
           symbol: holding.symbol,
           network: holding.network,
-          quantity: `${holding.balance.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${holding.symbol}`,
+          quantity: `${formatQuantity(holding.balance)} ${holding.symbol}`,
           value: holding.valueUsd > 0 ? formatUsd(holding.valueUsd) : '—',
           href: `/assets/${encodeURIComponent(holding.id)}`,
         })),
-        activity: [],
+        activity: activity.map((item) => ({
+          id: item.id,
+          title: item.title,
+          subtitle: [item.network, item.status, item.createdAt].filter(Boolean).join(' · '),
+          amount: '',
+          href: `/activity/${encodeURIComponent(item.id)}`,
+        })),
         history: [],
         walletLabel:
-          holdings[0]?.walletLabel ??
-          (walletReady ? 'Wallet on this device' : 'No wallet on this browser'),
-        walletDescription: signedIn
-          ? 'Signing in does not unlock wallet keys.'
-          : 'Sign in to load registered public addresses.',
+          holdings[0]?.walletLabel ?? (walletReady ? 'Wallet on this device' : emptyGuide.title),
+        walletDescription: signedIn ? 'Signing in does not unlock wallet keys.' : emptyGuide.body,
         sendHref: signedIn ? '/send' : undefined,
         receiveHref: signedIn ? '/receive' : undefined,
-        manageHref: '/wallets',
+        manageHref: emptyGuide.actionHref,
         hideBalances,
         hideControl: (
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={toggleHide}
-            aria-pressed={hideBalances}
-          >
-            {hideBalances ? 'Show balances' : 'Hide balances'}
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={toggleHide}
+              aria-pressed={hideBalances}
+            >
+              {hideBalances ? 'Show balances' : 'Hide balances'}
+            </button>
+            {signedIn ? (
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  setReady(false);
+                  setSessionEpoch((value) => value + 1);
+                  health.refresh();
+                }}
+              >
+                Retry
+              </button>
+            ) : null}
+          </>
         ),
       }}
     />
   );
+}
+
+function formatQuantity(balance: number): string {
+  if (!Number.isFinite(balance)) return '—';
+  return new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 18,
+    useGrouping: false,
+  }).format(balance);
 }
