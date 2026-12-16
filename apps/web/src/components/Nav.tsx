@@ -66,8 +66,8 @@ function MarketingNav(): ReactElement {
 function PremiumLogo(): ReactElement {
   return (
     <>
-      <BrandLogo variant="primary" height={30} className="logo-light" alt="Auvora Wallet" />
-      <BrandLogo variant="reverse" height={30} className="logo-dark" alt="" />
+      <BrandLogo variant="primary" height={52} className="logo-light" alt="Auvora Wallet" />
+      <BrandLogo variant="reverse" height={52} className="logo-dark" alt="" />
     </>
   );
 }
