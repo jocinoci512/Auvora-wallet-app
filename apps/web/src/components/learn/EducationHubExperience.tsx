@@ -59,6 +59,9 @@ export function EducationHubExperience(): ReactElement {
         <Link className="btn ghost" href="/learn/bitcoin">
           Bitcoin
         </Link>
+        <Link className="btn ghost" href="/learn/ethereum">
+          Ethereum
+        </Link>
         <Link className="btn ghost" href="/learn/recovery-phrase">
           Recovery phrase
         </Link>

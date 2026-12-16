@@ -20,6 +20,8 @@ describe('app-nav', () => {
     expect(isMarketingPath('/auth/login')).toBe(true);
     expect(isMarketingPath('/legal/privacy')).toBe(true);
     expect(isMarketingPath('/learn/self-custody')).toBe(true);
+    expect(isMarketingPath('/company')).toBe(true);
+    expect(isMarketingPath('/help')).toBe(true);
     expect(isMarketingPath('/dashboard')).toBe(false);
   });
 

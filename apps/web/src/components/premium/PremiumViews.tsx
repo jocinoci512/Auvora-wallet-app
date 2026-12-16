@@ -208,6 +208,8 @@ export function MarketingFooter({ logo }: { logo?: ReactNode }) {
         </div>
         <nav className="footer-links" aria-label="Footer">
           <a href="/learn">Learn</a>
+          <a href="/company">Company</a>
+          <a href="/help">Help</a>
           <a href="/trust">Trust center</a>
           <a href="/status">Status</a>
           <a href="/legal/privacy">Privacy</a>

@@ -43,7 +43,6 @@ export const metadata: Metadata = {
     'multi-chain',
     'Ethereum',
     'Bitcoin',
-    'Solana',
     'Web3 wallet',
   ],
   authors: [{ name: 'Auvora' }],

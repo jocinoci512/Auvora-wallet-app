@@ -16,6 +16,7 @@
 @media(prefers-reduced-motion:reduce){.avp *, .avp *::before,.avp *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 .avp .mobile-more{flex:1;min-width:0;position:relative}.avp .mobile-more summary{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:48px;gap:5px;cursor:pointer;list-style:none;font-size:10px;color:var(--muted)}.avp .mobile-more>div{position:absolute;bottom:calc(100% + 12px);right:0;min-width:180px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--shadow)}.avp .mobile-more>div a{flex-direction:row;justify-content:flex-start;gap:10px;font-size:13px;padding:10px;min-height:44px}
 @media(max-width:760px){.avp .mobile-tabs{gap:0}.avp .mobile-tabs>a{font-size:10px}}
+.avp article.legal > div{grid-column:1 / -1;max-width:72ch}
 .avp .content h1{font-size:32px;letter-spacing:-.045em}
 .avp .content h2{font-size:22px}
 .avp .workspace .cx{--cx-ink:var(--ink);--cx-muted:var(--muted);--cx-line:var(--line);--cx-surface:var(--surface);--cx-solid:var(--surface);--cx-lagoon:var(--action);font-family:var(--font);max-width:none;padding-left:0;padding-right:0}
