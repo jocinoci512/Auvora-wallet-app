@@ -21,3 +21,4 @@
 .avp .content h2{font-size:22px}
 .avp .workspace .cx{--cx-ink:var(--ink);--cx-muted:var(--muted);--cx-line:var(--line);--cx-surface:var(--surface);--cx-solid:var(--surface);--cx-lagoon:var(--action);font-family:var(--font);max-width:none;padding-left:0;padding-right:0}
 @media(max-width:760px){.avp .nav-inner{min-height:72px}.avp .nav .brand img{height:44px !important}}
+@media(max-width:420px){.avp .nav-inner{flex-wrap:wrap;align-items:center;row-gap:8px;min-height:0;padding-top:10px;padding-bottom:10px}.avp .nav .brand{flex:1 1 auto}.avp .nav .actions{flex:1 1 100%;justify-content:flex-end}}
