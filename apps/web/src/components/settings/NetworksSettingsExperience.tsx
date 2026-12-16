@@ -25,7 +25,7 @@ export function NetworksSettingsExperience(): ReactElement {
     <PlatformShell
       title="Networks"
       subtitle="Bitcoin, Ethereum, BNB Smart Chain, Polygon, and Tron. Solana is not available in this release."
-      reassure="Choosing a default only affects new actions on this device."
+      reassure="Choosing a default only affects new actions in this browser. It does not create a signing key."
       backHref="/settings"
       backLabel="Settings"
       nav={<SettingsSectionNav current="/settings/networks" />}
