@@ -1,6 +1,8 @@
 /**
- * Laboratory measurement of a production Next server.
- * Not a field Core Web Vitals sample. Prints timings only.
+ * Laboratory timings for a local production server.
+ * One Chrome process. The first navigation is cold. The second is warm.
+ * serverWait is responseStart minus requestStart. It excludes browser startup.
+ * Not a field Core Web Vitals sample.
  */
 import { spawn } from 'node:child_process';
 
@@ -22,26 +24,23 @@ const child = spawn(
     '--disable-gpu',
     `--remote-debugging-port=${port}`,
     `--window-size=${width},${height}`,
-    '--user-data-dir=' + `E:/AuvoraPortable/LocalSecrets/chrome-measure-${port}`,
+    `--user-data-dir=E:/AuvoraPortable/LocalSecrets/chrome-measure-${port}`,
     'about:blank',
   ],
   { stdio: 'ignore' },
 );
 
-async function waitFor(ms) {
-  await new Promise((resolve) => setTimeout(resolve, ms));
-}
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 try {
   let version = null;
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  for (let attempt = 0; attempt < 40 && !version; attempt += 1) {
     try {
       version = await fetch(`http://127.0.0.1:${port}/json/version`).then((response) =>
         response.json(),
       );
-      break;
     } catch {
-      await waitFor(250);
+      await wait(250);
     }
   }
   if (!version?.webSocketDebuggerUrl) throw new Error('chrome-debug-unavailable');
@@ -60,11 +59,11 @@ try {
     }
   });
   await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
-  function send(method, params = {}) {
+  const send = (method, params = {}) => {
     const messageId = ++id;
     socket.send(JSON.stringify({ id: messageId, method, params }));
     return new Promise((resolve) => pending.set(messageId, resolve));
-  }
+  };
   await send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
@@ -76,8 +75,7 @@ try {
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `window.__lab = { lcp: null, cls: 0 };
       new PerformanceObserver((list) => {
-        const entries = list.getEntries();
-        const last = entries[entries.length - 1];
+        const last = list.getEntries().at(-1);
         if (last) window.__lab.lcp = last.startTime;
       }).observe({ type: 'largest-contentful-paint', buffered: true });
       new PerformanceObserver((list) => {
@@ -86,36 +84,38 @@ try {
         }
       }).observe({ type: 'layout-shift', buffered: true });`,
   });
-  await send('Page.navigate', { url });
-  const started = Date.now();
-  let loaded = false;
-  while (!loaded && Date.now() - started < 20000) {
-    const state = await send('Runtime.evaluate', {
-      expression: 'document.readyState',
+
+  async function sample(label) {
+    await send('Page.navigate', { url });
+    const started = Date.now();
+    let ready = false;
+    while (!ready && Date.now() - started < 20000) {
+      const state = await send('Runtime.evaluate', {
+        expression: 'document.readyState',
+        returnByValue: true,
+      });
+      ready = state.result?.result?.value === 'complete';
+      if (!ready) await wait(200);
+    }
+    await wait(400);
+    const result = await send('Runtime.evaluate', {
+      expression: `(() => {
+        const nav = performance.getEntriesByType('navigation')[0];
+        return {
+          waitBeforeRequest: nav ? Math.round(nav.requestStart) : null,
+          serverWait: nav ? Math.round(nav.responseStart - nav.requestStart) : null,
+          lcp: window.__lab?.lcp == null ? null : Math.round(window.__lab.lcp),
+          cls: window.__lab ? Number(window.__lab.cls.toFixed(3)) : null,
+          devIndicator: !!document.querySelector('nextjs-portal'),
+        };
+      })()`,
       returnByValue: true,
     });
-    loaded = state.result?.result?.value === 'complete';
-    if (!loaded) await waitFor(250);
+    console.log(JSON.stringify({ label, url, width, ...(result.result?.result?.value ?? {}) }));
   }
-  await waitFor(500);
-  const result = await send('Runtime.evaluate', {
-    expression: `(() => {
-      const nav = performance.getEntriesByType('navigation')[0];
-      const paints = performance.getEntriesByType('paint').map((entry) => [entry.name, Math.round(entry.startTime)]);
-      return {
-        waitForRequest: nav ? Math.round(nav.requestStart) : null,
-        serverWait: nav ? Math.round(nav.responseStart - nav.requestStart) : null,
-        ttfb: nav ? Math.round(nav.responseStart) : null,
-        dcl: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
-        load: nav ? Math.round(nav.loadEventEnd) : null,
-        lcp: window.__lab?.lcp == null ? null : Math.round(window.__lab.lcp),
-        cls: window.__lab ? Number(window.__lab.cls.toFixed(3)) : null,
-        paints,
-      };
-    })()`,
-    returnByValue: true,
-  });
-  console.log(JSON.stringify({ url, width, height, ...(result.result?.result?.value ?? {}) }));
+
+  await sample('cold');
+  await sample('warm');
   socket.close();
 } finally {
   child.kill();

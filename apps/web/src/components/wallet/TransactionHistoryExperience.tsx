@@ -313,7 +313,6 @@ export function TransactionHistoryExperience({
               <option value="ethereum">Ethereum</option>
               <option value="polygon">Polygon</option>
               <option value="bnb">BNB</option>
-              <option value="solana">Solana</option>
               <option value="bitcoin">Bitcoin</option>
               <option value="tron">Tron</option>
             </select>
