@@ -14,6 +14,8 @@ import {
 import { getPrivacyPrefs, setPrivacyPrefs, type PrivacyPrefs } from '../../lib/settings/prefs';
 import { getSecurityPrefs, setSecurityPrefs } from '../../lib/wallet-experience/security-prefs';
 import { useTimedToast } from '../../lib/settings/use-timed-toast';
+import { signOut } from '../../lib/auth/session';
+import { settingsFetch } from '../../lib/settings/api';
 import { PlatformShell } from '../platform/PlatformShell';
 import { SettingsSectionNav } from './SettingsSectionNav';
 
@@ -25,6 +27,10 @@ export function PrivacyCenterExperience(): ReactElement {
   const [clipboardTimeoutSeconds, setClipboardTimeoutSeconds] = useState(30);
   const { toast, showToast } = useTimedToast(1600);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     setPrefs(getPrivacyPrefs());
@@ -291,24 +297,73 @@ export function PrivacyCenterExperience(): ReactElement {
             Export my data
           </Button>
           <Button type="button" variant="danger" onClick={() => setConfirmDelete(true)}>
-            Delete wallet data
+            Delete account
           </Button>
         </div>
         {confirmDelete ? (
-          <Alert tone="warn" title="Not available yet">
-            Account and cloud deletion are not enabled in Internal Alpha. Clear local browser data
-            or uninstall the companion app to remove this device&apos;s copy.
-            <div className="cx-platform__actions" style={{ marginTop: '0.75rem' }}>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setConfirmDelete(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </Alert>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              setDeleteBusy(true);
+              setDeleteError(null);
+              void settingsFetch('/api/v1/me', {
+                method: 'DELETE',
+                body: JSON.stringify({
+                  currentPassword: deletePassword,
+                  confirmation: deleteConfirm,
+                }),
+              })
+                .then(async () => {
+                  setDeletePassword('');
+                  await signOut();
+                  window.location.assign('/auth/login');
+                })
+                .catch(() => {
+                  setDeleteError(
+                    'Account was not deleted. Check your password and type DELETE to confirm.',
+                  );
+                })
+                .finally(() => setDeleteBusy(false));
+            }}
+          >
+            <Alert tone="warn" title="Delete this Auvora account">
+              This removes the account and eligible cloud data. It does not delete a wallet that
+              lives only on your device, and it does not ask for a recovery phrase.
+              <label className="cx-field" style={{ marginTop: '0.75rem' }}>
+                <span>Current password</span>
+                <input
+                  type="password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <label className="cx-field">
+                <span>Type DELETE to confirm</span>
+                <input
+                  value={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.value)}
+                  autoComplete="off"
+                  required
+                />
+              </label>
+              {deleteError ? <p role="alert">{deleteError}</p> : null}
+              <div className="cx-platform__actions" style={{ marginTop: '0.75rem' }}>
+                <Button type="submit" size="sm" variant="danger" disabled={deleteBusy}>
+                  {deleteBusy ? 'Deleting…' : 'Delete account'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </Alert>
+          </form>
         ) : null}
       </section>
     </PlatformShell>

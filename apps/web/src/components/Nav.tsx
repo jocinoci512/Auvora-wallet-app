@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { BrandLogo, ThemeToggle } from '@auvora/ui';
 import {
@@ -79,6 +79,7 @@ export function Nav(): ReactElement {
 
 export function AppChrome({ children }: { children: ReactNode }): ReactElement {
   const pathname = usePathname() || '/';
+  const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
@@ -152,7 +153,10 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
                 type="button"
                 className="btn ghost"
                 onClick={() => {
-                  void signOut().then(() => setUser(null));
+                  void signOut().then(() => {
+                    setUser(null);
+                    router.push('/auth/login');
+                  });
                 }}
               >
                 Sign out
