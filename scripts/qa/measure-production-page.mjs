@@ -87,15 +87,27 @@ try {
       }).observe({ type: 'layout-shift', buffered: true });`,
   });
   await send('Page.navigate', { url });
-  await waitFor(4500);
+  const started = Date.now();
+  let loaded = false;
+  while (!loaded && Date.now() - started < 20000) {
+    const state = await send('Runtime.evaluate', {
+      expression: 'document.readyState',
+      returnByValue: true,
+    });
+    loaded = state.result?.result?.value === 'complete';
+    if (!loaded) await waitFor(250);
+  }
+  await waitFor(500);
   const result = await send('Runtime.evaluate', {
     expression: `(() => {
       const nav = performance.getEntriesByType('navigation')[0];
       const paints = performance.getEntriesByType('paint').map((entry) => [entry.name, Math.round(entry.startTime)]);
       return {
+        waitForRequest: nav ? Math.round(nav.requestStart) : null,
+        serverWait: nav ? Math.round(nav.responseStart - nav.requestStart) : null,
+        ttfb: nav ? Math.round(nav.responseStart) : null,
         dcl: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
         load: nav ? Math.round(nav.loadEventEnd) : null,
-        ttfb: nav ? Math.round(nav.responseStart) : null,
         lcp: window.__lab?.lcp == null ? null : Math.round(window.__lab.lcp),
         cls: window.__lab ? Number(window.__lab.cls.toFixed(3)) : null,
         paints,
