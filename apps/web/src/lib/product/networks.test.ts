@@ -1,15 +1,15 @@
 import { networkLabel, resolveNetwork, SUPPORTED_NETWORKS } from './networks';
 
 describe('supported networks', () => {
-  it('covers the six live chains only', () => {
-    expect(SUPPORTED_NETWORKS.map((n) => n.label)).toEqual([
+  it('offers every live chain except Solana', () => {
+    expect(SUPPORTED_NETWORKS.filter((n) => n.offered).map((n) => n.label)).toEqual([
       'Bitcoin',
       'Ethereum',
-      'Solana',
       'BNB Smart Chain',
       'Polygon',
       'Tron',
     ]);
+    expect(SUPPORTED_NETWORKS.find((n) => n.id === 'solana')?.offered).toBe(false);
   });
 
   it('resolves common aliases without inventing chains', () => {

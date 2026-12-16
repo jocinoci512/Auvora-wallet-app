@@ -19,12 +19,12 @@ const CATEGORIES = [
   {
     href: '/wallets',
     title: 'Wallets',
-    detail: 'Create, import, or manage wallets on this device',
+    detail: 'Public address records for this account. Signing stays in the Android app.',
   },
   {
     href: '/settings/networks',
     title: 'Networks',
-    detail: 'Bitcoin, Ethereum, Solana, BNB Smart Chain, Polygon, Tron',
+    detail: 'Bitcoin, Ethereum, BNB Smart Chain, Polygon, and Tron. Solana is not in this release.',
   },
   {
     href: '/connections',

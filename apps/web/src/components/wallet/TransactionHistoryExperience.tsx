@@ -323,13 +323,26 @@ export function TransactionHistoryExperience({
         </div>
 
         {!filtered.length ? (
-          <div className="cx-empty">
-            <h2>No transactions</h2>
-            <p>Try clearing filters, or make your first send.</p>
-            <Link className="cx-btn cx-btn--primary" href="/send">
-              Send
-            </Link>
-          </div>
+          dataState === 'unavailable' ? (
+            <div className="cx-empty">
+              <h2>Activity unavailable</h2>
+              <p>History could not be loaded. This page does not fill in sample transactions.</p>
+            </div>
+          ) : (
+            <div className="cx-empty">
+              <h2>No transactions</h2>
+              <p>
+                {dataState === 'empty'
+                  ? 'No on-chain activity is recorded for this account yet.'
+                  : 'Try clearing filters.'}
+              </p>
+              {dataState === 'empty' ? (
+                <Link className="cx-btn cx-btn--primary" href="/send">
+                  Send
+                </Link>
+              ) : null}
+            </div>
+          )
         ) : (
           groups.map((g) => (
             <section key={g.label} className="cx-panel" aria-labelledby={`day-${slugId(g.label)}`}>

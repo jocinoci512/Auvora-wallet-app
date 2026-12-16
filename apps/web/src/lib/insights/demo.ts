@@ -3,7 +3,7 @@
  * Demo / client-side only. Never sends private keys. Educational — not financial advice.
  */
 
-import { DEMO_HOLDINGS, portfolioTotals, type Holding } from '../dashboard-demo';
+import { portfolioTotals, type Holding } from '../dashboard-demo';
 import { getBackupPrefs } from '../settings/prefs';
 import { getSecurityPrefs } from '../wallet-experience/security-prefs';
 
@@ -78,7 +78,7 @@ function severityBadge(severity: PortfolioInsight['severity']): string {
   return 'Info';
 }
 
-export function computePortfolioHealthScore(holdings: Holding[] = DEMO_HOLDINGS): {
+export function computePortfolioHealthScore(holdings: Holding[] = []): {
   score: number;
   factors: PortfolioHealthFactor[];
 } {
@@ -113,7 +113,7 @@ export function computePortfolioHealthScore(holdings: Holding[] = DEMO_HOLDINGS)
       label: 'Wallet PIN enabled',
       ok: Boolean(sec?.pinEnabled),
       weight: 20,
-      why: 'A PIN helps protect this device if someone borrows your screen.',
+      why: 'A browser PIN is a local preference. It does not lock the Android app or replace a recovery phrase.',
       href: '/security',
       action: 'Enable PIN',
     },
@@ -142,8 +142,9 @@ export function computePortfolioHealthScore(holdings: Holding[] = DEMO_HOLDINGS)
   return { score: Math.round((earned / max) * 100), factors };
 }
 
-export function buildPortfolioInsights(holdings: Holding[] = DEMO_HOLDINGS): PortfolioInsight[] {
-  const list = holdings.length ? holdings : DEMO_HOLDINGS;
+export function buildPortfolioInsights(holdings: Holding[] = []): PortfolioInsight[] {
+  if (!holdings.length) return [];
+  const list = holdings;
   const totals = portfolioTotals(list);
   const sorted = [...list].sort((a, b) => b.valueUsd - a.valueUsd);
   const top = sorted[0];
@@ -288,7 +289,7 @@ export const LEARN_TOPICS: LearnTopic[] = [
     summary: 'How assets live on chains — without trading jargon.',
     minutes: 5,
     body: [
-      'A token is a balance recorded on a network. Different networks (Bitcoin, Ethereum, Solana) use different rules and fees.',
+      'A token is a balance recorded on a network. Different networks (for example Bitcoin and Ethereum) use different rules and fees.',
       'Price is what the market is trading at right now. It is not a promise about tomorrow.',
       'Sending on the wrong network can permanently lose funds — always match network when you receive.',
     ],
@@ -382,7 +383,7 @@ export const LEARN_TOPICS: LearnTopic[] = [
   {
     id: 'networks',
     category: 'Blockchain Networks',
-    title: 'Bitcoin, Ethereum, Solana — different jobs',
+    title: 'Bitcoin, Ethereum, and other networks — different jobs',
     summary: 'Why the wrong network can lose funds on receive.',
     minutes: 5,
     body: [

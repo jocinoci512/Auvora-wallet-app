@@ -11,15 +11,8 @@ describe('feature-catalog', () => {
     expect(featureById('live-broadcast')?.status).toBe('ABSENT');
   });
 
-  it('keeps supported live chains to BTC/ETH/SOL/BNB/POL/TRX', () => {
-    expect(SUPPORTED_CHAINS_LIVE.map((c) => c.code)).toEqual([
-      'BTC',
-      'ETH',
-      'SOL',
-      'BNB',
-      'POL',
-      'TRX',
-    ]);
+  it('keeps supported live chains to BTC/ETH/BNB/POL/TRX', () => {
+    expect(SUPPORTED_CHAINS_LIVE.map((c) => c.code)).toEqual(['BTC', 'ETH', 'BNB', 'POL', 'TRX']);
   });
 
   it('classifies swap/staking/hardware as COMING_SOON', () => {

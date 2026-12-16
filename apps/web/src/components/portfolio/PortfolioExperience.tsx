@@ -221,7 +221,7 @@ export function PortfolioExperience(): ReactElement {
             {formatUsd(totals.unrealized)} ({formatPct(totals.unrealizedPct)})
           </strong>
           {' · '}
-          Realized gains appear in Activity after sells/swaps (not booked in this demo).
+          Realized gains are not calculated on this page.
         </p>
         <div className="cx-kpi">
           <div className="cx-kpi__card">
@@ -291,21 +291,27 @@ export function PortfolioExperience(): ReactElement {
 
       <section className="cx-panel">
         <h2>Insight highlights</h2>
-        <ul className="cx-list">
-          {insights.map((i) => (
-            <li key={i.id}>
-              <div>
-                <strong>{i.title}</strong>
-                <p className="cx-meta">{i.detail}</p>
-              </div>
-              {i.href ? (
-                <Link href={i.href} className="cx-btn cx-btn--ghost">
-                  Open
-                </Link>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        {insights.length ? (
+          <ul className="cx-list">
+            {insights.map((i) => (
+              <li key={i.id}>
+                <div>
+                  <strong>{i.title}</strong>
+                  <p className="cx-meta">{i.detail}</p>
+                </div>
+                {i.href ? (
+                  <Link href={i.href} className="cx-btn cx-btn--ghost">
+                    Open
+                  </Link>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="cx-meta">
+            No observations yet. Highlights appear only from holdings loaded for this account.
+          </p>
+        )}
         <Link href="/insights" className="cx-link">
           All insights
         </Link>
@@ -392,7 +398,11 @@ export function PortfolioExperience(): ReactElement {
           {filtered.length === 0 ? (
             <div className="cx-empty">
               <h2>No assets</h2>
-              <p>No assets match your filters.</p>
+              <p>
+                {holdings.length === 0
+                  ? 'No holdings are available for this account.'
+                  : 'No assets match your filters.'}
+              </p>
             </div>
           ) : (
             filtered.map((h) => (

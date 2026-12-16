@@ -72,8 +72,12 @@ export default function MarketDataPage(): ReactElement {
         </div>
       </div>
       {error ? (
-        <div className="notice warning" role="status">
-          {error}
+        <div className="card" role="status">
+          <h2>Prices unavailable</h2>
+          <p>{error}</p>
+          <button type="button" className="btn" onClick={() => void load()}>
+            Retry
+          </button>
         </div>
       ) : null}
       {!overview && !error ? <p className="muted">Loading prices…</p> : null}

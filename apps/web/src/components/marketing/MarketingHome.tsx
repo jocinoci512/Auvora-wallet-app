@@ -27,7 +27,7 @@ function Icon({
 const FEATURES = [
   {
     title: 'Multi-chain by design',
-    body: 'One calm stage for Bitcoin, Ethereum, Solana, BNB, Polygon, and Tron — without a maze of disconnected apps.',
+    body: 'One calm stage for Bitcoin, Ethereum, BNB, Polygon, and Tron — without a maze of disconnected apps.',
     icon: (
       <Icon>
         <circle cx="12" cy="12" r="9" />
@@ -114,7 +114,6 @@ const FRUSTRATIONS = [
 const NETWORKS_LIVE = [
   { name: 'Bitcoin', code: 'BTC' },
   { name: 'Ethereum', code: 'ETH' },
-  { name: 'Solana', code: 'SOL' },
   { name: 'BNB Smart Chain', code: 'BNB' },
   { name: 'Polygon', code: 'POL' },
   { name: 'Tron', code: 'TRX' },
@@ -134,7 +133,7 @@ const FAQS = [
   },
   {
     q: 'Which networks are live today?',
-    a: 'Bitcoin, Ethereum, Solana, BNB Smart Chain, Polygon, and Tron are the supported set. Avalanche, Base, Arbitrum, and Optimism are marked Coming soon — not claimed as live.',
+    a: 'Bitcoin, Ethereum, BNB Smart Chain, Polygon, and Tron are the supported set. Solana is not available in this release. Avalanche, Base, Arbitrum, and Optimism are marked Coming soon — not claimed as live.',
   },
   {
     q: 'Can I swap, stake, or bridge now?',
@@ -215,7 +214,8 @@ export function MarketingHome(): ReactElement {
           </h1>
           <p className="mh-hero__lede">
             Auvora is a non-custodial wallet for managing digital assets across Bitcoin, Ethereum,
-            Solana, and more. Your private keys stay on your device — always under your control.
+            and the other networks this release supports. Your private keys stay on your device —
+            always under your control.
           </p>
           <div className="mh-hero__cta">
             <Link href="/wallets/onboarding" className="mh-btn mh-btn--primary">

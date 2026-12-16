@@ -11,16 +11,21 @@ export type NetworkVisual = {
   symbol: string;
   /** Initials shown in the mark */
   mark: string;
+  /** False when the network must not be offered in this release. */
+  offered: boolean;
 };
 
 export const SUPPORTED_NETWORKS: NetworkVisual[] = [
-  { id: 'bitcoin', label: 'Bitcoin', symbol: 'BTC', mark: '₿' },
-  { id: 'ethereum', label: 'Ethereum', symbol: 'ETH', mark: 'Ξ' },
-  { id: 'solana', label: 'Solana', symbol: 'SOL', mark: 'S' },
-  { id: 'bnb', label: 'BNB Smart Chain', symbol: 'BNB', mark: 'B' },
-  { id: 'polygon', label: 'Polygon', symbol: 'POL', mark: 'P' },
-  { id: 'tron', label: 'Tron', symbol: 'TRX', mark: 'T' },
+  { id: 'bitcoin', label: 'Bitcoin', symbol: 'BTC', mark: '₿', offered: true },
+  { id: 'ethereum', label: 'Ethereum', symbol: 'ETH', mark: 'Ξ', offered: true },
+  { id: 'solana', label: 'Solana', symbol: 'SOL', mark: 'S', offered: false },
+  { id: 'bnb', label: 'BNB Smart Chain', symbol: 'BNB', mark: 'B', offered: true },
+  { id: 'polygon', label: 'Polygon', symbol: 'POL', mark: 'P', offered: true },
+  { id: 'tron', label: 'Tron', symbol: 'TRX', mark: 'T', offered: true },
 ];
+
+/** Networks a customer can select in this release. */
+export const OFFERED_NETWORKS = SUPPORTED_NETWORKS.filter((network) => network.offered);
 
 const ALIASES: Record<string, SupportedNetworkId> = {
   bitcoin: 'bitcoin',

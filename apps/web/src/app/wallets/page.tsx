@@ -85,7 +85,7 @@ export default function WalletsPage(): ReactElement {
       {!loading && !error && !unauthorized && wallets.length === 0 ? (
         <EmptyState
           title="No wallets yet"
-          description="Create your first wallet to hold balances and start payments."
+          description="A wallet record stores a public address for this account. It does not create a signing key, and it is not a reason to deposit."
           action={
             <Link href="/wallets/onboarding">
               <Button>Start onboarding</Button>

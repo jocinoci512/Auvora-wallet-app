@@ -25,7 +25,7 @@ export function issueCopy(kind: DashboardIssue): { title: string; body: string }
     case 'session':
       return {
         title: 'Session expired',
-        body: 'Sign in again to load your Auvora account. Your wallet keys stay on this device.',
+        body: 'Sign in again to load your Auvora account. This website does not hold signing keys.',
       };
     case 'revoked':
       return {
@@ -35,12 +35,12 @@ export function issueCopy(kind: DashboardIssue): { title: string; body: string }
     case 'locked':
       return {
         title: 'Account locked',
-        body: 'Too many sign-in attempts. Wait a few minutes, or reset your password. Your wallet on this device is unchanged.',
+        body: 'Too many sign-in attempts. Wait a few minutes, or reset your password. This does not change a signing key.',
       };
     case 'suspended':
       return {
         title: 'Account suspended',
-        body: 'This Auvora account cannot sign in right now. Contact support@auvorawallet.com. Your non-custodial wallet keys stay on this device.',
+        body: 'This Auvora account cannot sign in right now. Contact support@auvorawallet.com. Auvora does not hold signing keys.',
       };
     case 'rate_limited':
       return {
@@ -50,7 +50,7 @@ export function issueCopy(kind: DashboardIssue): { title: string; body: string }
     case 'rpc':
       return {
         title: 'Network data delayed',
-        body: 'A chain endpoint is unavailable. Holdings on this device are unchanged.',
+        body: 'A chain endpoint is unavailable. Nothing on this page was sent or signed.',
       };
     case 'market':
       return {
@@ -60,7 +60,7 @@ export function issueCopy(kind: DashboardIssue): { title: string; body: string }
     case 'backend':
       return {
         title: 'Account services unavailable',
-        body: 'We could not reach Auvora account services. You can still use this wallet on-device.',
+        body: 'This page could not reach Auvora services. Nothing was sent or signed.',
       };
     case 'permission':
       return {
@@ -87,7 +87,7 @@ export function classifyHttpStatus(status: number | undefined): DashboardIssue |
 export const EMPTY_COPY = {
   assets: {
     title: 'No assets yet',
-    body: 'Create or import a non-custodial wallet to see balances here.',
+    body: 'Add a wallet record to see balances for a public address. This website does not create a signing key.',
     actionLabel: 'Add wallet',
     actionHref: '/wallets/onboarding',
   },
@@ -105,14 +105,14 @@ export const EMPTY_COPY = {
   },
   wallet: {
     title: 'Wallet not initialized',
-    body: 'This device does not have a wallet yet. Auvora accounts never custody your keys.',
+    body: 'No wallet record is set up for this account. Signing stays in the Android app.',
     actionLabel: 'Set up wallet',
     actionHref: '/wallets/onboarding',
   },
   /** Shown when vault is unlocked on this device but live balances are not loaded yet. */
   walletReady: {
     title: 'Wallet ready',
-    body: 'Your Auvora wallet is unlocked on this device. Balances appear when network data is available.',
+    body: 'A wallet record is on this account. Balances appear when network data is available. The record is not a signing key.',
     actionLabel: 'Receive',
     actionHref: '/receive',
   },

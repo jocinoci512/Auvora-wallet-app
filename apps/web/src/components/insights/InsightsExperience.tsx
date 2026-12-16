@@ -2,20 +2,38 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactElement } from 'react';
-import { DEMO_HOLDINGS } from '../../lib/dashboard-demo';
-import { buildPortfolioInsights, computePortfolioHealthScore } from '../../lib/insights/demo';
+import {
+  buildPortfolioInsights,
+  computePortfolioHealthScore,
+  type PortfolioInsight,
+} from '../../lib/insights/demo';
+import { loadLivePortfolio } from '../../lib/portfolio/live-portfolio';
 import { PlatformShell } from '../platform/PlatformShell';
 
 export function InsightsExperience(): ReactElement {
   const [score, setScore] = useState(0);
-  const [factors, setFactors] = useState(() => computePortfolioHealthScore(DEMO_HOLDINGS).factors);
-  const [insights, setInsights] = useState(() => buildPortfolioInsights(DEMO_HOLDINGS));
+  const [factors, setFactors] = useState(() => computePortfolioHealthScore([]).factors);
+  const [insights, setInsights] = useState<PortfolioInsight[]>([]);
+  const [note, setNote] = useState('Loading holdings for this account…');
 
   useEffect(() => {
-    const health = computePortfolioHealthScore(DEMO_HOLDINGS);
-    setScore(health.score);
-    setFactors(health.factors);
-    setInsights(buildPortfolioInsights(DEMO_HOLDINGS));
+    let cancelled = false;
+    void loadLivePortfolio().then((live) => {
+      if (cancelled) return;
+      const rows = live.state === 'live' ? live.holdings : [];
+      const health = computePortfolioHealthScore(rows);
+      setScore(health.score);
+      setFactors(health.factors);
+      setInsights(buildPortfolioInsights(rows));
+      setNote(
+        live.state === 'live'
+          ? 'Observations use holdings loaded for this account. They are not investment advice.'
+          : 'No live holdings are available, so this page does not show sample observations.',
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const open = factors.filter((f) => !f.ok);
@@ -24,7 +42,7 @@ export function InsightsExperience(): ReactElement {
     <PlatformShell
       title="Insights"
       subtitle="Gentle observations — educate, never pressure."
-      reassure="Educational tips from on-device holdings. They never move funds or recommend trades."
+      reassure="Observations come from holdings loaded for this account. They never move funds or recommend trades."
       backHref="/portfolio"
       backLabel="Portfolio"
       actions={
@@ -39,8 +57,7 @@ export function InsightsExperience(): ReactElement {
       }
     >
       <div className="cx-alert cx-alert--info" role="status">
-        Insights use sample holdings until live balances connect. Labels like “estimate” mean the
-        figure is illustrative — not a prediction.
+        {note}
       </div>
 
       <section className="cx-panel">
@@ -89,26 +106,30 @@ export function InsightsExperience(): ReactElement {
 
       <section className="cx-panel">
         <h2>Intelligent insights</h2>
-        <ul className="cx-list">
-          {insights.map((i) => (
-            <li key={i.id}>
-              <div>
-                <strong>{i.title}</strong>
-                <p className="cx-meta">{i.detail}</p>
-                <span
-                  className={`cx-badge cx-badge--${i.severity === 'watch' ? 'pending' : 'confirmed'}`}
-                >
-                  {i.badge}
-                </span>
-              </div>
-              {i.href ? (
-                <Link href={i.href} className="cx-btn cx-btn--ghost">
-                  Open
-                </Link>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        {insights.length === 0 ? (
+          <p className="cx-meta">No observations for this account.</p>
+        ) : (
+          <ul className="cx-list">
+            {insights.map((i) => (
+              <li key={i.id}>
+                <div>
+                  <strong>{i.title}</strong>
+                  <p className="cx-meta">{i.detail}</p>
+                  <span
+                    className={`cx-badge cx-badge--${i.severity === 'watch' ? 'pending' : 'confirmed'}`}
+                  >
+                    {i.badge}
+                  </span>
+                </div>
+                {i.href ? (
+                  <Link href={i.href} className="cx-btn cx-btn--ghost">
+                    Open
+                  </Link>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <p className="cx-meta">

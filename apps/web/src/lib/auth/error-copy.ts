@@ -54,7 +54,7 @@ export function humanizeAuthError(
     case 'suspended':
       return 'This account is suspended. Contact support@auvorawallet.com if you need help.';
     case 'expired':
-      return 'Your session expired. Sign in again. Your wallet keys stay on this device.';
+      return 'Your session expired. Sign in again. This website does not hold signing keys.';
     case 'revoked':
       return 'This session was signed out. Sign in again to continue.';
     case 'rate_limited':

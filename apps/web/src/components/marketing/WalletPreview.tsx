@@ -5,7 +5,7 @@ import { useState, type ReactElement } from 'react';
 const ASSETS = [
   { name: 'Ethereum', ticker: 'ETH', amount: '8.2104', fiat: '$24,180', delta: '+1.2%' },
   { name: 'Bitcoin', ticker: 'BTC', amount: '0.184', fiat: '$12,640', delta: '+0.4%' },
-  { name: 'Solana', ticker: 'SOL', amount: '92.5', fiat: '$14,210', delta: '−0.3%' },
+  { name: 'Polygon', ticker: 'POL', amount: '18,400', fiat: '$14,210', delta: '−0.3%' },
   { name: 'USDC', ticker: 'USDC', amount: '4,820', fiat: '$4,820', delta: '0.0%' },
 ];
 

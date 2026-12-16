@@ -4,22 +4,18 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { settingsFetch } from '../../lib/settings/api';
 import {
-  DEMO_ALERTS,
-  DEMO_DEVICES,
-  DEMO_SESSIONS,
   computeSecurityScore,
   type SecurityAlert,
   type SecurityScoreFactor,
 } from '../../lib/settings/demo';
-import { demoConnectedRows } from '../../lib/web3/sessions';
 import { getBackupPrefs } from '../../lib/settings/prefs';
 import { getSecurityPrefs, setSecurityPrefs } from '../../lib/wallet-experience/security-prefs';
 import { PlatformCardLink, PlatformShell } from '../platform/PlatformShell';
 import { SettingsSectionNav } from './SettingsSectionNav';
 
 const WHY: Record<string, string> = {
-  pin: 'A PIN stops casual access if your device is unlocked nearby.',
-  backup: 'A verified recovery phrase is the only way to restore self-custody wallets.',
+  pin: 'A browser PIN is a local preference. It does not lock the Android app.',
+  backup: 'A recovery phrase belongs offline. This website does not store one.',
   biometric:
     'Mobile biometrics are device-local on Android. Web does not provide WebAuthn unlock — this factor stays informational.',
   devices: 'Unknown or untrusted devices are a common path to account takeover.',
@@ -32,37 +28,30 @@ const WHY: Record<string, string> = {
 export function SecurityCenterExperience(): ReactElement {
   const [ready, setReady] = useState(false);
   const [live, setLive] = useState(false);
-  const [sessionCount, setSessionCount] = useState(DEMO_SESSIONS.length);
-  const [deviceCount, setDeviceCount] = useState(DEMO_DEVICES.length);
-  const [dappCount, setDappCount] = useState(demoConnectedRows().length);
-  const [alerts, setAlerts] = useState<SecurityAlert[]>(DEMO_ALERTS);
+  const [sessionCount, setSessionCount] = useState(0);
+  const [deviceCount, setDeviceCount] = useState(0);
+  const [dappCount, setDappCount] = useState(0);
+  const [dappsKnown, setDappsKnown] = useState(false);
+  const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [pinEnabled, setPinEnabled] = useState(false);
-  const [biometric, setBiometric] = useState(false);
   const [backupOk, setBackupOk] = useState(false);
   const [backupReminders, setBackupReminders] = useState(true);
   const [lastReviewAt, setLastReviewAt] = useState<string | null>(null);
   const [hideSensitiveInfo, setHideSensitiveInfo] = useState(false);
   const [notificationPrivacy, setNotificationPrivacy] = useState(true);
   const [clipboardTimeoutSeconds, setClipboardTimeoutSeconds] = useState(30);
-  const [requireAuthForSend, setRequireAuthForSend] = useState(true);
-  const [requireAuthForSettings, setRequireAuthForSettings] = useState(true);
-  const [requireAuthForRecoveryPhrase, setRequireAuthForRecoveryPhrase] = useState(true);
   const [emergencyNotificationsMuted, setEmergencyNotificationsMuted] = useState(false);
 
   useEffect(() => {
     const sec = getSecurityPrefs();
     const backup = getBackupPrefs();
     setPinEnabled(sec.pinEnabled);
-    setBiometric(sec.biometricEnabled);
     setBackupOk(backup.phraseVerified);
     setBackupReminders(backup.reminderEnabled || sec.backupReminderEnabled);
     setLastReviewAt(sec.lastSecurityReviewAt);
     setHideSensitiveInfo(sec.hideSensitiveInfo);
     setNotificationPrivacy(sec.notificationPrivacy);
     setClipboardTimeoutSeconds(sec.clipboardTimeoutSeconds);
-    setRequireAuthForSend(sec.requireAuthForSend);
-    setRequireAuthForSettings(sec.requireAuthForSettings);
-    setRequireAuthForRecoveryPhrase(sec.requireAuthForRecoveryPhrase);
     setEmergencyNotificationsMuted(sec.emergencyNotificationsMuted);
 
     let cancelled = false;
@@ -94,11 +83,8 @@ export function SecurityCenterExperience(): ReactElement {
         }
         if (summary) {
           setDappCount(Number(summary.activeSessions ?? 0));
+          setDappsKnown(true);
           setLive(true);
-        }
-        // When signed-in APIs respond, never keep demo alert counts pretending to be live.
-        if (Array.isArray(sessions) || Array.isArray(devices)) {
-          setAlerts([]);
         }
       } finally {
         if (!cancelled) setReady(true);
@@ -138,9 +124,7 @@ export function SecurityCenterExperience(): ReactElement {
       {
         id: 'devices',
         label: 'No untrusted devices',
-        ok: live
-          ? deviceCount <= 2
-          : DEMO_DEVICES.every((device) => device.trusted || device.current),
+        ok: live && deviceCount <= 2,
         weight: 15,
         href: '/settings/devices',
         action: 'Review devices',
@@ -148,7 +132,7 @@ export function SecurityCenterExperience(): ReactElement {
       {
         id: 'dapps',
         label: 'dApp permissions reviewed',
-        ok: live ? dappCount <= 1 : demoConnectedRows().every((dapp) => dapp.permissions <= 2),
+        ok: dappsKnown && dappCount <= 1,
         weight: 15,
         href: '/connections',
         action: dappCount <= 1 ? 'Open connections' : 'Review connections',
@@ -170,7 +154,7 @@ export function SecurityCenterExperience(): ReactElement {
         action: 'Backup settings',
       },
     ],
-    [pinEnabled, backupOk, deviceCount, dappCount, backupReminders, live, lastReviewAt],
+    [pinEnabled, backupOk, deviceCount, dappCount, dappsKnown, backupReminders, live, lastReviewAt],
   );
 
   const score = computeSecurityScore(factors);
@@ -232,8 +216,7 @@ export function SecurityCenterExperience(): ReactElement {
     >
       {ready && !live ? (
         <div className="cx-alert cx-alert--info">
-          Live sessions are unavailable — curated Security Center data is shown for preview. Scores
-          and connected-app counts are not a verified-safe guarantee.
+          Sessions or devices could not be loaded. This page does not fill in sample alerts.
         </div>
       ) : null}
 
@@ -278,7 +261,7 @@ export function SecurityCenterExperience(): ReactElement {
               </div>
               <div className="cx-kpi__card">
                 <span>dApps</span>
-                <strong>{dappCount}</strong>
+                <strong>{dappsKnown ? dappCount : '—'}</strong>
               </div>
               <div className="cx-kpi__card">
                 <span>Alerts</span>
@@ -371,7 +354,7 @@ export function SecurityCenterExperience(): ReactElement {
         <PlatformCardLink
           href="/settings/backup"
           title="Recovery options"
-          detail={backupOk ? 'Phrase verified' : 'Needs verification'}
+          detail={backupOk ? 'Phrase marked verified on this browser' : 'No phrase is stored here'}
         />
         <PlatformCardLink href="/activity" title="Activity" detail="Sends, receives, and signs" />
       </div>
@@ -383,47 +366,42 @@ export function SecurityCenterExperience(): ReactElement {
             <div>
               <strong>Opening the app</strong>
               <p className="cx-meta">
-                {biometric ? 'Biometric preference is on' : 'PIN or session unlock applies'}
+                {pinEnabled
+                  ? 'A browser PIN preference is on. It does not lock the Android app.'
+                  : 'No browser PIN is on. Sign-in is the website session.'}
               </p>
             </div>
-            <span className="cx-badge cx-badge--confirmed">
-              {biometric ? 'Biometric ready' : 'PIN fallback'}
+            <span
+              className={`cx-badge ${pinEnabled ? 'cx-badge--confirmed' : 'cx-badge--pending'}`}
+            >
+              {pinEnabled ? 'PIN preference' : 'Not set'}
             </span>
           </li>
           <li>
             <div>
               <strong>Sending funds</strong>
-              <p className="cx-meta">Require confirmation before any high-risk transfer.</p>
+              <p className="cx-meta">
+                This website does not broadcast transfers. A saved preference is not a signing
+                check.
+              </p>
             </div>
-            <span
-              className={`cx-badge ${requireAuthForSend ? 'cx-badge--confirmed' : 'cx-badge--pending'}`}
-            >
-              {requireAuthForSend ? 'Required' : 'Relaxed'}
-            </span>
+            <span className="cx-badge cx-badge--pending">Not enforced here</span>
           </li>
           <li>
             <div>
               <strong>Changing settings</strong>
-              <p className="cx-meta">Protect sensitive settings from casual access.</p>
+              <p className="cx-meta">
+                This preference is stored in the browser. It does not block settings by itself.
+              </p>
             </div>
-            <span
-              className={`cx-badge ${requireAuthForSettings ? 'cx-badge--confirmed' : 'cx-badge--pending'}`}
-            >
-              {requireAuthForSettings ? 'Required' : 'Relaxed'}
-            </span>
+            <span className="cx-badge cx-badge--pending">Preference only</span>
           </li>
           <li>
             <div>
               <strong>Viewing the recovery phrase</strong>
-              <p className="cx-meta">The phrase should never be shown without re-authentication.</p>
+              <p className="cx-meta">This website does not display a recovery phrase.</p>
             </div>
-            <span
-              className={`cx-badge ${
-                requireAuthForRecoveryPhrase ? 'cx-badge--confirmed' : 'cx-badge--pending'
-              }`}
-            >
-              {requireAuthForRecoveryPhrase ? 'Required' : 'Relaxed'}
-            </span>
+            <span className="cx-badge cx-badge--pending">Not shown here</span>
           </li>
         </ul>
       </section>
@@ -516,9 +494,11 @@ export function SecurityCenterExperience(): ReactElement {
           </ul>
         )}
         <div className="cx-platform__actions" style={{ marginTop: '0.85rem' }}>
-          <button type="button" className="cx-btn cx-btn--ghost" onClick={() => setAlerts([])}>
-            Dismiss preview alerts
-          </button>
+          {alerts.length > 0 ? (
+            <button type="button" className="cx-btn cx-btn--ghost" onClick={() => setAlerts([])}>
+              Dismiss alerts
+            </button>
+          ) : null}
           <Link href="/settings/notifications" className="cx-btn cx-btn--ghost">
             Alert preferences
           </Link>

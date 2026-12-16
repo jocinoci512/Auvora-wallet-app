@@ -6,7 +6,7 @@ import { applyLocaleDocumentPrefs } from '../../lib/i18n/locale-document';
 import { getAccountPrefs, setAccountPrefs, type AccountPrefs } from '../../lib/settings/prefs';
 import { useTimedToast } from '../../lib/settings/use-timed-toast';
 import { getUserPrefs, setUserPrefs, type ThemePref } from '../../lib/wallet-experience/user-prefs';
-import { SUPPORTED_NETWORKS } from '../../lib/product/networks';
+import { OFFERED_NETWORKS } from '../../lib/product/networks';
 import { PlatformShell } from '../platform/PlatformShell';
 import { SettingsSectionNav } from './SettingsSectionNav';
 import { FeedbackToast } from '../status/FeedbackToast';
@@ -126,7 +126,7 @@ export function PreferencesExperience(): ReactElement {
             onChange={(e) => patch({ defaultNetwork: e.target.value })}
             aria-label="Default network"
           >
-            {SUPPORTED_NETWORKS.map((n) => (
+            {OFFERED_NETWORKS.map((n) => (
               <option key={n.id} value={n.id.toUpperCase()}>
                 {n.label}
               </option>

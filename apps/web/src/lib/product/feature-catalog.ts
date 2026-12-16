@@ -19,7 +19,6 @@ export type FeatureEntry = {
 export const SUPPORTED_CHAINS_LIVE = [
   { code: 'BTC', name: 'Bitcoin' },
   { code: 'ETH', name: 'Ethereum' },
-  { code: 'SOL', name: 'Solana' },
   { code: 'BNB', name: 'BNB Smart Chain' },
   { code: 'POL', name: 'Polygon' },
   { code: 'TRX', name: 'Tron' },
