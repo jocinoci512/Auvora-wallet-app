@@ -45,7 +45,7 @@ export function AdminHeader(): ReactElement {
         <span className="admin-chip admin-chip--role">{roleLabel(role)}</span>
         <span className="admin-chip admin-chip--env">{envLabel}</span>
         <span className="admin-chip admin-chip--quiet">
-          MFA {operator?.mfaEnrolled ? 'enrolled' : 'required'}
+          MFA {operator?.mfaEnrolled ? 'enrolled' : 'not enrolled'}
         </span>
         <span className="admin-header__live">
           <RealtimeStatusBadge status={status} />
