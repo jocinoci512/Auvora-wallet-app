@@ -161,10 +161,13 @@ export async function loadMe(): Promise<AuthUser | null> {
   try {
     const client = createApiClient({ timeoutMs: 10_000 });
     applyClientTokens(client);
+    const previous = getCachedUser();
     const me = await client.getMe();
     const user = toAuthUser(me);
     setCachedUser(user);
-    notifyAuthUserUpdated();
+    // Only announce a real change. Listeners such as AppChrome re-read the profile on this event,
+    // so announcing an unchanged profile turned every page into an endless request loop.
+    if (JSON.stringify(previous) !== JSON.stringify(user)) notifyAuthUserUpdated();
     return user;
   } catch {
     const refreshed = await refreshSession();

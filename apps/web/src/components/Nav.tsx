@@ -93,14 +93,8 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
         .finally(() => setProfileLoading(false));
     }
     const onAuthRefresh = () => {
-      if (!isSignedIn()) {
-        setUser(null);
-        return;
-      }
-      setProfileLoading(true);
-      void loadMe()
-        .then(setUser)
-        .finally(() => setProfileLoading(false));
+      // The event means the cached profile changed. Read it back; do not fetch it again.
+      setUser(isSignedIn() ? getCachedUser() : null);
     };
     window.addEventListener('auvora-auth-user-updated', onAuthRefresh);
     return () => window.removeEventListener('auvora-auth-user-updated', onAuthRefresh);
