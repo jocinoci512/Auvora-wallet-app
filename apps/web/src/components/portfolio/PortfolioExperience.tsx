@@ -6,6 +6,7 @@ import { DonutChart } from '../charts/Charts';
 import { CountUp } from '../charts/CountUp';
 import {
   DEMO_HOLDINGS,
+  applyQuotes,
   formatPct,
   formatUsd,
   portfolioTotals,
@@ -17,6 +18,7 @@ import { OFFLINE_CACHE_NS, readOfflineCache, writeOfflineCache } from '../../lib
 import { useOnlineStatus } from '../../lib/offline/online-status';
 import { displayFiat, displayQuantity } from '../../lib/portfolio/balance-reading';
 import { loadLivePortfolio, type PortfolioDataState } from '../../lib/portfolio/live-portfolio';
+import { fetchPricesWithFailover } from '../../lib/portfolio/price-failover';
 import { PlatformShell } from '../platform/PlatformShell';
 import '../../app/dashboard.css';
 
@@ -44,6 +46,7 @@ export function PortfolioExperience(): ReactElement {
   const [fromCache, setFromCache] = useState(false);
   const [cacheAgeLabel, setCacheAgeLabel] = useState<string | null>(null);
   const [dataState, setDataState] = useState<PortfolioDataState>('unavailable');
+  const [pricesKnown, setPricesKnown] = useState(false);
   const [dataMessage, setDataMessage] = useState<string>('Loading portfolio…');
   const [loading, setLoading] = useState(true);
   const [score, setScore] = useState(0);
@@ -62,6 +65,13 @@ export function PortfolioExperience(): ReactElement {
       );
       if (!preferLive && cached?.data?.holdings?.length) {
         setHoldings(cached.data.holdings);
+        setPricesKnown(
+          cached.data.holdings.every(
+            (holding) =>
+              holding.balanceState !== 'unavailable' &&
+              (holding.balance === 0 || holding.priceUsd > 0),
+          ),
+        );
         setFromCache(true);
         setDataState('cached');
         const ageMin = Math.max(0, Math.round((Date.now() - cached.savedAt) / 60_000));
@@ -73,6 +83,13 @@ export function PortfolioExperience(): ReactElement {
       if (!online) {
         if (cached?.data?.holdings?.length) {
           setHoldings(cached.data.holdings);
+          setPricesKnown(
+            cached.data.holdings.every(
+              (holding) =>
+                holding.balanceState !== 'unavailable' &&
+                (holding.balance === 0 || holding.priceUsd > 0),
+            ),
+          );
           setFromCache(true);
           setDataState('cached');
           setDataMessage('Offline — showing cached holdings.');
@@ -86,19 +103,43 @@ export function PortfolioExperience(): ReactElement {
       }
 
       const live = await loadLivePortfolio();
+      let rows = live.holdings.length ? live.holdings : live.state === 'demo' ? DEMO_HOLDINGS : [];
+      let priced = live.state === 'demo';
+      if (rows.length && live.state !== 'demo') {
+        try {
+          const prices = await fetchPricesWithFailover(
+            rows.map((holding) => holding.symbol.toLowerCase()),
+          );
+          if (prices.quotes.length) {
+            rows = applyQuotes(rows, prices.quotes);
+            priced = rows.every(
+              (holding) =>
+                holding.balanceState !== 'unavailable' &&
+                (holding.balance === 0 || holding.priceUsd > 0),
+            );
+          }
+        } catch {
+          priced = false;
+        }
+      } else if (!rows.length) {
+        priced = live.state === 'live';
+      }
       setDataState(live.state);
-      setDataMessage(live.message);
-      setHoldings(
-        live.holdings.length ? live.holdings : live.state === 'demo' ? DEMO_HOLDINGS : [],
+      setDataMessage(
+        live.state === 'live' && !priced
+          ? 'Balances loaded, but a dollar value is unavailable. The total is not shown as zero.'
+          : live.message,
       );
+      setPricesKnown(priced);
+      setHoldings(rows);
       setFromCache(false);
       setCacheAgeLabel(null);
-      if (live.state === 'live') {
+      if (live.state === 'live' && priced) {
         writeOfflineCache(
           OFFLINE_CACHE_NS.portfolio,
           'holdings',
           {
-            holdings: live.holdings.filter((holding) => holding.balanceState !== 'unavailable'),
+            holdings: rows.filter((holding) => holding.balanceState !== 'unavailable'),
             performance: [],
           },
           1000 * 60 * 60 * 12,
@@ -153,6 +194,10 @@ export function PortfolioExperience(): ReactElement {
     return rows;
   }, [holdings, query, network, sort]);
 
+  const figuresKnown =
+    !loading &&
+    pricesKnown &&
+    (dataState === 'live' || dataState === 'cached' || dataState === 'demo');
   const source = filtered.length ? filtered : holdings;
   const totals = portfolioTotals(source);
   const slices = source.map((h, i) => ({
@@ -213,28 +258,38 @@ export function PortfolioExperience(): ReactElement {
       <section className="cx-panel" aria-label="Portfolio totals">
         <h2>Total value</h2>
         <p className="cx-amount-display" style={{ textAlign: 'left', fontSize: '2rem' }}>
-          <CountUp value={totals.total} format={(n) => formatUsd(n)} />
+          {figuresKnown ? (
+            <CountUp value={totals.total} format={(n) => formatUsd(n)} />
+          ) : (
+            <span>Unavailable</span>
+          )}
         </p>
         <p className="cx-meta">
-          Unrealized P/L (estimate){' '}
-          <strong>
-            {formatUsd(totals.unrealized)} ({formatPct(totals.unrealizedPct)})
-          </strong>
-          {' · '}
-          Realized gains are not calculated on this page.
+          {figuresKnown ? (
+            <>
+              Unrealized P/L (estimate){' '}
+              <strong>
+                {formatUsd(totals.unrealized)} ({formatPct(totals.unrealizedPct)})
+              </strong>
+              {' · '}
+              Realized gains are not calculated on this page.
+            </>
+          ) : (
+            'Performance is unavailable until balances load. This is not a confirmed zero.'
+          )}
         </p>
         <div className="cx-kpi">
           <div className="cx-kpi__card">
             <span>Wallets</span>
-            <strong>{totals.wallets}</strong>
+            <strong>{figuresKnown ? totals.wallets : '—'}</strong>
           </div>
           <div className="cx-kpi__card">
             <span>Networks</span>
-            <strong>{totals.networks}</strong>
+            <strong>{figuresKnown ? totals.networks : '—'}</strong>
           </div>
           <div className="cx-kpi__card">
             <span>24h</span>
-            <strong>{formatPct(totals.dayPct)}</strong>
+            <strong>{figuresKnown ? formatPct(totals.dayPct) : '—'}</strong>
           </div>
           <div className="cx-kpi__card">
             <span>Best 24h</span>
@@ -257,9 +312,11 @@ export function PortfolioExperience(): ReactElement {
           <div
             className="cx-score-ring"
             style={{ ['--cx-score' as string]: score }}
-            aria-label={`Portfolio health ${score} percent`}
+            aria-label={
+              figuresKnown ? `Portfolio health ${score} percent` : 'Portfolio health unavailable'
+            }
           >
-            <strong>{score}</strong>
+            <strong>{figuresKnown ? score : '—'}</strong>
           </div>
           <div className="cx-score-copy">
             <p className="cx-meta">

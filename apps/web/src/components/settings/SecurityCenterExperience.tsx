@@ -3,11 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { settingsFetch } from '../../lib/settings/api';
-import {
-  computeSecurityScore,
-  type SecurityAlert,
-  type SecurityScoreFactor,
-} from '../../lib/settings/demo';
+import { type SecurityAlert, type SecurityScoreFactor } from '../../lib/settings/demo';
 import { getBackupPrefs } from '../../lib/settings/prefs';
 import { getSecurityPrefs, setSecurityPrefs } from '../../lib/wallet-experience/security-prefs';
 import { PlatformCardLink, PlatformShell } from '../platform/PlatformShell';
@@ -16,8 +12,7 @@ import { SettingsSectionNav } from './SettingsSectionNav';
 const WHY: Record<string, string> = {
   pin: 'A browser PIN is a local preference. It does not lock the Android app.',
   backup: 'A recovery phrase belongs offline. This website does not store one.',
-  biometric:
-    'Mobile biometrics are device-local on Android. Web does not provide WebAuthn unlock — this factor stays informational.',
+  biometric: 'Face or fingerprint unlock belongs in the Android app.',
   devices: 'Unknown or untrusted devices are a common path to account takeover.',
   dapps:
     'Open dApp transaction grants can move funds after you approve each send — review regularly.',
@@ -157,10 +152,7 @@ export function SecurityCenterExperience(): ReactElement {
     [pinEnabled, backupOk, deviceCount, dappCount, dappsKnown, backupReminders, live, lastReviewAt],
   );
 
-  const score = computeSecurityScore(factors);
   const recommended = factors.filter((f) => !f.ok);
-  const statusLabel =
-    score >= 90 ? 'Excellent' : score >= 75 ? 'Good' : score >= 55 ? 'Fair' : 'Needs attention';
 
   function markReviewNow(): void {
     const next = new Date().toISOString();
@@ -198,7 +190,7 @@ export function SecurityCenterExperience(): ReactElement {
   return (
     <PlatformShell
       title="Security Center"
-      subtitle="One place for score, recovery, devices, sessions, and permissions."
+      subtitle="Recovery, devices, sessions, and preferences."
       reassure="Your assets stay under your control — we only recommend what improves protection."
       backHref="/settings"
       backLabel="Settings"
@@ -230,22 +222,14 @@ export function SecurityCenterExperience(): ReactElement {
       ) : null}
 
       <section className="cx-panel">
-        <h2>Overall security score</h2>
+        <h2>Account checks</h2>
         <div className="cx-score-row">
-          <div
-            className="cx-score-ring"
-            style={{ ['--cx-score' as string]: score }}
-            aria-label={`Security score ${score} percent`}
-          >
-            <strong>{score}</strong>
-          </div>
           <div style={{ flex: 1, minWidth: 200 }}>
             <p className="cx-meta">
-              Score reflects local PIN preference, backup checklist, account devices/sessions when
-              signed in, and dApp hygiene. Web biometrics are not claimed as live.
+              A check on this page does not mean a protection is enforced. Sessions and devices come
+              from the account. A browser PIN is only a preference.
             </p>
             <p className="cx-meta" style={{ marginTop: '0.35rem' }}>
-              Status: {statusLabel} ·{' '}
               {lastReviewAt
                 ? `Last review ${new Date(lastReviewAt).toLocaleString()}`
                 : 'No review logged yet'}
@@ -279,7 +263,7 @@ export function SecurityCenterExperience(): ReactElement {
 
       <section className="cx-panel">
         <h2>Health checklist</h2>
-        <p>Each item shows why it matters, your current level, and how to improve.</p>
+        <p>Each item is a note. It is not proof that a protection is turned on.</p>
         <ul className="cx-list">
           {factors.map((f) => (
             <li key={f.id}>
@@ -289,9 +273,7 @@ export function SecurityCenterExperience(): ReactElement {
                   {f.label}
                 </strong>
                 <p className="cx-meta">{WHY[f.id]}</p>
-                <p className="cx-meta">
-                  Protection: {f.ok ? 'On' : 'Needs attention'} · Impact ~{f.weight} pts
-                </p>
+                <p className="cx-meta">{f.ok ? 'Noted' : 'Not confirmed'}</p>
               </div>
               <Link href={f.href} className="cx-btn cx-btn--ghost">
                 {f.action}
@@ -305,8 +287,8 @@ export function SecurityCenterExperience(): ReactElement {
         <h2>Recommended actions</h2>
         {recommended.length === 0 ? (
           <div className="cx-empty">
-            <h2>You are in good shape</h2>
-            <p>No critical security actions right now.</p>
+            <h2>No extra checks</h2>
+            <p>Nothing else on this page is waiting. That is not a security guarantee.</p>
           </div>
         ) : (
           <ul className="cx-list">

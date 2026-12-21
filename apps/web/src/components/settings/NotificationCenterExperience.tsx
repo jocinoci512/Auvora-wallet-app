@@ -23,59 +23,6 @@ const CATEGORIES: { id: CategoryFilter; label: string }[] = [
   { id: 'system', label: 'System' },
 ];
 
-const DEMO_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'demo-tx-1',
-    category: 'tx',
-    channel: 'IN_APP',
-    priority: 'NORMAL',
-    status: 'PENDING',
-    subject: 'Transfer confirmed',
-    body: '0.42 ETH received on Ethereum.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
-  },
-  {
-    id: 'demo-price-1',
-    category: 'price',
-    channel: 'IN_APP',
-    priority: 'NORMAL',
-    status: 'PENDING',
-    subject: 'ETH above watchlist target',
-    body: 'Ethereum crossed your $3,400 alert.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
-  },
-  {
-    id: 'demo-security-1',
-    category: 'security',
-    channel: 'IN_APP',
-    priority: 'HIGH',
-    status: 'PENDING',
-    subject: 'New device signed in',
-    body: 'Chrome on Windows — review devices if this was not you.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
-  },
-  {
-    id: 'demo-staking-1',
-    category: 'staking',
-    channel: 'IN_APP',
-    priority: 'NORMAL',
-    status: 'DELIVERED',
-    subject: 'Staking reward credited',
-    body: '0.018 ETH reward from your liquid staking position.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
-  },
-  {
-    id: 'demo-system-1',
-    category: 'system',
-    channel: 'IN_APP',
-    priority: 'LOW',
-    status: 'DELIVERED',
-    subject: 'Maintenance window complete',
-    body: 'Gateway sync finished — balances are up to date.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 20).toISOString(),
-  },
-];
-
 function normalizeCategory(raw: string): CategoryFilter {
   const c = raw.toLowerCase();
   if (c.includes('tx') || c.includes('transaction') || c.includes('transfer')) return 'tx';
@@ -91,7 +38,6 @@ export function NotificationCenterExperience(): ReactElement {
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [localPrefs, setLocalPrefs] = useState<NotificationPrefsLocal>(() => getNotifPrefs());
   const [error, setError] = useState<string | null>(null);
-  const [demoMode, setDemoMode] = useState(false);
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [apiAvailable, setApiAvailable] = useState(false);
 
@@ -106,21 +52,16 @@ export function NotificationCenterExperience(): ReactElement {
       ]);
       setItems(list.items);
       setPrefs(preferences);
-      setDemoMode(false);
       setApiAvailable(true);
     } catch (err) {
-      if (err instanceof AuvoraClientError && err.status === 401) {
-        setItems(DEMO_NOTIFICATIONS);
-        setPrefs(null);
-        setDemoMode(true);
-        setApiAvailable(false);
-        setError(null);
-      } else {
-        setError(formatApiError(err));
-        setItems(DEMO_NOTIFICATIONS);
-        setDemoMode(true);
-        setApiAvailable(false);
-      }
+      setItems([]);
+      setPrefs(null);
+      setApiAvailable(false);
+      setError(
+        err instanceof AuvoraClientError && err.status === 401
+          ? 'Sign in again to load notifications.'
+          : formatApiError(err),
+      );
     }
   }, []);
 
@@ -141,10 +82,7 @@ export function NotificationCenterExperience(): ReactElement {
   }, [localPrefs]);
 
   async function markRead(id: string): Promise<void> {
-    if (!apiAvailable || demoMode) {
-      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, status: 'DELIVERED' } : n)));
-      return;
-    }
+    if (!apiAvailable) return;
     try {
       const client = createApiClient();
       await client.markNotificationRead(id);
@@ -175,11 +113,6 @@ export function NotificationCenterExperience(): ReactElement {
         </>
       }
     >
-      {demoMode ? (
-        <div className="cx-alert cx-alert--info" role="status">
-          Live inbox unavailable — curated demo notifications are shown for preview.
-        </div>
-      ) : null}
       {error ? (
         <div className="cx-alert cx-alert--error" role="alert">
           {error}
@@ -195,35 +128,6 @@ export function NotificationCenterExperience(): ReactElement {
         </p>
       ) : null}
 
-      {smartAlerts.length > 0 ? (
-        <section className="cx-panel">
-          <h2>Smart alerts</h2>
-          <p className="cx-meta">
-            Preview examples filtered by your preferences — not live events until delivery is
-            connected. Educational and situational; nothing here moves funds.
-          </p>
-          <ul className="cx-list">
-            {smartAlerts.map((a) => (
-              <li key={a.id}>
-                <div>
-                  <strong>{a.title}</strong>
-                  <p className="cx-meta">{a.detail}</p>
-                  <span className="cx-badge cx-badge--pending">Preview</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <section className="cx-panel">
-          <h2>Smart alerts</h2>
-          <p className="cx-meta">
-            All smart alert categories are off.{' '}
-            <Link href="/settings/notifications">Turn categories on</Link> if you want examples.
-          </p>
-        </section>
-      )}
-
       <div className="cx-chips" role="group" aria-label="Filter by category">
         {CATEGORIES.map((c) => (
           <button
@@ -238,7 +142,8 @@ export function NotificationCenterExperience(): ReactElement {
         ))}
       </div>
 
-      <section className="cx-panel">
+      <section className="cx-panel" aria-label="Notification inbox">
+        <h2>Inbox</h2>
         {filtered.length === 0 ? (
           <div className="cx-empty">
             <h2>No notifications</h2>
@@ -273,6 +178,31 @@ export function NotificationCenterExperience(): ReactElement {
               );
             })}
           </ul>
+        )}
+      </section>
+
+      <section className="cx-panel" aria-label="Example alerts">
+        <h2>Examples</h2>
+        <p className="cx-meta">
+          These samples are not your inbox. They do not mean a transfer, price, or sign-in happened.
+        </p>
+        {smartAlerts.length > 0 ? (
+          <ul className="cx-list">
+            {smartAlerts.map((a) => (
+              <li key={a.id}>
+                <div>
+                  <strong>{a.title}</strong>
+                  <p className="cx-meta">{a.detail}</p>
+                  <span className="cx-badge cx-badge--pending">Example</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="cx-meta">
+            Example categories are off.{' '}
+            <Link href="/settings/notifications">Turn categories on</Link> if you want samples.
+          </p>
         )}
       </section>
 

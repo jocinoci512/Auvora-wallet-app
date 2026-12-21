@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: HOME_META.title,
     description: HOME_META.description,
+    images: [{ url: '/brand/Auvora_Primary.png', width: 740, height: 280, alt: 'Auvora Wallet' }],
   },
 };
 

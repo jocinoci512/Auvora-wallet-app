@@ -54,12 +54,21 @@ export const metadata: Metadata = {
     description:
       'A self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
     ...(appUrl ? { url: appUrl } : {}),
+    images: [
+      {
+        url: '/brand/Auvora_Primary.png',
+        width: 740,
+        height: 280,
+        alt: 'Auvora Wallet',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: `${appName} — Secure, non-custodial multi-chain wallet`,
     description:
       'A self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
+    images: ['/brand/Auvora_Primary.png'],
   },
   robots: {
     index: false,

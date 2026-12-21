@@ -4,7 +4,8 @@ import { AuvoraClientError } from '@auvora/sdk';
 import Link from 'next/link';
 import { Coin } from '../../components/premium/PremiumViews';
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
-import { formatApiError, getStoredAccessToken } from '../../lib/api-client';
+import { formatApiError } from '../../lib/api-client';
+import { env } from '../../env';
 
 type Overview = {
   generatedAt: string;
@@ -25,17 +26,9 @@ export default function MarketDataPage(): ReactElement {
 
   const load = useCallback(async () => {
     try {
-      const token = getStoredAccessToken();
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/v1/market-data/overview`,
-        {
-          headers: {
-            ...(token ? { authorization: `Bearer ${token}` } : {}),
-            accept: 'application/json',
-          },
-          credentials: 'include',
-        },
-      );
+      const response = await fetch(`${env.NEXT_PUBLIC_API_URL}/api/v1/market-data/overview`, {
+        headers: { accept: 'application/json' },
+      });
       if (!response.ok) {
         throw new AuvoraClientError('Failed to load market overview', response.status);
       }
@@ -46,7 +39,9 @@ export default function MarketDataPage(): ReactElement {
       setError(
         err instanceof AuvoraClientError && err.status === 401
           ? 'Sign in to load market prices for this account.'
-          : formatApiError(err),
+          : err instanceof AuvoraClientError && err.status === 503
+            ? 'Market prices are unavailable right now.'
+            : formatApiError(err),
       );
     }
   }, []);

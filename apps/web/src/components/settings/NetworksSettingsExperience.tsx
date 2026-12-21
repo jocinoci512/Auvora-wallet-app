@@ -34,10 +34,18 @@ export function NetworksSettingsExperience(): ReactElement {
 
       <section className="cx-panel">
         <h2>Supported networks</h2>
-        <ul className="cx-list">
+        <ul className="network-choices">
           {OFFERED_NETWORKS.map((n) => (
             <li key={n.id}>
-              <label style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
+              <label
+                className="network-choice"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1.25rem minmax(0, 1fr) auto',
+                  alignItems: 'center',
+                  gap: '0.85rem',
+                }}
+              >
                 <input
                   type="radio"
                   name="default-network"
@@ -49,12 +57,8 @@ export function NetworksSettingsExperience(): ReactElement {
                   }}
                   aria-label={`Use ${n.label}`}
                 />
-                <span>
-                  <strong>
-                    {n.label} ({n.symbol})
-                  </strong>
-                  <p className="cx-meta">Supported</p>
-                </span>
+                <span className="network-choice__name">{n.label}</span>
+                <span className="network-choice__symbol">{n.symbol}</span>
               </label>
             </li>
           ))}

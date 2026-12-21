@@ -118,7 +118,7 @@ export const EMPTY_COPY = {
   },
   account: {
     title: 'Account unavailable',
-    body: 'Sign in to sync your Auvora account. The wallet on this device stays yours.',
+    body: 'Sign in to sync your Auvora account. This website does not hold a signing key.',
     actionLabel: 'Sign in',
     actionHref: '/auth/login',
   },
