@@ -13,6 +13,8 @@ import {
 
 const MAX_BUFFERED_EVENTS = 100;
 const MAX_RECONNECTS = 3;
+/** A stream that stayed open this long counts as healthy and restores the retry budget. */
+const STABLE_STREAM_MS = 15_000;
 
 export interface UseAdminRealtimeOptions {
   /** Called for every parsed event (targeted refetch / feed updates live here). */
@@ -82,6 +84,7 @@ export function useAdminRealtime(options: UseAdminRealtimeOptions = {}): UseAdmi
     const controller = new AbortController();
     abortRef.current = controller;
     setStatus(attemptRef.current === 0 ? 'connecting' : 'reconnecting');
+    let openedAt = 0;
 
     try {
       const url = `${env.NEXT_PUBLIC_API_URL.replace(/\/$/, '')}/api/v1/admin/realtime/events`;
@@ -107,7 +110,9 @@ export function useAdminRealtime(options: UseAdminRealtimeOptions = {}): UseAdmi
         throw new Error(`realtime connect failed: ${res.status}`);
       }
 
-      attemptRef.current = 0;
+      // Do not reset the retry budget on connect alone: a server that accepts the stream and
+      // closes it at once (for example over its per-admin limit) would otherwise loop forever.
+      openedAt = Date.now();
       setStatus('connected');
 
       const reader = res.body.getReader();
@@ -138,10 +143,12 @@ export function useAdminRealtime(options: UseAdminRealtimeOptions = {}): UseAdmi
       }
       // Stream ended by server — reconnect unless we were stopped.
       if (!stoppedRef.current && runId === runIdRef.current) {
+        if (Date.now() - openedAt > STABLE_STREAM_MS) attemptRef.current = 0;
         scheduleReconnect();
       }
     } catch {
       if (controller.signal.aborted || stoppedRef.current) return;
+      if (openedAt > 0 && Date.now() - openedAt > STABLE_STREAM_MS) attemptRef.current = 0;
       scheduleReconnect();
     }
   }, [bufferSize, scheduleReconnect]);

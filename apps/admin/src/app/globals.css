@@ -617,9 +617,13 @@ code {
   border-bottom: 1px solid var(--auvora-color-border);
   vertical-align: top;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: 0.95rem;
   line-height: 1.45;
+}
+
+.data-table [class*='badge'] {
+  white-space: nowrap;
 }
 
 .data-table td:first-child,

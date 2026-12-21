@@ -11,6 +11,15 @@ describe('admin realtime client authorization handling', () => {
     expect(source).toContain('/api/v1/admin/realtime/events');
   });
 
+  it('caps retries and only restores the budget after a stream stayed open', () => {
+    expect(source).toContain('MAX_RECONNECTS');
+    expect(source).toContain("setStatus('offline')");
+    expect(source).toContain('STABLE_STREAM_MS');
+    // The budget must not be reset merely because the server accepted the connection.
+    expect(source).not.toMatch(/setStatus\('connected'\);[\s\S]{0,40}attemptRef\.current = 0/);
+    expect(source).not.toMatch(/attemptRef\.current = 0;\s*openedAt/);
+  });
+
   it('reconnects after temporary visibility resume without stacking timers forever', () => {
     expect(source).toContain("document.addEventListener('visibilitychange'");
     expect(source).toContain('scheduleReconnect');
