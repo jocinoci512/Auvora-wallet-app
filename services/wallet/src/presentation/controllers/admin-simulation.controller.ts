@@ -11,6 +11,8 @@ import {
 } from '../../domain/permission-codes';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { Permissions, RequireStepUp, Roles } from '../decorators/auth.decorators';
+// Value imports are required: Nest reads these classes from decorator metadata for validation.
+/* eslint-disable @typescript-eslint/consistent-type-imports */
 import {
   AdminListReviewsQueryDto,
   AdminReasonDto,
@@ -22,6 +24,7 @@ import {
   UpsertSimulationBalanceDto,
   UserIdParamDto,
 } from '../dto/admin-simulation.dto';
+/* eslint-enable @typescript-eslint/consistent-type-imports */
 
 @ApiTags('admin-simulation')
 @ApiBearerAuth()
