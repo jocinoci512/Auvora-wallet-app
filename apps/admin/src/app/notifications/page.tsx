@@ -11,7 +11,7 @@ import { createApiClient, formatApiError } from '../../lib/api-client';
 
 export default function AdminNotificationsPage(): ReactElement {
   const [metrics, setMetrics] = useState<NotificationDashboardMetrics | null>(null);
-  const [providers, setProviders] = useState<NotificationProvider[]>([]);
+  const [providers, setProviders] = useState<NotificationProvider[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -23,7 +23,10 @@ export default function AdminNotificationsPage(): ReactElement {
       ]);
       setMetrics(m);
       setProviders(p);
+      setError(null);
     } catch (err) {
+      setMetrics(null);
+      setProviders(null);
       setError(
         err instanceof AuvoraClientError && err.status === 401
           ? 'Your Admin session expired. Sign in again.'
@@ -52,23 +55,54 @@ export default function AdminNotificationsPage(): ReactElement {
         </nav>
       </header>
       {error ? <div className="alert alert--error">{error}</div> : null}
-      {metrics ? (
-        <p>
-          Queue: {metrics.queueLength} · Sent: {metrics.sent} · Delivered: {metrics.delivered} ·
-          Failed: {metrics.failed} · Dead letter: {metrics.deadLetter} · Avg latency:{' '}
-          {Math.round(metrics.averageLatencyMs)}ms · Success:{' '}
-          {Math.round(metrics.successRate * 100)}%
-        </p>
-      ) : null}
-      <section className="stack">
+      <section className="admin-kpi-grid" aria-label="Notification status">
+        {(
+          [
+            ['Queue', metrics ? metrics.queueLength : null],
+            ['Sent', metrics ? metrics.sent : null],
+            ['Delivered', metrics ? metrics.delivered : null],
+            ['Failed', metrics ? metrics.failed : null],
+            ['Dead letter', metrics ? metrics.deadLetter : null],
+            ['Success', metrics ? `${Math.round(metrics.successRate * 100)}%` : null],
+          ] as const
+        ).map(([label, value]) => (
+          <article key={label} className="admin-kpi">
+            <span className="admin-kpi__label">{label}</span>
+            <span className="admin-kpi__value">{value == null ? '—' : value}</span>
+          </article>
+        ))}
+      </section>
+      <section className="panel" style={{ marginTop: '1.25rem' }}>
         <h2>Providers</h2>
-        <ul>
-          {providers.map((p) => (
-            <li key={p.id}>
-              {p.code} · {p.channel} · {p.healthStatus} · {p.isEnabled ? 'on' : 'off'}
-            </li>
-          ))}
-        </ul>
+        {providers == null ? (
+          <p>{error ? 'Provider status is unavailable.' : 'Loading providers…'}</p>
+        ) : providers.length === 0 ? (
+          <p>No notification providers are configured.</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <caption className="auvora-sr-only">Notification providers</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Provider</th>
+                  <th scope="col">Channel</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Enabled</th>
+                </tr>
+              </thead>
+              <tbody>
+                {providers.map((provider) => (
+                  <tr key={provider.id}>
+                    <td>{provider.code}</td>
+                    <td>{provider.channel}</td>
+                    <td>{provider.healthStatus}</td>
+                    <td>{provider.isEnabled ? 'On' : 'Off'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </main>
   );

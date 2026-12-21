@@ -22,7 +22,7 @@ export default function TransactionReviewsPage(): ReactElement {
   const router = useRouter();
   const [status, setStatus] = useState<(typeof FILTERS)[number]>('PENDING');
   const [rows, setRows] = useState<LargeTransferReviewRow[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<{
@@ -40,8 +40,10 @@ export default function TransactionReviewsPage(): ReactElement {
         take: 100,
       });
       setRows(data.items);
-      setCounts(data.counts);
+      setCounts(data.counts ?? {});
     } catch (err) {
+      setRows([]);
+      setCounts(null);
       setError(formatAdminError(err));
     } finally {
       setLoading(false);
@@ -109,9 +111,11 @@ export default function TransactionReviewsPage(): ReactElement {
               {item === 'ALL' ? 'all queues' : item.toLowerCase()}
             </span>
             <span className="admin-kpi__value">
-              {item === 'ALL'
-                ? Object.values(counts).reduce((sum, value) => sum + value, 0)
-                : (counts[item] ?? 0)}
+              {counts == null
+                ? '—'
+                : item === 'ALL'
+                  ? Object.values(counts).reduce((sum, value) => sum + value, 0)
+                  : (counts[item] ?? 0)}
             </span>
           </button>
         ))}

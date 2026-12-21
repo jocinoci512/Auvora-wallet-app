@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<RealtimeStatus, string> = {
   connected: 'Live',
   connecting: 'Connecting…',
   reconnecting: 'Reconnecting…',
-  offline: 'Offline',
+  offline: 'Live updates unavailable',
   unauthorized: 'Auth required',
 };
 

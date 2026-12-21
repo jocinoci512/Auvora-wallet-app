@@ -12,6 +12,7 @@ import {
 } from './admin-event';
 
 const MAX_BUFFERED_EVENTS = 100;
+const MAX_RECONNECTS = 3;
 
 export interface UseAdminRealtimeOptions {
   /** Called for every parsed event (targeted refetch / feed updates live here). */
@@ -60,9 +61,14 @@ export function useAdminRealtime(options: UseAdminRealtimeOptions = {}): UseAdmi
 
   const scheduleReconnect = useCallback(() => {
     if (stoppedRef.current) return;
+    if (attemptRef.current >= MAX_RECONNECTS) {
+      setStatus('offline');
+      return;
+    }
     clearTimer();
     const delay = nextBackoffMs(attemptRef.current);
     attemptRef.current += 1;
+    setStatus('reconnecting');
     reconnectTimer.current = setTimeout(() => {
       void connectRef.current();
     }, delay);
@@ -132,12 +138,10 @@ export function useAdminRealtime(options: UseAdminRealtimeOptions = {}): UseAdmi
       }
       // Stream ended by server — reconnect unless we were stopped.
       if (!stoppedRef.current && runId === runIdRef.current) {
-        setStatus('reconnecting');
         scheduleReconnect();
       }
     } catch {
       if (controller.signal.aborted || stoppedRef.current) return;
-      setStatus('reconnecting');
       scheduleReconnect();
     }
   }, [bufferSize, scheduleReconnect]);

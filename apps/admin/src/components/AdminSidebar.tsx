@@ -173,13 +173,13 @@ export function AdminSidebar(): ReactElement {
           <span className="admin-sidebar__logo-swap">
             <BrandLogo
               variant="primary"
-              height={26}
+              height={48}
               alt="Auvora Admin"
               className="admin-sidebar__logo admin-sidebar__logo--light"
             />
             <BrandLogo
               variant="reverse"
-              height={26}
+              height={48}
               alt="Auvora Admin"
               className="admin-sidebar__logo admin-sidebar__logo--dark"
             />

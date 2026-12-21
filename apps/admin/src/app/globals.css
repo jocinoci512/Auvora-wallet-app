@@ -144,7 +144,9 @@ main,
 .table-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  width: 100%;
   max-width: 100%;
+  min-width: 0;
 }
 
 .table-scroll__hint {
@@ -599,7 +601,7 @@ code {
 
 .data-table {
   width: 100%;
-  min-width: 40rem;
+  min-width: 0;
   border-collapse: collapse;
 }
 
@@ -610,10 +612,12 @@ code {
 .data-table th,
 .data-table td {
   text-align: left;
-  padding: 0.55rem 0.7rem;
+  padding: 0.85rem 0.95rem;
   border-bottom: 1px solid var(--auvora-color-border);
   vertical-align: top;
-  white-space: nowrap;
+  white-space: normal;
+  font-size: 0.95rem;
+  line-height: 1.45;
 }
 
 .data-table td:first-child,

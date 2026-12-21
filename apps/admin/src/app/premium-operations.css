@@ -34,7 +34,7 @@ body { background:var(--ops-bg); color:var(--ops-ink); font-family:var(--font-au
 .admin-chip { border:1px solid var(--ops-line); border-radius:7px; padding:5px 8px; font-size:11px; background:var(--ops-raised); }
 .admin-sidebar { background:var(--ops-panel); padding:24px 14px; border-color:var(--ops-line); }
 .admin-sidebar__brand { margin:0 8px 24px; gap:8px; }
-.admin-sidebar__brand img { max-width:175px; width:auto; height:35px; object-fit:contain; }
+.admin-sidebar__brand img { max-width:220px; width:auto; height:48px; object-fit:contain; }
 .admin-sidebar__brand-label { color:var(--ops-muted); font-size:10px; letter-spacing:.13em; }
 .admin-sidebar__group { margin-bottom:20px; }
 .admin-sidebar__group-label { margin:0 10px 6px; font-size:10px; color:var(--ops-muted); }
