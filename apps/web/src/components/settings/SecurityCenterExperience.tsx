@@ -23,8 +23,8 @@ const WHY: Record<string, string> = {
 export function SecurityCenterExperience(): ReactElement {
   const [ready, setReady] = useState(false);
   const [live, setLive] = useState(false);
-  const [sessionCount, setSessionCount] = useState(0);
-  const [deviceCount, setDeviceCount] = useState(0);
+  const [sessionCount, setSessionCount] = useState<number | null>(null);
+  const [deviceCount, setDeviceCount] = useState<number | null>(null);
   const [dappCount, setDappCount] = useState(0);
   const [dappsKnown, setDappsKnown] = useState(false);
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
@@ -119,7 +119,7 @@ export function SecurityCenterExperience(): ReactElement {
       {
         id: 'devices',
         label: 'No untrusted devices',
-        ok: live && deviceCount <= 2,
+        ok: deviceCount !== null && deviceCount <= 2,
         weight: 15,
         href: '/settings/devices',
         action: 'Review devices',
@@ -237,11 +237,11 @@ export function SecurityCenterExperience(): ReactElement {
             <div className="cx-kpi" style={{ marginTop: '0.85rem' }}>
               <div className="cx-kpi__card">
                 <span>Sessions</span>
-                <strong>{sessionCount}</strong>
+                <strong>{sessionCount ?? '—'}</strong>
               </div>
               <div className="cx-kpi__card">
                 <span>Devices</span>
-                <strong>{deviceCount}</strong>
+                <strong>{deviceCount ?? '—'}</strong>
               </div>
               <div className="cx-kpi__card">
                 <span>dApps</span>
