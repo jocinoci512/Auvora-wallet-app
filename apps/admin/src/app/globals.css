@@ -142,6 +142,7 @@ main,
 }
 
 .table-scroll {
+  position: relative;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   width: 100%;
@@ -616,6 +617,7 @@ code {
   border-bottom: 1px solid var(--auvora-color-border);
   vertical-align: top;
   white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 0.95rem;
   line-height: 1.45;
 }
