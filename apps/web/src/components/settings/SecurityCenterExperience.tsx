@@ -149,7 +149,7 @@ export function SecurityCenterExperience(): ReactElement {
         action: 'Backup settings',
       },
     ],
-    [pinEnabled, backupOk, deviceCount, dappCount, dappsKnown, backupReminders, live, lastReviewAt],
+    [pinEnabled, backupOk, deviceCount, dappCount, dappsKnown, backupReminders, lastReviewAt],
   );
 
   const recommended = factors.filter((f) => !f.ok);

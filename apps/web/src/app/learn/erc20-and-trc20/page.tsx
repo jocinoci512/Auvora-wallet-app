@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   description:
     'ERC-20 and TRC-20 are token standards on different networks. The same ticker can be a different asset, and the contract identifies which one you hold.',
   robots: { index: false, follow: false },
+  alternates: { canonical: 'https://auvorawallet.com/learn/erc20-and-trc20' },
 };
 
 export default function TokenStandardsArticle(): ReactElement {

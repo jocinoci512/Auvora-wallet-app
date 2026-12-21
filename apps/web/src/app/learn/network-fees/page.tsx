@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   description:
     'Network fees pay the blockchain that processes a transfer. They are not an Auvora commission, and an estimate can change before you sign.',
   robots: { index: false, follow: false },
+  alternates: { canonical: 'https://auvorawallet.com/learn/network-fees' },
 };
 
 export default function NetworkFeesArticle(): ReactElement {

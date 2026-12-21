@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   description:
     'A plain explanation of self-custody: you hold the keys, Auvora does not take custody of your assets, and a recovery phrase is not an account password.',
   robots: { index: false, follow: false },
+  alternates: { canonical: 'https://auvorawallet.com/learn/self-custody' },
 };
 
 export default function SelfCustodyArticle(): ReactElement {
