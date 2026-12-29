@@ -66,7 +66,7 @@ const BACKUP_KEY = 'auvora_backup_prefs_v1';
 function readJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = (key === ACCOUNT_KEY ? sessionStorage : localStorage).getItem(key);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object') return fallback;
@@ -79,7 +79,7 @@ function readJson<T>(key: string, fallback: T): T {
 function writeJson(key: string, value: unknown): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    (key === ACCOUNT_KEY ? sessionStorage : localStorage).setItem(key, JSON.stringify(value));
   } catch {
     /* ignore */
   }

@@ -74,7 +74,7 @@ async function fetchCoinGecko(symbols: string[]): Promise<PriceQuote[] | null> {
   for (const [sym, geckoId] of Object.entries(COINGECKO_IDS)) {
     if (!wanted.has(sym)) continue;
     const row = body[geckoId];
-    if (row?.usd == null) continue;
+    if (row?.usd == null || !Number.isFinite(row.usd) || row.usd <= 0) continue;
     out.push({
       id: geckoId,
       symbol: sym.toUpperCase(),
@@ -91,7 +91,7 @@ async function fetchCoinCap(symbols: string[]): Promise<PriceQuote[] | null> {
   const now = new Date().toISOString();
   const out: PriceQuote[] = [];
   await Promise.all(
-    symbols.map(async (sym) => {
+    [...new Set(symbols)].map(async (sym) => {
       const id = COINCAP_IDS[sym.toLowerCase()];
       if (!id) return;
       try {
@@ -103,7 +103,7 @@ async function fetchCoinCap(symbols: string[]): Promise<PriceQuote[] | null> {
           data?: { priceUsd?: string; changePercent24Hr?: string };
         };
         const usd = Number(body.data?.priceUsd);
-        if (!Number.isFinite(usd)) return;
+        if (!Number.isFinite(usd) || usd <= 0) return;
         out.push({
           id,
           symbol: sym.toUpperCase(),
@@ -156,7 +156,7 @@ export async function fetchPricesWithFailover(
   const cache = readCache();
   if (cache?.quotes?.length) {
     const age = Date.now() - new Date(cache.fetchedAt).getTime();
-    if (age < CACHE_TTL_MS * 12) {
+    if (age >= 0 && age < CACHE_TTL_MS * 12) {
       return {
         quotes: cache.quotes.map((q) => ({ ...q, source: 'cache' as const })),
         live: false,

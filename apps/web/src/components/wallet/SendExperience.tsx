@@ -772,10 +772,7 @@ export function SendExperience(): ReactElement {
           {fiatApprox >= 10_000 ? (
             <div className="cx-alert cx-alert--info" role="status">
               <strong>Large-transfer review</strong>
-              <p>
-                This amount is at or above the $10,000 USD review threshold. Auvora must approve it
-                before your device can sign. Auvora never signs for you.
-              </p>
+              <p>This preview flags a large amount for review. Live transfers are disabled.</p>
             </div>
           ) : null}
           <fieldset style={{ border: 'none', padding: 0, margin: '1rem 0' }}>

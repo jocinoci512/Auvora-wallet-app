@@ -82,7 +82,12 @@ export default function AdminWalletDetailPage(): ReactElement {
               {addresses.length === 0 ? (
                 <p className="page-subtitle">No public addresses reported for this wallet.</p>
               ) : (
-                <div className="table-scroll">
+                <div
+                  className="table-scroll"
+                  role="region"
+                  aria-label="Scrollable data table"
+                  tabIndex={0}
+                >
                   <table className="data-table">
                     <caption className="auvora-sr-only">Public addresses</caption>
                     <thead>

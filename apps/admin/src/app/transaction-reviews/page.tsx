@@ -131,7 +131,7 @@ export default function TransactionReviewsPage(): ReactElement {
         emptyTitle="No transaction reviews"
         emptyDescription="High-value or test-queue transactions will appear here."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <table className="data-table">
             <caption className="auvora-sr-only">Transaction review queue</caption>
             <thead>

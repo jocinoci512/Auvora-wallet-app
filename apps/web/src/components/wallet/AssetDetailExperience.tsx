@@ -2,23 +2,17 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import {
-  applyQuotes,
-  DEMO_HOLDINGS,
-  DEMO_TXS,
-  formatPct,
-  formatUsd,
-  type Holding,
-} from '../../lib/dashboard-demo';
-import { DEMO_RECEIVE_ADDRESSES } from '../../lib/wallet-experience/demo-addresses';
+import { useEffect, useState, type ReactElement } from 'react';
+import { applyQuotes, formatUsd, type Holding } from '../../lib/dashboard-demo';
+import { loadLivePortfolio } from '../../lib/portfolio/live-portfolio';
+import { displayFiat, displayQuantity } from '../../lib/portfolio/balance-reading';
+import { getStoredAccessToken } from '../../lib/api-client';
+import { formatQuote } from '../../lib/market-format';
 import { networkLabel, resolveNetwork } from '../../lib/product/networks';
 import { fetchPricesWithFailover } from '../../lib/portfolio/price-failover';
 import '../../app/core-experience.css';
 import '../../app/wallet-dashboard.css';
 import '../../app/wallet-flow.css';
-import { PublicAddress } from './PublicAddress';
-import type { WalletNetwork } from '../../lib/wallet-experience/types';
 
 function NetworkMark({ network }: { network: string }): ReactElement {
   const resolved = resolveNetwork(network);
@@ -31,38 +25,48 @@ function NetworkMark({ network }: { network: string }): ReactElement {
 
 export function AssetDetailExperience(): ReactElement {
   const params = useParams<{ assetId: string }>();
-  const seed = useMemo(
-    () => DEMO_HOLDINGS.find((h) => h.id === params.assetId) ?? null,
-    [params.assetId],
-  );
-  const [holding, setHolding] = useState<Holding | null>(seed);
-  const [priceState, setPriceState] = useState<'loading' | 'live' | 'unavailable'>('loading');
-
+  const [holding, setHolding] = useState<Holding | null>(null);
+  const [source, setSource] = useState('');
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    setHolding(seed);
-    if (!seed) return;
-    let cancelled = false;
-    setPriceState('loading');
-    void (async () => {
+    let sequence = 0;
+    const load = async () => {
+      const request = ++sequence;
+      const token = getStoredAccessToken();
+      const current = () => request === sequence && token === getStoredAccessToken();
+      setHolding(null);
+      setSource('');
+      setLoading(true);
       try {
-        const prices = await fetchPricesWithFailover([seed.symbol]);
-        if (cancelled) return;
-        if (!prices.quotes.length) {
-          setPriceState('unavailable');
+        const snapshot = await loadLivePortfolio();
+        if (!current()) return;
+        const row = snapshot.holdings.find((item) => item.id === params.assetId);
+        if (!row || (token && snapshot.state === 'demo')) return;
+        setHolding(row);
+        if (snapshot.state === 'demo') {
+          setSource('Demo · fictional holding and price');
           return;
         }
-        setHolding(applyQuotes([seed], prices.quotes)[0] ?? seed);
-        setPriceState('live');
+        setLoading(false);
+        const prices = await fetchPricesWithFailover([row.symbol.toLowerCase()]);
+        if (!current()) return;
+        setHolding(applyQuotes([row], prices.quotes)[0] ?? row);
+        setSource(prices.sourceLabel);
       } catch {
-        if (!cancelled) setPriceState('unavailable');
+        if (current()) setSource('Market data unavailable');
+      } finally {
+        if (current()) setLoading(false);
       }
-    })();
-    return () => {
-      cancelled = true;
     };
-  }, [seed]);
-
-  if (!seed) {
+    void load();
+    window.addEventListener('auvora-auth-user-updated', load);
+    return () => {
+      sequence++;
+      window.removeEventListener('auvora-auth-user-updated', load);
+    };
+  }, [params.assetId]);
+  if (loading) return <p role="status">Loading asset…</p>;
+  if (!holding || holding.id !== params.assetId) {
     return (
       <div className="cx wf">
         <div className="wf-empty">
@@ -76,17 +80,7 @@ export function AssetDetailExperience(): ReactElement {
     );
   }
 
-  const asset = holding ?? seed;
-  const net = resolveNetwork(asset.network);
-  const networkKey = (net?.id ?? 'ethereum') as WalletNetwork;
-  const address = DEMO_RECEIVE_ADDRESSES[networkKey];
-  const activity = DEMO_TXS.filter(
-    (tx) =>
-      tx.asset === asset.symbol ||
-      tx.asset.startsWith(`${asset.symbol}→`) ||
-      tx.asset.endsWith(`→${asset.symbol}`),
-  );
-  const up = asset.change24hPct >= 0;
+  const asset = holding;
 
   return (
     <div className="cx wf">
@@ -94,7 +88,7 @@ export function AssetDetailExperience(): ReactElement {
         <Link href="/dashboard">Wallet</Link>
       </p>
       <section className="wf-hero" aria-labelledby="wf-asset-name">
-        <p className="wf-kicker">Asset</p>
+        <p className="wf-kicker">{source || 'Asset'}</p>
         <div className="wf-idrow">
           <NetworkMark network={asset.network} />
           <span>
@@ -104,38 +98,17 @@ export function AssetDetailExperience(): ReactElement {
             </small>
           </span>
         </div>
-        <p className="wf-hero__value">
-          {asset.balance} {asset.symbol}
-        </p>
-        <p className="wf-hero__fiat">
-          {priceState === 'loading' ? 'Updating value…' : formatUsd(asset.valueUsd)}
-        </p>
+        <p className="wf-hero__value">{displayQuantity(asset)}</p>
+        <p className="wf-hero__fiat">{displayFiat({ ...asset, format: formatUsd })}</p>
         <dl className="wf-stats">
           <div className="wf-stat">
             <dt>Price</dt>
-            <dd>
-              {priceState === 'loading' ? 'Loading…' : formatUsd(asset.priceUsd)}
-              {priceState === 'unavailable' ? (
-                <small className="wf-quiet"> Market data unavailable</small>
-              ) : null}
-            </dd>
-          </div>
-          <div className="wf-stat">
-            <dt>24h</dt>
-            <dd className={up ? 'wd-pos' : 'wd-neg'}>{formatPct(asset.change24hPct)}</dd>
+            <dd>{formatQuote(String(asset.priceUsd))}</dd>
           </div>
         </dl>
-        <div className="wf-actions">
-          <Link className="cx-btn cx-btn--primary" href={`/send?asset=${asset.symbol}`}>
-            Send {asset.symbol}
-          </Link>
-          <Link className="cx-btn cx-btn--ghost" href={`/receive?asset=${asset.symbol}`}>
-            Receive {asset.symbol}
-          </Link>
-        </div>
         <p className="wf-quiet">
-          {asset.walletLabel} · {networkLabel(asset.network)}. Historical market data is not
-          available — no estimated chart is shown.
+          {asset.walletLabel}. Historical market data is not available — no estimated chart is
+          shown.
         </p>
       </section>
 
@@ -145,46 +118,8 @@ export function AssetDetailExperience(): ReactElement {
           {networkLabel(asset.network)} addresses use this network’s format. Sending the wrong asset
           here can be unrecoverable.
         </p>
-        {address ? <PublicAddress value={address} copyEnabled={false} /> : null}
-        <p className="wf-quiet">
-          Address preview only — copy stays off until funding is unlocked on this companion.
-        </p>
-      </section>
-
-      <section className="cx-panel" style={{ marginTop: '1rem' }} aria-labelledby="wf-activity">
-        <div className="wd-card__head" style={{ marginBottom: '0.75rem' }}>
-          <h2 id="wf-activity" style={{ margin: 0 }}>
-            Recent activity
-          </h2>
-          <Link className="wd-card__link" href="/activity">
-            View activity
-          </Link>
-        </div>
-        {activity.length ? (
-          <ul className="wf-list">
-            {activity.map((tx) => (
-              <li key={tx.id}>
-                <Link
-                  href={`/activity/${tx.id}`}
-                  className="wf-row"
-                  style={{ textDecoration: 'none' }}
-                >
-                  <span className="wf-row__meta">
-                    <strong>
-                      {tx.type} · {tx.asset}
-                    </strong>
-                    <small>
-                      {networkLabel(tx.network)} · {tx.at} · {tx.status}
-                    </small>
-                  </span>
-                  <span>{tx.amount}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="wf-quiet">No activity for this asset yet.</p>
-        )}
+        <p className="wf-quiet">Deposits and live transfers are disabled in this alpha.</p>
+        <Link href="/activity">View account activity</Link>
       </section>
     </div>
   );

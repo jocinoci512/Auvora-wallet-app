@@ -90,7 +90,7 @@ export default function InfrastructureConfigPage(): ReactElement {
         emptyTitle="No feature flags"
         emptyDescription="Seed or create flags via infrastructure APIs."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <table className="data-table">
             <caption className="auvora-sr-only">Feature flags</caption>
             <thead>

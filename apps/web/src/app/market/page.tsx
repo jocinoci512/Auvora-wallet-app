@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Coin } from '../../components/premium/PremiumViews';
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { formatApiError } from '../../lib/api-client';
+import { formatQuote } from '../../lib/market-format';
 import { env } from '../../env';
 
 type Overview = {
@@ -13,6 +14,8 @@ type Overview = {
   assets: Array<{
     symbol: string;
     network: string;
+    source?: string;
+    asOf?: string;
     priceUsd: string;
     change24hPct: string | null;
     marketCapUsd: string | null;
@@ -55,7 +58,7 @@ export default function MarketDataPage(): ReactElement {
       <div className="page-title">
         <div>
           <h1>Markets</h1>
-          <p>Prices are market data. They are not your balances.</p>
+          <p>Market data only. Listings do not indicate holdings or supported transfers.</p>
         </div>
         <div className="actions">
           <Link className="btn ghost" href="/market/watchlist">
@@ -80,9 +83,17 @@ export default function MarketDataPage(): ReactElement {
         <div className="card">
           <div className="card-head">
             <h2>Prices</h2>
-            <span className="fine muted">{overview.provider}</span>
+            <span className="fine muted">
+              {/simulat|demo|mock/i.test(overview.provider) ? 'Illustrative prices · ' : ''}
+              {overview.provider}{' '}
+              {Number.isFinite(Date.parse(overview.generatedAt)) && (
+                <time dateTime={overview.generatedAt}>
+                  {new Date(overview.generatedAt).toLocaleString()}
+                </time>
+              )}
+            </span>
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Market prices" tabIndex={0}>
             <table>
               <thead>
                 <tr>
@@ -90,6 +101,7 @@ export default function MarketDataPage(): ReactElement {
                   <th scope="col">Network</th>
                   <th scope="col">Price</th>
                   <th scope="col">24h</th>
+                  <th scope="col">Source and time</th>
                 </tr>
               </thead>
               <tbody>
@@ -102,8 +114,16 @@ export default function MarketDataPage(): ReactElement {
                       </span>
                     </td>
                     <td>{asset.network}</td>
-                    <td>${asset.priceUsd}</td>
-                    <td>{asset.change24hPct != null ? `${asset.change24hPct}%` : '—'}</td>
+                    <td>{formatQuote(asset.priceUsd)}</td>
+                    <td>{formatQuote(asset.change24hPct, true)}</td>
+                    <td>
+                      {asset.source || overview.provider}{' '}
+                      {asset.asOf && Number.isFinite(Date.parse(asset.asOf)) ? (
+                        <time dateTime={asset.asOf}>{new Date(asset.asOf).toLocaleString()}</time>
+                      ) : (
+                        '· Time unavailable'
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -1,3 +1,4 @@
+import { HOME_META } from '../lib/seo-policy';
 import type { Metadata, Viewport } from 'next';
 import type { ReactElement, ReactNode } from 'react';
 import { AppChrome } from '../components/Nav';
@@ -19,11 +20,10 @@ const appUrl = env.NEXT_PUBLIC_APP_URL;
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl ?? 'https://auvorawallet.com'),
   title: {
-    default: `${appName} — Secure, non-custodial multi-chain wallet`,
+    default: HOME_META.title,
     template: `%s · ${appName}`,
   },
-  description:
-    'Auvora is a self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
+  description: HOME_META.description,
   applicationName: appName,
   icons: {
     icon: [
@@ -50,9 +50,8 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     siteName: appName,
-    title: `${appName} — Secure, non-custodial multi-chain wallet`,
-    description:
-      'A self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
+    title: HOME_META.title,
+    description: HOME_META.description,
     ...(appUrl ? { url: appUrl } : {}),
     images: [
       {
@@ -65,9 +64,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${appName} — Secure, non-custodial multi-chain wallet`,
-    description:
-      'A self-custody wallet for Bitcoin, Ethereum, and other supported networks. Your keys stay on your device.',
+    title: HOME_META.title,
+    description: HOME_META.description,
     images: ['/brand/Auvora_Primary.png'],
   },
   robots: {

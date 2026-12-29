@@ -142,7 +142,7 @@ export default function AdminUsersPage(): ReactElement {
         emptyTitle="No accounts match"
         emptyDescription="Try clearing filters or searching by email."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <p className="table-scroll__hint">Scroll sideways to see every column.</p>
           <table className="data-table">
             <caption className="auvora-sr-only">User directory</caption>

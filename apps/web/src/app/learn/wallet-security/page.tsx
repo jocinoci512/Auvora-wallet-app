@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Wallet security habits',
-  description:
-    'Practical habits for a self-custody wallet: verify the address, keep the phrase offline, and treat an account sign-in as separate from permission to spend.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/learn/wallet-security' },
-};
+export const metadata = publicMetadata(
+  'Wallet security habits',
+  'Practical habits for a self-custody wallet: verify the address, keep the phrase offline, and treat an account sign-in as separate from permission to spend.',
+  'https://auvorawallet.com/learn/wallet-security',
+);
 
 export default function WalletSecurityArticle(): ReactElement {
   return (

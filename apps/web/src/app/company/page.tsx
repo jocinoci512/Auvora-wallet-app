@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Company',
-  description:
-    'Auvora Wallet LLC builds a self-custody wallet. The website is the account companion. Signing keys stay on the device application.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/company' },
-};
+export const metadata = publicMetadata(
+  'Company',
+  'Auvora Wallet LLC builds a self-custody wallet. The website is the account companion. Signing keys stay on the device application.',
+  'https://auvorawallet.com/company',
+);
 
 export default function CompanyPage(): ReactElement {
   const structured = {

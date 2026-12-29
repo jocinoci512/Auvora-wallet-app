@@ -79,7 +79,12 @@ export default function AdminNotificationsPage(): ReactElement {
         ) : providers.length === 0 ? (
           <p>No notification providers are configured.</p>
         ) : (
-          <div className="table-scroll">
+          <div
+            className="table-scroll"
+            role="region"
+            aria-label="Scrollable data table"
+            tabIndex={0}
+          >
             <table className="data-table">
               <caption className="auvora-sr-only">Notification providers</caption>
               <thead>

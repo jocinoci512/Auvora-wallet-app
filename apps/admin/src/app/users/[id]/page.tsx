@@ -379,7 +379,12 @@ export default function AdminUserDetailPage(): ReactElement {
                       <span className="admin-kpi__value">{portfolio.portfolioLedgerTotal}</span>
                     </div>
                   </section>
-                  <div className="table-scroll">
+                  <div
+                    className="table-scroll"
+                    role="region"
+                    aria-label="Scrollable data table"
+                    tabIndex={0}
+                  >
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -450,7 +455,12 @@ export default function AdminUserDetailPage(): ReactElement {
                       description="Use the Simulation page to add test-only balances and scenarios."
                     />
                   ) : (
-                    <div className="table-scroll">
+                    <div
+                      className="table-scroll"
+                      role="region"
+                      aria-label="Scrollable data table"
+                      tabIndex={0}
+                    >
                       <table className="data-table">
                         <thead>
                           <tr>
@@ -711,7 +721,7 @@ function WalletTable({
   addresses: ChainAddress[];
 }): ReactElement {
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
       <table className="data-table">
         <caption className="auvora-sr-only">Wallet metadata</caption>
         <thead>
@@ -753,7 +763,7 @@ function DeviceTable({ devices }: { devices: AdminUserDevice[] }): ReactElement 
     return <EmptyState title="No devices" description="This account has no registered devices." />;
   }
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
       <table className="data-table">
         <caption className="auvora-sr-only">Devices</caption>
         <thead>
@@ -790,7 +800,7 @@ function SessionTable({ sessions }: { sessions: AdminUserSession[] }): ReactElem
     return <EmptyState title="No sessions" description="This account has no recorded sessions." />;
   }
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
       <table className="data-table">
         <caption className="auvora-sr-only">Sessions</caption>
         <thead>
@@ -827,7 +837,7 @@ function AuditTable({ logs, empty }: { logs: SecurityAuditLog[]; empty: string }
     return <EmptyState title="No audit results" description={empty} />;
   }
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
       <table className="data-table">
         <caption className="auvora-sr-only">Audit events</caption>
         <thead>

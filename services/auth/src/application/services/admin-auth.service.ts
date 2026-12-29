@@ -170,14 +170,6 @@ export class AdminAuthService {
 
     const factor = await this.totp.findByUserId(user.id);
     const enrolled = Boolean(factor?.confirmedAt);
-    const mfaMandatory = portalRoles.some((role) => MFA_REQUIRED_ROLES.includes(role));
-    const mfaRequired = mfaMandatory || user.mfaEnabled || enrolled;
-
-    if (!mfaRequired) {
-      const tokens = await this.issueAdminSession(user, input, ctx);
-      return { status: 'authenticated', tokens };
-    }
-
     const mfaToken = await this.putChallenge({
       userId: user.id,
       email,
@@ -431,6 +423,15 @@ export class AdminAuthService {
       throw new UnauthorizedError('Admin session is no longer valid');
     }
     const user = await this.requireAdminUser(stored.userId);
+    if (
+      !session.mfaSatisfiedAt ||
+      session.userId !== user.id ||
+      session.expiresAt <= this.clock.now() ||
+      !(await this.totp.findByUserId(user.id))?.confirmedAt
+    ) {
+      await this.sessions.revoke(stored.sessionId);
+      throw new UnauthorizedError('Admin MFA enrollment required');
+    }
     const newRefreshToken = this.tokenService.generateRefreshToken();
     const newHash = this.tokenService.hashRefreshToken(newRefreshToken);
     const newRecord = await this.refreshTokens.create({
@@ -490,6 +491,15 @@ export class AdminAuthService {
     const session = await this.sessions.findById(sessionId);
     if (!session || session.revokedAt || session.surface !== 'admin') {
       throw new UnauthorizedError('Admin session is no longer valid');
+    }
+    if (
+      !session.mfaSatisfiedAt ||
+      session.userId !== user.id ||
+      session.expiresAt <= this.clock.now() ||
+      !(await this.totp.findByUserId(user.id))?.confirmedAt
+    ) {
+      await this.sessions.revoke(sessionId);
+      throw new UnauthorizedError('Admin MFA enrollment required');
     }
     return {
       operator: await this.toOperatorDto(user),

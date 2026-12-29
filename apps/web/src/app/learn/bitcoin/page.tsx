@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Bitcoin in a self-custody wallet',
-  description:
-    'Bitcoin transfers are recorded on the Bitcoin network. Auvora can show a Bitcoin address you register. It does not hold the coins.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/learn/bitcoin' },
-};
+export const metadata = publicMetadata(
+  'Bitcoin in a self-custody wallet',
+  'Bitcoin transfers are recorded on the Bitcoin network. Auvora can show a Bitcoin address you register. It does not hold the coins.',
+  'https://auvorawallet.com/learn/bitcoin',
+);
 
 export default function BitcoinArticle(): ReactElement {
   return (

@@ -94,8 +94,8 @@ export const EMPTY_COPY = {
   activity: {
     title: 'No activity yet',
     body: 'Confirmed sends and receives will appear here.',
-    actionLabel: 'Receive',
-    actionHref: '/receive',
+    actionLabel: 'View wallets',
+    actionHref: '/wallets',
   },
   connections: {
     title: 'No connected apps',
@@ -113,8 +113,8 @@ export const EMPTY_COPY = {
   walletReady: {
     title: 'Wallet ready',
     body: 'A wallet record is on this account. Balances appear when network data is available. The record is not a signing key.',
-    actionLabel: 'Receive',
-    actionHref: '/receive',
+    actionLabel: 'View wallets',
+    actionHref: '/wallets',
   },
   account: {
     title: 'Account unavailable',

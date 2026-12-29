@@ -89,7 +89,7 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
     if (isSignedIn()) {
       setProfileLoading(true);
       void loadMe()
-        .then(setUser)
+        .then(() => setUser(isSignedIn() ? getCachedUser() : null))
         .finally(() => setProfileLoading(false));
     }
     const onAuthRefresh = () => {

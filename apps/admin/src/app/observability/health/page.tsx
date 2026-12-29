@@ -90,7 +90,7 @@ export default function AdminHealthPage(): ReactElement {
         onRetry={() => void load()}
         empty={false}
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <table className="data-table">
             <caption className="auvora-sr-only">Production service health</caption>
             <thead>

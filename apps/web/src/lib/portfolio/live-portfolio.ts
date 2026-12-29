@@ -114,14 +114,15 @@ export async function loadLivePortfolio(options?: {
             alias?: string | null;
             label?: string | null;
             chainBalance?: string | null;
-            ledgerBalance?: string | null;
+            lastSyncedAt?: string | null;
           }>;
           generatedAt?: string;
         };
         const wallets = engine.wallets ?? [];
         if (wallets.length) {
           const holdings = wallets.map((w, i) => {
-            const reading = interpretBalance(w.chainBalance ?? w.ledgerBalance);
+            // Ledger totals can default to zero when no on-chain read exists.
+            const reading = interpretBalance(w.chainBalance);
             const native = NETWORK_LABEL[String(w.assetChain)];
             const symbol = w.assetSymbol || native?.symbol || 'ASSET';
             const sameAsNative = native?.symbol === symbol;
@@ -149,10 +150,15 @@ export async function loadLivePortfolio(options?: {
             holdings,
             performance: [],
             message: anyConfirmed
-              ? 'Live chain balances from registered public wallets. Prices may still be unavailable.'
+              ? 'Last reported chain balances for registered wallets.'
               : 'Registered wallets were found, but their balances were not read.',
             generatedAt:
-              anyConfirmed && typeof engine.generatedAt === 'string' ? engine.generatedAt : null,
+              anyConfirmed &&
+              wallets.every((w) => w.lastSyncedAt && Number.isFinite(Date.parse(w.lastSyncedAt)))
+                ? new Date(
+                    Math.min(...wallets.map((w) => Date.parse(w.lastSyncedAt!))),
+                  ).toISOString()
+                : null,
           };
         }
       } catch {
@@ -193,7 +199,7 @@ export async function loadLivePortfolio(options?: {
       return {
         state: 'unavailable',
         holdings: [],
-        performance: DEMO_PERFORMANCE,
+        performance: [],
         message:
           'No registered public addresses. Add a watch or ownership-linked address for live balances.',
         generatedAt: null,

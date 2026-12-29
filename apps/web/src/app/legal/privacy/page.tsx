@@ -82,10 +82,8 @@ export default function PrivacyPolicyPage(): ReactElement {
       <section className="cx-panel">
         <h2>3. Identity Verification &amp; Compliance (First-Party Admin Review)</h2>
         <p>
-          To prevent financial fraud, terrorism financing, and comply with applicable anti-money
-          laundering (AML) and sanctions regulations, Auvora enforces transfer policies on
-          high-value transfers (e.g., identity verification required for transfers of $5,000 USD
-          equivalent or more, and administrative review for transfers of $10,000 USD or more).
+          Auvora may process identity and transaction information for fraud prevention, sanctions
+          screening and compliance reviews. Live transfers are disabled in this alpha.
         </p>
         <ul className="cx-list">
           <li>

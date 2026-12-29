@@ -257,7 +257,12 @@ export default function SimulationPage(): ReactElement {
               description="Production customers do not receive simulation balances unless explicitly classified."
             />
           ) : (
-            <div className="table-scroll">
+            <div
+              className="table-scroll"
+              role="region"
+              aria-label="Scrollable data table"
+              tabIndex={0}
+            >
               <table className="data-table">
                 <thead>
                   <tr>
@@ -345,7 +350,12 @@ export default function SimulationPage(): ReactElement {
                   description="Add or preset TEST balances to begin QA scenarios."
                 />
               ) : (
-                <div className="table-scroll">
+                <div
+                  className="table-scroll"
+                  role="region"
+                  aria-label="Scrollable data table"
+                  tabIndex={0}
+                >
                   <table className="data-table">
                     <thead>
                       <tr>
@@ -505,7 +515,12 @@ export default function SimulationPage(): ReactElement {
                   description="Use presets and account-level actions to create QA transaction history."
                 />
               ) : (
-                <div className="table-scroll">
+                <div
+                  className="table-scroll"
+                  role="region"
+                  aria-label="Scrollable data table"
+                  tabIndex={0}
+                >
                   <table className="data-table">
                     <thead>
                       <tr>

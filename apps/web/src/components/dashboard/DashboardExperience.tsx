@@ -1,17 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { AuvoraClientError } from '@auvora/sdk';
 import { isSignedIn } from '../../lib/auth/session';
 import { getStoredAccessToken } from '../../lib/api-client';
 import { useAccountHealth } from '../../lib/account/account-health';
 import { loadLiveActivity, type LiveActivityItem } from '../../lib/activity/live-activity';
 import { applyQuotes, formatUsd, portfolioTotals, type Holding } from '../../lib/dashboard-demo';
-import {
-  classifyHttpStatus,
-  issueCopy,
-  type DashboardIssue,
-} from '../../lib/dashboard/status-copy';
+import { issueCopy, type DashboardIssue } from '../../lib/dashboard/status-copy';
 import { dashboardWalletEmptyCopy } from '../../lib/dashboard/wallet-empty-copy';
 import {
   mergePricedHoldings,
@@ -19,16 +14,11 @@ import {
   type PublishedPortfolio,
 } from '../../lib/dashboard/publish-portfolio';
 import { fetchPricesWithFailover } from '../../lib/portfolio/price-failover';
-import { displayQuantity } from '../../lib/portfolio/balance-reading';
+import { displayFiat, displayQuantity } from '../../lib/portfolio/balance-reading';
 import { loadLivePortfolio } from '../../lib/portfolio/live-portfolio';
 import { PortfolioDashboard } from '../premium/PremiumViews';
-import {
-  ensurePublicSessionFromDeviceVault,
-  ensurePublicWalletsRegistered,
-  hasInitializedWebWallet,
-} from '../../lib/vault/wallet-public-session';
+import { hasInitializedWebWallet } from '../../lib/vault/wallet-public-session';
 import { getUserPrefs } from '../../lib/wallet-experience/user-prefs';
-import { web3Fetch } from '../../lib/web3/api';
 import '../../app/wallet-dashboard.css';
 
 function formatUpdated(iso: string | null): string | null {
@@ -54,11 +44,7 @@ export function DashboardExperience(): ReactElement {
   const [hideBalances, setHideBalances] = useState(false);
   const [currency, setCurrency] = useState('USD');
   const [sessionEpoch, setSessionEpoch] = useState(0);
-  const [sessions, setSessions] = useState<{ active: number; pending: number; live: boolean }>({
-    active: 0,
-    pending: 0,
-    live: false,
-  });
+
   const [signedIn, setSignedIn] = useState(false);
   const [walletReady, setWalletReady] = useState(false);
 
@@ -70,23 +56,17 @@ export function DashboardExperience(): ReactElement {
     }
     setCurrency(getUserPrefs().currency);
     setSignedIn(isSignedIn());
-    try {
-      const session = ensurePublicSessionFromDeviceVault();
-      setWalletReady(Boolean(session?.ethereumAddress) || hasInitializedWebWallet());
-      if (session && !session.registered) {
-        void ensurePublicWalletsRegistered(session).then((next) => {
-          setWalletReady(Boolean(next?.ethereumAddress) || hasInitializedWebWallet());
-        });
-      }
-    } catch {
-      setWalletReady(hasInitializedWebWallet());
-    }
+    setWalletReady(hasInitializedWebWallet());
   }, []);
 
   useEffect(() => {
     const onAuth = () => {
       setHoldings([]);
       setPublished(null);
+      setHint('');
+      setActivityNote('');
+      setIssues([]);
+      setWalletReady(false);
       setActivity([]);
       setReady(false);
       setSignedIn(isSignedIn());
@@ -150,7 +130,7 @@ export function DashboardExperience(): ReactElement {
 
       setHoldings(snapshot.holdings);
       setPublished(snapshot);
-      setHint(portfolio.message);
+      setHint(snapshot.state === 'unavailable' ? 'Balances unavailable.' : '');
       setIssues([...nextIssues]);
       setWalletReady(hasInitializedWebWallet());
       setReady(true);
@@ -158,7 +138,7 @@ export function DashboardExperience(): ReactElement {
       const activityResult = await loadLiveActivity();
       if (stillCurrent() && signedInNow && activityResult.state !== 'demo') {
         setActivity(activityResult.items);
-        setActivityNote(activityResult.message);
+        setActivityNote(activityResult.state === 'unavailable' ? 'Activity unavailable.' : '');
       }
 
       if (snapshot.holdings.length === 0 || snapshot.state === 'demo') {
@@ -193,7 +173,7 @@ export function DashboardExperience(): ReactElement {
           if (!prices.live && merged?.some((holding) => holding.balance > 0)) {
             nextIssues.push('market');
           }
-          setHint(portfolio.message + (prices.sourceLabel ? ` · ${prices.sourceLabel}` : ''));
+          setHint(prices.live ? `Prices · ${prices.sourceLabel}` : prices.sourceLabel);
           setIssues([...nextIssues]);
         } catch {
           if (stillCurrent()) {
@@ -201,26 +181,6 @@ export function DashboardExperience(): ReactElement {
             setIssues([...nextIssues]);
           }
         }
-      }
-
-      if (!signedInNow) return;
-      try {
-        const summary = await web3Fetch<{ activeSessions?: number; pendingRequests?: number }>(
-          '/api/v1/connections/dapps/sessions/summary',
-        );
-        if (stillCurrent()) {
-          setSessions({
-            active: Number(summary.activeSessions ?? 0),
-            pending: Number(summary.pendingRequests ?? 0),
-            live: true,
-          });
-        }
-      } catch (err) {
-        const status = err instanceof AuvoraClientError ? err.status : undefined;
-        const classified = classifyHttpStatus(status);
-        if (classified && !nextIssues.includes(classified)) nextIssues.push(classified);
-        else if (!nextIssues.includes('backend')) nextIssues.push('backend');
-        if (stillCurrent()) setIssues([...nextIssues]);
       }
     })();
     return () => {
@@ -254,17 +214,12 @@ export function DashboardExperience(): ReactElement {
     view?.valuation === 'partial'
       ? 'Portfolio value is incomplete because some assets have no price.'
       : '',
-    view?.valuation === 'none' && view.state === 'live'
-      ? 'Quantities are shown. A complete dollar total is not available.'
-      : '',
+    view?.valuation === 'none' && view.state === 'live' ? 'Total unavailable.' : '',
     currencyNote,
     activityNote,
-    issues.map((issue) => issueCopy(issue).body).join(' '),
-    health.level === 'degraded' ? health.message : '',
-    sessions.live
-      ? `Connected sessions: ${sessions.active}. Pending requests: ${sessions.pending}.`
-      : '',
-    viewMode === 'empty' || viewMode === 'unavailable' ? emptyGuide.body : '',
+    issues.length && !hint ? issueCopy(issues[0]!).body : '',
+    health.level === 'degraded' && !issues.length ? health.message : '',
+    viewMode === 'empty' ? emptyGuide.body : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -284,10 +239,7 @@ export function DashboardExperience(): ReactElement {
           symbol: holding.symbol,
           network: holding.network,
           quantity: displayQuantity(holding),
-          value:
-            holding.balanceState === 'unavailable' || !(holding.valueUsd > 0)
-              ? '—'
-              : formatUsd(holding.valueUsd),
+          value: displayFiat({ ...holding, format: formatUsd }),
           href: `/assets/${encodeURIComponent(holding.id)}`,
         })),
         activity: activity.map((item) => ({
@@ -302,8 +254,6 @@ export function DashboardExperience(): ReactElement {
         walletLabel:
           holdings[0]?.walletLabel ?? (walletReady ? 'Wallet on this device' : emptyGuide.title),
         walletDescription: signedIn ? 'Signing in does not unlock wallet keys.' : emptyGuide.body,
-        sendHref: signedIn ? '/send' : undefined,
-        receiveHref: signedIn ? '/receive' : undefined,
         manageHref: emptyGuide.actionHref,
         hideBalances,
         hideControl: (

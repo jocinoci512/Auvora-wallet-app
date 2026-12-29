@@ -406,8 +406,8 @@ export function MarketingHome() {
             <span>Your freedom.</span>
           </h1>
           <p className="lede">
-            Auvora brings your digital assets into one clear experience — designed around control,
-            transparency and confident decisions.
+            Auvora is a self-custody wallet for Android. Use the web companion to follow public
+            addresses, explore markets and manage your account.
           </p>
           <div className="actions">
             <a className="btn primary" href="/wallets/onboarding">
@@ -418,7 +418,8 @@ export function MarketingHome() {
             </a>
           </div>
           <p className="fine muted">
-            Early access · Live transactions are subject to release availability.
+            Private alpha · No deposits or live transfers. The browser never creates keys or signs
+            transactions.
           </p>
         </div>
         <div className="preview-card">
@@ -441,7 +442,7 @@ export function MarketingHome() {
         <div className="wrap">
           <div>
             <strong>Initial network scope</strong>
-            <p className="fine muted">Availability varies by release.</p>
+            <p className="fine muted">Under evaluation for Android.</p>
           </div>
           <div className="networks">
             {(
@@ -727,7 +728,7 @@ export function PortfolioDashboard({ model: m }: { model: DashboardModel }) {
           <p className="fine muted">
             {demo
               ? 'Example actions are disabled in this preview.'
-              : 'Transfer availability depends on your wallet and release.'}
+              : 'Sending and receiving are disabled in this private alpha.'}
           </p>
         </div>
         <div className="card">

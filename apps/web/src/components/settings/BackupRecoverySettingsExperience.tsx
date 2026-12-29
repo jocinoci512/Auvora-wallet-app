@@ -10,20 +10,17 @@ import { PlatformShell } from '../platform/PlatformShell';
 import { SettingsSectionNav } from './SettingsSectionNav';
 
 export function BackupRecoverySettingsExperience(): ReactElement {
-  const [prefs, setPrefs] = useState<BackupPrefs>(() => getBackupPrefs());
   const { toast, showToast } = useTimedToast(1600);
 
   const [reminderOn, setReminderOn] = useState(true);
 
   useEffect(() => {
     const b = getBackupPrefs();
-    setPrefs(b);
     setReminderOn(b.reminderEnabled || getSecurityPrefs().backupReminderEnabled);
   }, []);
 
   function patch(next: Partial<BackupPrefs>): void {
-    const saved = setBackupPrefs(next);
-    setPrefs(saved);
+    setBackupPrefs(next);
     if (typeof next.reminderEnabled === 'boolean') {
       setReminderOn(next.reminderEnabled);
       setSecurityPrefs({ backupReminderEnabled: next.reminderEnabled });
@@ -34,8 +31,8 @@ export function BackupRecoverySettingsExperience(): ReactElement {
   return (
     <PlatformShell
       title="Backup & recovery"
-      subtitle="See whether your recovery phrase is verified, and practice recovery safely."
-      reassure="Your phrase never leaves this device. Practice recovery before you need it."
+      subtitle="Practice with sample words only."
+      reassure="Never enter a real recovery phrase in a browser."
       backHref="/settings"
       backLabel="Settings"
       nav={<SettingsSectionNav current="/settings/backup" />}
@@ -56,21 +53,14 @@ export function BackupRecoverySettingsExperience(): ReactElement {
         <div className="cx-row">
           <div>
             <strong>Verification</strong>
-            <p className="cx-meta">
-              {prefs.phraseVerified
-                ? `Verified ${prefs.lastVerifiedAt ? new Date(prefs.lastVerifiedAt).toLocaleString() : ''}`
-                : 'Not verified — complete recovery rehearsal to raise your security score'}
-            </p>
+            <p className="cx-meta">Real backups cannot be verified on the web.</p>
           </div>
-          <StatusBadge
-            status={prefs.phraseVerified ? 'active' : 'pending'}
-            label={prefs.phraseVerified ? 'Verified' : 'Action needed'}
-          />
+          <StatusBadge status="pending" label="Practice only" />
         </div>
         <div className="cx-row">
           <div>
             <strong>Backup reminders</strong>
-            <p className="cx-meta">Periodic nudges until verification is complete.</p>
+            <p className="cx-meta">Save a reminder preference on this device.</p>
           </div>
           <Switch
             checked={reminderOn}
@@ -80,14 +70,11 @@ export function BackupRecoverySettingsExperience(): ReactElement {
         </div>
         <div className="cx-warn" style={{ marginTop: '0.75rem' }}>
           <strong>How verification works</strong>
-          <p>
-            Complete the recovery rehearsal. Verification is recorded only after you finish that
-            guided flow — not from a one-tap shortcut.
-          </p>
+          <p>Practice does not create a backup or verify access to a wallet.</p>
         </div>
         <div className="cx-platform__actions">
           <Link href="/wallets/recovery" className="cx-btn cx-btn--primary">
-            {prefs.phraseVerified ? 'Practice again' : 'Start recovery rehearsal'}
+            Start recovery rehearsal
           </Link>
         </div>
       </section>
@@ -103,10 +90,7 @@ export function BackupRecoverySettingsExperience(): ReactElement {
         </div>
         <div className="cx-warn" style={{ marginTop: '0.75rem' }}>
           <strong>If you lose this device</strong>
-          <p>
-            Use Import / Restore with your phrase. Check spelling and word order carefully —
-            incorrect phrases unlock empty wallets.
-          </p>
+          <p>Use only a trusted wallet app for recovery. Never send recovery words to support.</p>
         </div>
       </section>
     </PlatformShell>

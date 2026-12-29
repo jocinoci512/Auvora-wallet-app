@@ -52,8 +52,8 @@ export function robotsPolicy(approvedPublicLaunch: boolean) {
     : { rules: { userAgent: '*', disallow: '/' } };
 }
 export const HOME_META = {
-  title: 'Auvora Wallet — Self-custody crypto wallet',
+  title: 'Auvora Wallet | Android self-custody and web companion',
   description:
-    'Explore Auvora Wallet, a self-custody digital asset experience designed around clarity, control and informed transaction decisions.',
+    'Explore the Auvora Android self-custody wallet and its web companion for tracking public addresses and markets. Private alpha. Deposits and transfers are disabled.',
   canonical: SITE_ORIGIN,
 };

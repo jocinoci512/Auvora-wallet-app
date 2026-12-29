@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'What self-custody means',
-  description:
-    'A plain explanation of self-custody: you hold the keys, Auvora does not take custody of your assets, and a recovery phrase is not an account password.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/learn/self-custody' },
-};
+export const metadata = publicMetadata(
+  'What self-custody means',
+  'A plain explanation of self-custody: you hold the keys, Auvora does not take custody of your assets, and a recovery phrase is not an account password.',
+  'https://auvorawallet.com/learn/self-custody',
+);
 
 export default function SelfCustodyArticle(): ReactElement {
   return (

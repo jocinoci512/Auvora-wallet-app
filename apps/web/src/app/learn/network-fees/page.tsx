@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'How cryptocurrency network fees work',
-  description:
-    'Network fees pay the blockchain that processes a transfer. They are not an Auvora commission, and an estimate can change before you sign.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/learn/network-fees' },
-};
+export const metadata = publicMetadata(
+  'How cryptocurrency network fees work',
+  'Network fees pay the blockchain that processes a transfer. They are not an Auvora commission, and an estimate can change before you sign.',
+  'https://auvorawallet.com/learn/network-fees',
+);
 
 export default function NetworkFeesArticle(): ReactElement {
   return (

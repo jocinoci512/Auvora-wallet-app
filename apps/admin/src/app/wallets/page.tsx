@@ -118,7 +118,7 @@ export default function AdminWalletsPage(): ReactElement {
         emptyTitle="No wallets match"
         emptyDescription="Try clearing filters or a different owner ID."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <table className="data-table">
             <caption className="auvora-sr-only">Wallet metadata</caption>
             <thead>

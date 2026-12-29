@@ -70,6 +70,7 @@ function createService(overrides: Record<string, unknown> = {}) {
       userId: 'admin-1',
       surface: 'admin',
       revokedAt: null,
+      mfaSatisfiedAt: now,
       expiresAt: new Date(now.getTime() + 60_000),
       stepUpExpiresAt: null,
     }),
@@ -181,23 +182,12 @@ const loginInput = {
 describe('AdminAuthService', () => {
   it('1. admin portal staff roles may sign in; end users are denied at the portal gate', async () => {
     const { service, users } = createService();
-    const portalCases: Array<{
-      role: string;
-      expected: 'mfa_enrollment_required' | 'authenticated';
-    }> = [
-      { role: 'super_admin', expected: 'mfa_enrollment_required' },
-      { role: 'admin', expected: 'mfa_enrollment_required' },
-      { role: 'security_analyst', expected: 'mfa_enrollment_required' },
-      { role: 'support', expected: 'authenticated' },
-      { role: 'read_only', expected: 'authenticated' },
-    ];
-
-    for (const { role, expected } of portalCases) {
+    for (const role of ['super_admin', 'admin', 'security_analyst', 'support', 'read_only']) {
       const user = adminUser({ roles: [role], mfaEnabled: false });
       users.findByEmail.mockResolvedValue(user);
       users.findById.mockResolvedValue(user);
       const result = await service.login(loginInput, { ipAddress: '127.0.0.1' });
-      expect(result.status).toBe(expected);
+      expect(result.status).toBe('mfa_enrollment_required');
     }
 
     users.findByEmail.mockResolvedValue(adminUser({ roles: ['user'] }));
@@ -358,6 +348,20 @@ describe('AdminAuthService', () => {
     await service.logout('admin-1', 'sess-1', {});
     expect(sessions.revoke).toHaveBeenCalledWith('sess-1');
     expect(audit.create).toHaveBeenCalledWith(expect.objectContaining({ action: 'ADMIN_LOGOUT' }));
+  });
+
+  it('revokes legacy sessions without confirmed MFA on session lookup and refresh', async () => {
+    const { service, users, sessions } = createService({
+      refreshTokens: {
+        findByHash: jest
+          .fn()
+          .mockResolvedValue({ id: 'rt-1', sessionId: 'sess-1', userId: 'admin-1' }),
+      },
+    });
+    users.findById.mockResolvedValue(adminUser({ roles: ['read_only'], mfaEnabled: false }));
+    await expect(service.getSession('admin-1', 'sess-1')).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(service.refresh('synthetic', {})).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(sessions.revoke).toHaveBeenCalledTimes(2);
   });
 
   it('15. expired/revoked session is denied', async () => {

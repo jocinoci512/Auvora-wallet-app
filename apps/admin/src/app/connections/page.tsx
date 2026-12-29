@@ -110,7 +110,7 @@ export default function AdminConnectionsPage(): ReactElement {
         emptyTitle="No connections"
         emptyDescription="No external wallet connections have been recorded."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <table className="data-table">
             <caption className="auvora-sr-only">External connections</caption>
             <thead>

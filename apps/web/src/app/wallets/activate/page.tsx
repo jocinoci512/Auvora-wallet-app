@@ -1,6 +1,5 @@
-import type { ReactElement } from 'react';
-import { ActivateDeviceExperience } from '../../../components/wallet/ActivateDeviceExperience';
+import { redirect } from 'next/navigation';
 
-export default function ActivateDevicePage(): ReactElement {
-  return <ActivateDeviceExperience />;
+export default function WalletSafetyPage(): never {
+  redirect('/learn/recovery-phrase');
 }

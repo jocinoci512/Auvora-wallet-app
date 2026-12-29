@@ -11,7 +11,7 @@ import { adminRefresh, adminSession, type AdminOperator } from '../lib/admin-ses
 export function AuthGate({ children }: { children: ReactNode }): ReactElement {
   const pathname = usePathname() || '/';
   const router = useRouter();
-  const [ready, setReady] = useState(isAdminPublicPath(pathname));
+  const [verifiedPath, setVerifiedPath] = useState<string | null>(null);
   const [identity, setIdentity] = useState<{
     operator: AdminOperator;
     sessionId: string;
@@ -20,9 +20,11 @@ export function AuthGate({ children }: { children: ReactNode }): ReactElement {
 
   useEffect(() => {
     if (isAdminPublicPath(pathname)) {
-      setReady(true);
+      setVerifiedPath(null);
+      setIdentity(null);
       return;
     }
+    setVerifiedPath(null);
     let cancelled = false;
     void (async () => {
       try {
@@ -33,12 +35,18 @@ export function AuthGate({ children }: { children: ReactNode }): ReactElement {
             return;
           }
           setIdentity(session);
-          setReady(true);
+          setVerifiedPath(pathname);
         }
       } catch (error) {
         const status = (error as { status?: number }).status;
+        if (cancelled) return;
+        if (status !== 401) {
+          router.replace(status === 403 ? '/forbidden' : '/login');
+          return;
+        }
         try {
           await adminRefresh();
+          if (cancelled) return;
           const session = await adminSession();
           if (!cancelled) {
             if (!canEnterAdminControlPlane(session.operator)) {
@@ -46,17 +54,13 @@ export function AuthGate({ children }: { children: ReactNode }): ReactElement {
               return;
             }
             setIdentity(session);
-            setReady(true);
+            setVerifiedPath(pathname);
           }
           return;
         } catch {
           /* fall through */
         }
         if (cancelled) return;
-        if (status === 403) {
-          router.replace('/forbidden');
-          return;
-        }
         router.replace('/login');
       }
     })();
@@ -65,7 +69,7 @@ export function AuthGate({ children }: { children: ReactNode }): ReactElement {
     };
   }, [pathname, router]);
 
-  if (!ready && !isAdminPublicPath(pathname)) {
+  if (verifiedPath !== pathname && !isAdminPublicPath(pathname)) {
     return (
       <div className="admin-auth-loading" role="status">
         <Loader />

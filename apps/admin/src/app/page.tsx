@@ -314,10 +314,9 @@ export default function HomePage(): ReactElement {
           <p>Administrators never receive user keys and never sign transfers on a user’s behalf.</p>
         </article>
         <article className="admin-posture__item">
-          <strong>$10,000 review threshold</strong>
+          <strong>Transaction review</strong>
           <p>
-            Real Auvora transfers at or above this USD equivalent wait for review before device
-            signing.
+            Review flagged requests under the configured policy. Live transfers remain disabled.
           </p>
         </article>
         <article className="admin-posture__item">

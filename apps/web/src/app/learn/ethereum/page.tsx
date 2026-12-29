@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Ethereum in a self-custody wallet',
-  description:
-    'An Ethereum address is not a Bitcoin address. Auvora can show a balance for an address you register. A failed reading stays unavailable.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/learn/ethereum' },
-};
+export const metadata = publicMetadata(
+  'Ethereum in a self-custody wallet',
+  'An Ethereum address is not a Bitcoin address. Auvora can show a balance for an address you register. A failed reading stays unavailable.',
+  'https://auvorawallet.com/learn/ethereum',
+);
 
 export default function EthereumArticle(): ReactElement {
   return (

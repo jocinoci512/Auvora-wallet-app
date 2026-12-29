@@ -63,7 +63,7 @@ export default function AdminCapacityPage(): ReactElement {
         emptyTitle="No capacity samples"
         emptyDescription="Telemetry has not published capacity rows yet."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <table className="data-table">
             <caption className="auvora-sr-only">Capacity by service</caption>
             <thead>

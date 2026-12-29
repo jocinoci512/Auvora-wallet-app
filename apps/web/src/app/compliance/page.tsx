@@ -198,10 +198,8 @@ export default function CompliancePage(): ReactElement {
             </p>
           ) : null}
           <p style={{ fontSize: '0.9rem', color: '#555' }}>
-            Transfers under $5,000 do not require KYC. Transfers of $5,000 to $9,999.99 require
-            verified identity. Transfers of $10,000 or more require verified identity and an
-            administrative review. Nothing is ever signed or broadcast without your explicit
-            on-device authorization.
+            Live transfers are disabled. Identity and review requirements depend on the service and
+            applicable policy.
           </p>
         </section>
       ) : null}

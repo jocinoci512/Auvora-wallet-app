@@ -88,7 +88,7 @@ const PROOF = [
   { label: 'Non-custodial', detail: 'You hold the keys' },
   { label: 'On-device storage', detail: 'Keys never leave your device' },
   { label: 'Clear confirmations', detail: 'Review every action in plain language' },
-  { label: 'Multi-chain', detail: 'Six networks, one self-custody wallet' },
+  { label: 'Multi-chain', detail: 'Android wallet and web companion' },
   { label: 'Cross-device account', detail: 'Sync identity — never seed phrases' },
 ];
 
@@ -144,8 +144,8 @@ const FAQS = [
     a: 'Never. Do not enter a real recovery phrase into the web companion. Encrypted cross-device wallet-secret sync is a separate security milestone.',
   },
   {
-    q: 'What happens if I send $10,000 or more?',
-    a: 'Transfers at or above $10,000 USD equivalent are held for Auvora review before your device can sign. Administrators never receive your keys and never sign for you.',
+    q: 'Can I transfer funds in this alpha?',
+    a: 'No. Deposits and live transfers are disabled. The web companion cannot sign transactions.',
   },
   {
     q: 'Does Auvora work on mobile and desktop?',

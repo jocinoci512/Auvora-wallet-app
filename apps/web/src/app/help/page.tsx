@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Help',
-  description:
-    'Help for an Auvora account: verification email, password reset, wallet records, and what support will never ask you to share.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/help' },
-};
+export const metadata = publicMetadata(
+  'Help',
+  'Help for an Auvora account: verification email, password reset, wallet records, and what support will never ask you to share.',
+  'https://auvorawallet.com/help',
+);
 
 export default function HelpPage(): ReactElement {
   return (
@@ -34,7 +32,7 @@ export default function HelpPage(): ReactElement {
         <h2>Wallet records</h2>
         <p>
           Saving a wallet record stores a name and a network on the account. It does not create a
-          key. Do not send funds until the device wallet shows the address you intend to use.
+          key. Do not send funds during the private alpha.
         </p>
         <h2>What support will not ask for</h2>
         <p>

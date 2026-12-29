@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { DonutChart } from '../charts/Charts';
 import { CountUp } from '../charts/CountUp';
 import {
@@ -14,8 +14,10 @@ import {
   type PerformancePoint,
 } from '../../lib/dashboard-demo';
 import { buildPortfolioInsights, computePortfolioHealthScore } from '../../lib/insights/demo';
-import { OFFLINE_CACHE_NS, readOfflineCache, writeOfflineCache } from '../../lib/offline/cache';
+import { getStoredAccessToken } from '../../lib/api-client';
+import { getCachedUser } from '../../lib/auth/session';
 import { useOnlineStatus } from '../../lib/offline/online-status';
+import { formatQuote } from '../../lib/market-format';
 import { displayFiat, displayQuantity } from '../../lib/portfolio/balance-reading';
 import { loadLivePortfolio, type PortfolioDataState } from '../../lib/portfolio/live-portfolio';
 import { fetchPricesWithFailover } from '../../lib/portfolio/price-failover';
@@ -37,7 +39,7 @@ type PortfolioCachePayload = {
 };
 
 export function PortfolioExperience(): ReactElement {
-  const { online, since } = useOnlineStatus();
+  const { online } = useOnlineStatus();
   const [query, setQuery] = useState('');
   const [network, setNetwork] = useState('all');
   const [sort, setSort] = useState<SortKey>('value');
@@ -53,16 +55,25 @@ export function PortfolioExperience(): ReactElement {
   const [factors, setFactors] = useState(() => computePortfolioHealthScore([]).factors);
   const [insights, setInsights] = useState(() => buildPortfolioInsights([]).slice(0, 3));
 
+  const sequence = useRef(0);
+  const invalidate = useCallback(() => {
+    sequence.current += 1;
+  }, []);
   const hydrate = useCallback(
     async (preferLive: boolean) => {
       setLoading(true);
-      const cached = readOfflineCache<PortfolioCachePayload>(
-        OFFLINE_CACHE_NS.portfolio,
-        'holdings',
-        {
-          allowStale: true,
-        },
-      );
+      const token = getStoredAccessToken();
+      const owner = token && getCachedUser()?.id;
+      const request = ++sequence.current;
+      const current = () => request === sequence.current && token === getStoredAccessToken();
+      let cached: { savedAt: number; data: PortfolioCachePayload } | null = null;
+      try {
+        const snapshot = JSON.parse(sessionStorage.getItem('auvora_portfolio_snapshot') || 'null');
+        if (owner && snapshot?.owner === owner && Date.now() - snapshot.savedAt < 43200000)
+          cached = snapshot;
+      } catch {
+        /* Storage may be unavailable. */
+      }
       if (!preferLive && cached?.data?.holdings?.length) {
         setHoldings(cached.data.holdings);
         setPricesKnown(
@@ -78,7 +89,6 @@ export function PortfolioExperience(): ReactElement {
         setCacheAgeLabel(ageMin < 1 ? 'Cached just now' : `Cached ${ageMin}m ago`);
         setDataMessage('Showing cached holdings while refreshing.');
         setLoading(false);
-        return;
       }
       if (!online) {
         if (cached?.data?.holdings?.length) {
@@ -103,13 +113,22 @@ export function PortfolioExperience(): ReactElement {
       }
 
       const live = await loadLivePortfolio();
+      if (!current()) return;
       let rows = live.holdings.length ? live.holdings : live.state === 'demo' ? DEMO_HOLDINGS : [];
+      let provenance = '';
       let priced = live.state === 'demo';
-      if (rows.length && live.state !== 'demo') {
+      if (
+        live.state === 'live' &&
+        rows.length &&
+        rows.every((h) => h.balanceState === 'confirmed' && h.balance === 0)
+      ) {
+        priced = true;
+      } else if (rows.length && live.state !== 'demo') {
         try {
           const prices = await fetchPricesWithFailover(
             rows.map((holding) => holding.symbol.toLowerCase()),
           );
+          provenance = prices.sourceLabel;
           if (prices.quotes.length) {
             rows = applyQuotes(rows, prices.quotes);
             priced = rows.every(
@@ -122,28 +141,34 @@ export function PortfolioExperience(): ReactElement {
           priced = false;
         }
       } else if (!rows.length) {
-        priced = live.state === 'live';
+        priced = false;
       }
+      if (!current()) return;
       setDataState(live.state);
       setDataMessage(
         live.state === 'live' && !priced
           ? 'Balances loaded, but a dollar value is unavailable. The total is not shown as zero.'
-          : live.message,
+          : [live.message, provenance].filter(Boolean).join(' · '),
       );
       setPricesKnown(priced);
       setHoldings(rows);
       setFromCache(false);
       setCacheAgeLabel(null);
-      if (live.state === 'live' && priced) {
-        writeOfflineCache(
-          OFFLINE_CACHE_NS.portfolio,
-          'holdings',
-          {
-            holdings: rows.filter((holding) => holding.balanceState !== 'unavailable'),
-            performance: [],
-          },
-          1000 * 60 * 60 * 12,
-        );
+      if (owner && live.state === 'live' && !priced)
+        sessionStorage.removeItem('auvora_portfolio_snapshot');
+      if (owner && live.state === 'live' && priced) {
+        try {
+          sessionStorage.setItem(
+            'auvora_portfolio_snapshot',
+            JSON.stringify({
+              owner,
+              savedAt: Date.now(),
+              data: { holdings: rows, performance: [] },
+            }),
+          );
+        } catch {
+          /* Keep the live view when storage is disabled. */
+        }
       }
       if (live.holdings[0]?.id) setOpenId(live.holdings[0].id);
       setLoading(false);
@@ -152,14 +177,20 @@ export function PortfolioExperience(): ReactElement {
   );
 
   useEffect(() => {
+    const reload = () => {
+      setHoldings([]);
+      setPricesKnown(false);
+      setFromCache(false);
+      setOpenId(null);
+      void hydrate(true);
+    };
     void hydrate(false);
-    if (online) void hydrate(true);
-  }, [hydrate, online]);
-
-  useEffect(() => {
-    if (!online || !since) return;
-    void hydrate(true);
-  }, [online, since, hydrate]);
+    window.addEventListener('auvora-auth-user-updated', reload);
+    return () => {
+      invalidate();
+      window.removeEventListener('auvora-auth-user-updated', reload);
+    };
+  }, [hydrate, invalidate]);
 
   useEffect(() => {
     const health = computePortfolioHealthScore(holdings);
@@ -195,13 +226,16 @@ export function PortfolioExperience(): ReactElement {
   }, [holdings, query, network, sort]);
 
   const figuresKnown =
+    holdings.length > 0 &&
     !loading &&
     pricesKnown &&
     (dataState === 'live' || dataState === 'cached' || dataState === 'demo');
-  const source = filtered.length ? filtered : holdings;
+  const source = holdings;
+  const demo = dataState === 'demo';
+  const basisKnown = figuresKnown && holdings.every((h) => (h.costBasisUsd ?? 0) > 0);
   const totals = portfolioTotals(source);
   const slices = source.map((h, i) => ({
-    label: h.symbol,
+    label: h.symbol + ' · ' + h.network,
     value: h.valueUsd,
     color: COLORS[i % COLORS.length]!,
   }));
@@ -216,8 +250,8 @@ export function PortfolioExperience(): ReactElement {
   return (
     <PlatformShell
       title="Smart Portfolio"
-      subtitle="Allocation, performance, and health — calm numbers you can act on."
-      reassure="Blockchain balances are authoritative. Insights educate; they never trade for you."
+      subtitle="Balances and allocations by network."
+      reassure="Prices are estimates. A wallet record does not enable deposits."
       backHref="/dashboard"
       backLabel="Wallet"
       actions={
@@ -265,7 +299,7 @@ export function PortfolioExperience(): ReactElement {
           )}
         </p>
         <p className="cx-meta">
-          {figuresKnown ? (
+          {basisKnown ? (
             <>
               Unrealized P/L (estimate){' '}
               <strong>
@@ -275,7 +309,7 @@ export function PortfolioExperience(): ReactElement {
               Realized gains are not calculated on this page.
             </>
           ) : (
-            'Performance is unavailable until balances load. This is not a confirmed zero.'
+            'Performance requires confirmed valuations and cost basis.'
           )}
         </p>
         <div className="cx-kpi">
@@ -287,92 +321,102 @@ export function PortfolioExperience(): ReactElement {
             <span>Networks</span>
             <strong>{figuresKnown ? totals.networks : '—'}</strong>
           </div>
-          <div className="cx-kpi__card">
-            <span>24h</span>
-            <strong>{figuresKnown ? formatPct(totals.dayPct) : '—'}</strong>
-          </div>
-          <div className="cx-kpi__card">
-            <span>Best 24h</span>
-            <strong>
-              {best?.symbol} {best ? formatPct(best.change24hPct) : '—'}
-            </strong>
-          </div>
-          <div className="cx-kpi__card">
-            <span>Worst 24h</span>
-            <strong>
-              {worst?.symbol} {worst ? formatPct(worst.change24hPct) : '—'}
-            </strong>
-          </div>
+          {demo && (
+            <>
+              <div className="cx-kpi__card">
+                <span>24h</span>
+                <strong>{figuresKnown ? formatPct(totals.dayPct) : '—'}</strong>
+              </div>
+              <div className="cx-kpi__card">
+                <span>Best 24h</span>
+                <strong>
+                  {best?.symbol} {best ? formatPct(best.change24hPct) : '—'}
+                </strong>
+              </div>
+              <div className="cx-kpi__card">
+                <span>Worst 24h</span>
+                <strong>
+                  {worst?.symbol} {worst ? formatPct(worst.change24hPct) : '—'}
+                </strong>
+              </div>
+            </>
+          )}
         </div>
       </section>
 
-      <section className="cx-panel">
-        <h2>Portfolio health</h2>
-        <div className="cx-score-row">
-          <div
-            className="cx-score-ring"
-            style={{ ['--cx-score' as string]: score }}
-            aria-label={
-              figuresKnown ? `Portfolio health ${score} percent` : 'Portfolio health unavailable'
-            }
-          >
-            <strong>{figuresKnown ? score : '—'}</strong>
-          </div>
-          <div className="cx-score-copy">
-            <p className="cx-meta">
-              Diversification, security, recovery, and permissions — recommendations encourage,
-              never shame.
-            </p>
-            <ul className="cx-list">
-              {factors
-                .filter((f) => !f.ok)
-                .slice(0, 3)
-                .map((f) => (
-                  <li key={f.id}>
+      {demo && (
+        <>
+          <section className="cx-panel">
+            <h2>Illustrative portfolio health</h2>
+            <div className="cx-score-row">
+              <div
+                className="cx-score-ring"
+                style={{ ['--cx-score' as string]: score }}
+                aria-label={
+                  figuresKnown
+                    ? `Portfolio health ${score} percent`
+                    : 'Portfolio health unavailable'
+                }
+              >
+                <strong>{figuresKnown ? score : '—'}</strong>
+              </div>
+              <div className="cx-score-copy">
+                <p className="cx-meta">
+                  Diversification, security, recovery, and permissions — recommendations encourage,
+                  never shame.
+                </p>
+                <ul className="cx-list">
+                  {factors
+                    .filter((f) => !f.ok)
+                    .slice(0, 3)
+                    .map((f) => (
+                      <li key={f.id}>
+                        <div>
+                          <strong>{f.label}</strong>
+                          <p className="cx-meta">{f.why}</p>
+                        </div>
+                        <Link href={f.href} className="cx-btn cx-btn--ghost">
+                          {f.action}
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+                {!factors.some((f) => !f.ok) ? (
+                  <p className="cx-meta">Looking healthy — keep reviewing permissions over time.</p>
+                ) : null}
+              </div>
+            </div>
+          </section>
+
+          <section className="cx-panel">
+            <h2>Insight highlights</h2>
+            {insights.length ? (
+              <ul className="cx-list">
+                {insights.map((i) => (
+                  <li key={i.id}>
                     <div>
-                      <strong>{f.label}</strong>
-                      <p className="cx-meta">{f.why}</p>
+                      <strong>{i.title}</strong>
+                      <p className="cx-meta">{i.detail}</p>
                     </div>
-                    <Link href={f.href} className="cx-btn cx-btn--ghost">
-                      {f.action}
-                    </Link>
+                    {i.href ? (
+                      <Link href={i.href} className="cx-btn cx-btn--ghost">
+                        Open
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
-            </ul>
-            {!factors.some((f) => !f.ok) ? (
-              <p className="cx-meta">Looking healthy — keep reviewing permissions over time.</p>
-            ) : null}
-          </div>
-        </div>
-      </section>
-
-      <section className="cx-panel">
-        <h2>Insight highlights</h2>
-        {insights.length ? (
-          <ul className="cx-list">
-            {insights.map((i) => (
-              <li key={i.id}>
-                <div>
-                  <strong>{i.title}</strong>
-                  <p className="cx-meta">{i.detail}</p>
-                </div>
-                {i.href ? (
-                  <Link href={i.href} className="cx-btn cx-btn--ghost">
-                    Open
-                  </Link>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="cx-meta">
-            No observations yet. Highlights appear only from holdings loaded for this account.
-          </p>
-        )}
-        <Link href="/insights" className="cx-link">
-          All insights
-        </Link>
-      </section>
+              </ul>
+            ) : (
+              <p className="cx-meta">
+                No observations yet. Highlights appear only from holdings loaded for this account.
+              </p>
+            )}
+            <Link href="/insights" className="cx-link">
+              All insights
+            </Link>
+          </section>
+        </>
+      )}
 
       <div className="dash-grid" style={{ marginBottom: '1rem' }}>
         <section className="dash-card dash-span-8" aria-labelledby="pf-perf">
@@ -391,17 +435,21 @@ export function PortfolioExperience(): ReactElement {
               Token allocation
             </h2>
           </div>
-          <div className="dash-alloc">
-            <DonutChart slices={slices} size={140} centerLabel="Mix" centerSub="By value" />
-            <ul className="dash-legend">
-              {slices.map((s) => (
-                <li key={s.label}>
-                  <span className="dash-dot" style={{ background: s.color }} aria-hidden />
-                  {s.label}
-                </li>
-              ))}
-            </ul>
-          </div>
+          {figuresKnown && totals.total > 0 ? (
+            <div className="dash-alloc">
+              <DonutChart slices={slices} size={140} centerLabel="Mix" centerSub="By value" />
+              <ul className="dash-legend">
+                {slices.map((s, i) => (
+                  <li key={source[i]?.id}>
+                    <span className="dash-dot" style={{ background: s.color }} aria-hidden />
+                    {s.label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p>Allocation unavailable.</p>
+          )}
         </section>
       </div>
 
@@ -411,7 +459,7 @@ export function PortfolioExperience(): ReactElement {
           {networkAlloc.map((n) => (
             <li key={n.label}>
               <strong style={{ textTransform: 'capitalize' }}>{n.label}</strong>
-              <span>{formatUsd(n.value)}</span>
+              <span>{figuresKnown ? formatUsd(n.value) : '—'}</span>
             </li>
           ))}
         </ul>
@@ -442,7 +490,7 @@ export function PortfolioExperience(): ReactElement {
           <span>Sort</span>
           <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
             <option value="value">Value</option>
-            <option value="change">24h change</option>
+            {demo && <option value="change">24h change</option>}
             <option value="allocation">Allocation</option>
             <option value="symbol">Symbol</option>
           </select>
@@ -515,9 +563,7 @@ function AssetCard({
         </span>
         <span className="pf-card__value">
           {displayFiat({ ...holding, format: formatUsd })}
-          <div className={`pf-card__sub ${holding.change24hPct >= 0 ? 'dash-pos' : 'dash-neg'}`}>
-            {formatPct(holding.change24hPct)} 24h
-          </div>
+          <div className="pf-card__sub">{holding.network}</div>
         </span>
         <span className="pf-card__sub" aria-hidden>
           {open ? '▾' : '▸'}
@@ -542,7 +588,7 @@ function AssetCard({
             <span className="dash-stat__v">
               {holding.balanceState === 'unavailable' || !(holding.priceUsd > 0)
                 ? '—'
-                : formatUsd(holding.priceUsd)}
+                : formatQuote(String(holding.priceUsd))}
             </span>
           </div>
           <div className="dash-stat">

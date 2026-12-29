@@ -170,7 +170,9 @@ export function applyQuotes(
   const bySym = new Map(quotes.map((q) => [q.symbol.toUpperCase(), q]));
   const priced = holdings.map((h) => {
     const q = bySym.get(h.symbol.toUpperCase());
-    if (!q) return h;
+    // A symbol alone cannot authenticate a token contract or a bridged asset.
+    if (!q || !Number.isFinite(q.usd) || q.usd <= 0 || h.assetKind === 'token' || h.contractAddress)
+      return h;
     return {
       ...h,
       priceUsd: q.usd,

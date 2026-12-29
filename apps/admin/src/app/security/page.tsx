@@ -110,7 +110,12 @@ export default function SecurityCenterPage(): ReactElement {
 
         <section className="admin-section">
           <h2>Security event log</h2>
-          <div className="table-scroll">
+          <div
+            className="table-scroll"
+            role="region"
+            aria-label="Scrollable data table"
+            tabIndex={0}
+          >
             <p className="table-scroll__hint">Scroll sideways to see every column.</p>
             <table className="data-table">
               <caption className="auvora-sr-only">Security events</caption>

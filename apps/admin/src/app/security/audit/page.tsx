@@ -179,7 +179,7 @@ export default function SecurityAuditPage(): ReactElement {
         emptyTitle="No audit results"
         emptyDescription="Widen filters or clear the date range."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <p className="table-scroll__hint">Scroll sideways to see every column.</p>
           <table className="data-table data-table--wide">
             <caption className="auvora-sr-only">Immutable audit log</caption>

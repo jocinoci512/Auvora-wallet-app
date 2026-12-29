@@ -122,12 +122,10 @@ describe('admin RBAC capability matrix', () => {
     }
   });
 
-  it('requires MFA for super_admin, admin, and security_analyst', () => {
-    expect(MFA_REQUIRED_ROLES).toEqual(
-      expect.arrayContaining([ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_SECURITY_ANALYST]),
-    );
-    expect(MFA_REQUIRED_ROLES).not.toContain(ROLE_READ_ONLY);
-    expect(MFA_REQUIRED_ROLES).not.toContain(ROLE_SUPPORT);
+  it('requires MFA for every admin portal role', () => {
+    expect(MFA_REQUIRED_ROLES).toEqual(ADMIN_PORTAL_ROLES);
+    expect(MFA_REQUIRED_ROLES).toContain(ROLE_READ_ONLY);
+    expect(MFA_REQUIRED_ROLES).toContain(ROLE_SUPPORT);
   });
 
   it('strips custody and wallet-admin grants from Admin session permissions', () => {

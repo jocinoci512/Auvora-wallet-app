@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState, type ReactElement } from 'react';
 import { getCachedUser, loadMe, type AuthUser } from '../../lib/auth/session';
 import { settingsFetch } from '../../lib/settings/api';
-import { OFFLINE_CACHE_NS, withOfflineCache } from '../../lib/offline/cache';
+import { getStoredAccessToken } from '../../lib/api-client';
 import { getAccountPrefs, setAccountPrefs, type AccountPrefs } from '../../lib/settings/prefs';
 import { useTimedToast } from '../../lib/settings/use-timed-toast';
 import { PlatformShell } from '../platform/PlatformShell';
@@ -36,18 +36,13 @@ export function AccountSettingsExperience(): ReactElement {
     let cancelled = false;
     void (async () => {
       const meAuth = await loadMe().catch(() => null);
-      if (!cancelled && meAuth) setUser(meAuth);
+      if (cancelled || !meAuth) return;
+      setUser(meAuth);
+      const token = getStoredAccessToken();
       try {
-        const result = await withOfflineCache(
-          OFFLINE_CACHE_NS.me,
-          'profile',
-          () => settingsFetch<MeProfile>('/api/v1/me'),
-          1000 * 60 * 60,
-        );
-        if (cancelled || !result.data) return;
-        const me = result.data;
-        if (!result.fromCache) setLive(true);
-        else setLive(false);
+        const me = await settingsFetch<MeProfile>('/api/v1/me');
+        if (cancelled || token !== getStoredAccessToken()) return;
+        setLive(true);
         if (me.createdAt) setCreatedAt(me.createdAt);
         const name = [me.firstName, me.lastName].filter(Boolean).join(' ').trim();
         setPrefs(

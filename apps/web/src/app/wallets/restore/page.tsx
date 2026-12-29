@@ -1,6 +1,5 @@
-import type { ReactElement } from 'react';
-import { RestoreWalletExperience } from '../../../components/wallet/RestoreWalletExperience';
+import { redirect } from 'next/navigation';
 
-export default function RestoreWalletPage(): ReactElement {
-  return <RestoreWalletExperience />;
+export default function WalletSafetyPage(): never {
+  redirect('/learn/recovery-phrase');
 }

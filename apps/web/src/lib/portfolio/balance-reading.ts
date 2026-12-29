@@ -64,11 +64,13 @@ export function displayQuantity(holding: {
 }
 
 export function displayFiat(holding: {
+  balance?: number;
   balanceState?: string;
   valueUsd: number;
   format: (amount: number) => string;
 }): string {
   if (holding.balanceState === 'unavailable') return '—';
+  if (holding.balanceState === 'confirmed' && holding.balance === 0) return holding.format(0);
   if (!(holding.valueUsd > 0)) return '—';
   return holding.format(holding.valueUsd);
 }

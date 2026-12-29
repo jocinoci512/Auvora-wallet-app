@@ -1,4 +1,4 @@
-import type { PermissionCode } from '@auvora/types';
+import { ADMIN_PORTAL_ROLES, type PermissionCode } from '@auvora/types';
 
 export const PERMISSION_USERS_READ: PermissionCode = 'users:read';
 export const PERMISSION_USERS_WRITE: PermissionCode = 'users:write';
@@ -126,13 +126,6 @@ export {
 } from '@auvora/types';
 
 /**
- * MFA policy (deliberate):
- * - SUPER_ADMIN, ADMIN, SECURITY_ANALYST: TOTP MFA is mandatory. No production bypass.
- * - SUPPORT and READ_ONLY: MFA is optional. If a TOTP factor is enrolled (or
- *   mfaEnabled is true), a challenge is still required.
- */
-
-/**
  * Read-only permission codes safe for the READ_ONLY role and as the read floor
  * for every admin role. NEVER includes any mutate/revoke/manage capability and
  * NEVER any wallet custody/signing permission (custody stays with the user).
@@ -220,12 +213,8 @@ export const ADMIN_ROLE_CAPABILITIES: Readonly<Record<string, readonly Permissio
   [ROLE_SUPER_ADMIN]: SUPER_ADMIN_PERMISSIONS,
 };
 
-/** Roles for which MFA is mandatory in production. */
-export const MFA_REQUIRED_ROLES: readonly string[] = [
-  ROLE_SUPER_ADMIN,
-  ROLE_ADMIN,
-  ROLE_SECURITY_ANALYST,
-];
+/** Every admin portal role requires a second factor, including read-only access. */
+export const MFA_REQUIRED_ROLES: readonly string[] = ADMIN_PORTAL_ROLES;
 
 /**
  * Admin JWT permissions are derived from the capability matrix.

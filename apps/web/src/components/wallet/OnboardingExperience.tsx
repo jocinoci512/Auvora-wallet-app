@@ -64,8 +64,7 @@ export function OnboardingExperience(): ReactElement {
           <p className="ob-brand">Auvora</p>
           <h1 id="ob-welcome-title">Welcome to Auvora</h1>
           <p className="ob-welcome__lede">
-            Create one account for Web and Android. After you sign in, set up a self-custody wallet
-            on this device. Keys never leave your devices.
+            Use one account for Android and the web companion. Wallet keys stay on Android.
           </p>
           <div className="ob-welcome__cta">
             <Link href="/auth/register" className="ob-btn ob-btn--primary ob-btn--lg">
@@ -76,9 +75,8 @@ export function OnboardingExperience(): ReactElement {
             </Link>
           </div>
           <p className="ob__reassure" style={{ marginTop: '1.25rem' }}>
-            Already have a recovery phrase? Sign in first, then restore your wallet on this device.
-            Password reset restores account access only — it cannot decrypt wallet material
-            encrypted with another secret.
+            Never enter recovery words or private keys here. Resetting your password only restores
+            account access.
           </p>
         </section>
       </div>
@@ -94,35 +92,33 @@ export function OnboardingExperience(): ReactElement {
             Back
           </button>
         </p>
-        <h1 className="ob__title">Set up a wallet</h1>
+        <h1 className="ob__title">Your web companion</h1>
         <p className="ob__sub">
-          Your Auvora account is shared across Android and Web. After sign-in, unlock your existing
-          wallet on this device with your account password.
+          Follow public addresses here. Deposits and live transfers are disabled.
         </p>
         <p className="ob__reassure">
-          Normal sign-in never asks for your recovery phrase. Recovery is only for emergencies.
+          Keep your recovery phrase offline. Never type it into this website.
         </p>
       </header>
 
       <div className="ob-paths">
-        <Link href="/wallets/activate" className="ob-path ob-path--primary">
-          <strong>Unlock your wallet</strong>
-          <span>Use your Auvora password to activate this device.</span>
+        <Link href="/dashboard" className="ob-path ob-path--primary">
+          <strong>View dashboard</strong>
+          <span>Review balances and activity.</span>
         </Link>
         <Link href="/wallets/create" className="ob-path">
-          <strong>Create a new wallet</strong>
-          <span>Only if you do not already have an Auvora wallet.</span>
+          <strong>Add a wallet record</strong>
+          <span>Save a record without creating keys.</span>
         </Link>
-        <Link href="/wallets/import" className="ob-path">
-          <strong>Recover wallet</strong>
-          <span>Emergency only — use your recovery phrase.</span>
+        <Link href="/learn/recovery-phrase" className="ob-path">
+          <strong>Recovery safety</strong>
+          <span>Learn how to protect your backup.</span>
         </Link>
       </div>
 
       <details className="ob-advanced">
         <summary>More options</summary>
         <div className="ob-advanced__links">
-          <Link href="/wallets/restore">Restore from backup</Link>
           <Link href="/wallets/hardware">Hardware wallet</Link>
           <Link href="/wallets/watch">Watch-only</Link>
           <Link href="/compliance">Identity verification (KYC)</Link>

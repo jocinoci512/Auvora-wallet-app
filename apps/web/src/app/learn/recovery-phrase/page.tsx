@@ -1,14 +1,12 @@
-import type { Metadata } from 'next';
+import { publicMetadata } from '../../../lib/public-metadata';
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Recovery phrases',
-  description:
-    'A recovery phrase can recreate a wallet. Auvora support will not ask you to type it into a website, and the account password is not a substitute for it.',
-  robots: { index: false, follow: false },
-  alternates: { canonical: 'https://auvorawallet.com/learn/recovery-phrase' },
-};
+export const metadata = publicMetadata(
+  'Recovery phrases',
+  'A recovery phrase can recreate a wallet. Auvora support will not ask you to type it into a website, and the account password is not a substitute for it.',
+  'https://auvorawallet.com/learn/recovery-phrase',
+);
 
 export default function RecoveryPhraseArticle(): ReactElement {
   return (

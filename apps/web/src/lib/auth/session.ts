@@ -12,6 +12,31 @@ export type AuthUser = {
   emailVerified?: boolean;
 };
 
+let generation = 0;
+let pending: { token: string; generation: number; result: Promise<AuthUser | null> } | undefined;
+
+function clearSession(): void {
+  generation++;
+  setStoredAccessToken(null);
+  setStoredCsrfToken(null);
+  setCachedUser(null);
+  for (const key of [
+    'auvora_device_vault_v1',
+    'auvora_wallet_public_session_v1',
+    'auvora_account_prefs_v1',
+    'auvora_portfolio_snapshot',
+  ])
+    sessionStorage.removeItem(key);
+  // Retire legacy, unscoped snapshots without touching unrelated storage.
+  for (const key of [
+    'auvora.offline.v1:me-profile:profile',
+    'auvora.offline.v1:portfolio:holdings',
+    'auvora_account_prefs_v1',
+  ])
+    localStorage.removeItem(key);
+  notifyAuthUserUpdated();
+}
+
 const USER_CACHE_KEY = 'auvora_auth_user_v1';
 const CSRF_KEY = 'auvora_csrf_token_v1';
 
@@ -91,6 +116,7 @@ function applyClientTokens(client: ReturnType<typeof createApiClient>, csrf?: st
 
 export async function signIn(email: string, password: string): Promise<AuthUser> {
   const client = createApiClient({ timeoutMs: 15_000 });
+  const attempt = ++generation;
   const tokens = await client.login({
     email,
     password,
@@ -99,10 +125,13 @@ export async function signIn(email: string, password: string): Promise<AuthUser>
     devicePlatform: 'web',
     appVersion: 'web-alpha',
   });
+  if (attempt !== generation) throw new Error('Sign-in superseded');
+  clearSession();
+  const current = generation;
+  const user = toAuthUser(await client.getMe());
+  if (current !== generation) throw new Error('Sign-in superseded');
   setStoredAccessToken(tokens.accessToken);
   applyClientTokens(client, tokens.csrfToken);
-  const me = await client.getMe();
-  const user = toAuthUser(me);
   setCachedUser(user);
   notifyAuthUserUpdated();
   return user;
@@ -124,55 +153,76 @@ export async function signUp(
   });
 }
 
-export async function refreshSession(): Promise<boolean> {
-  try {
-    const client = createApiClient({ timeoutMs: 12_000 });
-    applyClientTokens(client);
-    const tokens = await client.refresh();
-    setStoredAccessToken(tokens.accessToken);
-    applyClientTokens(client, tokens.csrfToken);
-    const me = await client.getMe();
-    setCachedUser(toAuthUser(me));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function signOut(): Promise<void> {
+  const client = createApiClient({ timeoutMs: 8_000 });
+  applyClientTokens(client);
+  clearSession();
   try {
-    const client = createApiClient({ timeoutMs: 8_000 });
-    applyClientTokens(client);
     await client.logout();
   } catch {
-    /* clear local anyway */
+    // Local sign-out already completed.
   }
-  setStoredAccessToken(null);
-  setStoredCsrfToken(null);
-  setCachedUser(null);
-  notifyAuthUserUpdated();
 }
 
 export async function loadMe(): Promise<AuthUser | null> {
-  if (!getStoredAccessToken()) {
+  const token = getStoredAccessToken();
+  if (!token) {
     setCachedUser(null);
     return null;
   }
-  try {
+  const epoch = generation;
+  if (pending?.token === token && pending.generation === epoch) return pending.result;
+  const current = () => epoch === generation && token === getStoredAccessToken();
+  const previous = getCachedUser();
+  const result = (async () => {
     const client = createApiClient({ timeoutMs: 10_000 });
     applyClientTokens(client);
-    const previous = getCachedUser();
-    const me = await client.getMe();
-    const user = toAuthUser(me);
-    setCachedUser(user);
-    // Only announce a real change. Listeners such as AppChrome re-read the profile on this event,
-    // so announcing an unchanged profile turned every page into an endless request loop.
-    if (JSON.stringify(previous) !== JSON.stringify(user)) notifyAuthUserUpdated();
-    return user;
-  } catch {
-    const refreshed = await refreshSession();
-    if (refreshed) return getCachedUser();
-    return getCachedUser();
+    try {
+      let profile: UserProfile;
+      try {
+        profile = await client.getMe();
+      } catch (error) {
+        if (!current()) return null;
+        if ((error as { status?: number })?.status !== 401) throw error;
+        // Refresh cookies are shared between tabs. Never adopt a different profile.
+        if (!previous?.id) {
+          clearSession();
+          return null;
+        }
+        const tokens = await client.refresh();
+        if (!current()) return null;
+        profile = await client.getMe();
+        if (!current()) return null;
+        if (profile.id !== previous.id) {
+          clearSession();
+          return null;
+        }
+        setStoredAccessToken(tokens.accessToken);
+        applyClientTokens(client, tokens.csrfToken);
+        setCachedUser(toAuthUser(profile));
+        notifyAuthUserUpdated();
+        return getCachedUser();
+      }
+      if (!current()) return null;
+      const user = toAuthUser(profile);
+      if (previous && previous.id !== user.id) {
+        clearSession();
+        return null;
+      }
+      setCachedUser(user);
+      if (JSON.stringify(previous) !== JSON.stringify(user)) notifyAuthUserUpdated();
+      return user;
+    } catch (error) {
+      const status = (error as { status?: number })?.status;
+      if (current() && (status === 401 || status === 403)) clearSession();
+      return null;
+    }
+  })();
+  pending = { token, generation: epoch, result };
+  try {
+    return await result;
+  } finally {
+    if (pending?.result === result) pending = undefined;
   }
 }
 

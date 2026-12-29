@@ -150,7 +150,7 @@ export function RecoveryPhraseExperience(): ReactElement {
       {step === 'confirm' ? (
         <section className="wx-panel">
           <Alert tone="info" title="Confirmation">
-            Next we will ask for a few random words to confirm your backup.
+            Next we will ask for a few random words to check the practice words.
           </Alert>
           <WizardActions
             onBack={() => setStep('display')}
@@ -191,8 +191,8 @@ export function RecoveryPhraseExperience(): ReactElement {
 
       {step === 'done' ? (
         <SuccessState
-          title="Backup confirmed"
-          description="Demo phrase discarded from UI state on navigation. Enable PIN under Security."
+          title="Practice complete"
+          description="These sample words cannot recover a wallet. This exercise does not verify a real backup."
           action={
             <div className="wx__actions">
               <Link href="/settings/security">

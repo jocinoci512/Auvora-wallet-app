@@ -49,7 +49,13 @@ export default function SupportQueuePage(): ReactElement {
         </div>
       </div>
 
-      <div className="table-scroll" style={{ marginTop: '1.5rem' }}>
+      <div
+        className="table-scroll"
+        role="region"
+        aria-label="Scrollable data table"
+        tabIndex={0}
+        style={{ marginTop: '1.5rem' }}
+      >
         <table className="data-table">
           <caption className="auvora-sr-only">Support ticket preview queue</caption>
           <thead>

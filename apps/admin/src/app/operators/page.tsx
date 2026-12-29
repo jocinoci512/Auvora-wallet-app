@@ -143,7 +143,7 @@ export default function AdminOperatorsPage(): ReactElement {
         emptyTitle="No administrators match"
         emptyDescription="Try another email or username."
       >
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Scrollable data table" tabIndex={0}>
           <p className="table-scroll__hint">Scroll sideways to see every column.</p>
           <table className="data-table data-table--wide">
             <caption className="auvora-sr-only">Administrator accounts</caption>
