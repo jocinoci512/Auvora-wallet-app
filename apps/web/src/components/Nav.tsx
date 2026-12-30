@@ -130,7 +130,9 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
     return (
       <div className="avp">
         <PremiumMarketingNav logo={<PremiumLogo />} themeControl={<ThemeToggle />} />
-        <main id="main-content">{page}</main>
+        <main id="main-content" tabIndex={-1}>
+          {page}
+        </main>
         <MarketingFooter logo={<PremiumLogo />} />
       </div>
     );

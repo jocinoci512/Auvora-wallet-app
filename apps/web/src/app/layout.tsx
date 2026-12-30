@@ -96,7 +96,7 @@ export default function RootLayout({ children }: { children: ReactNode }): React
       </head>
       <body className="auvora-surface">
         <Providers>
-          <a className="auvora-skip-link" href="#main-content">
+          <a className="auvora-skip-link" href="#main-content" tabIndex={0}>
             Skip to content
           </a>
           <AppChrome>{children}</AppChrome>

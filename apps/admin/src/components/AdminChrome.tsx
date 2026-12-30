@@ -15,7 +15,11 @@ import { AdminRealtimeProvider } from '../lib/admin-realtime-context';
 export function AdminChrome({ children }: { children: ReactNode }): ReactElement {
   const pathname = usePathname() || '/';
   if (isAdminPublicPath(pathname)) {
-    return <main id="main-content">{children}</main>;
+    return (
+      <main id="main-content" tabIndex={-1}>
+        {children}
+      </main>
+    );
   }
 
   return (
@@ -24,7 +28,7 @@ export function AdminChrome({ children }: { children: ReactNode }): ReactElement
         <AdminNavProvider>
           <AppShell className="admin-shell" header={<AdminHeader />} sidebar={<AdminSidebar />}>
             {!isProductionBuild() ? <AccessTokenPanel /> : null}
-            <main id="main-content" className="admin-main">
+            <main id="main-content" tabIndex={-1} className="admin-main">
               {children}
             </main>
           </AppShell>

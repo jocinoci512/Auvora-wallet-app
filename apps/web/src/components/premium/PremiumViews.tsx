@@ -608,7 +608,7 @@ export function WorkspaceShell({
           <div>{account ?? <strong>Wallet workspace</strong>}</div>
           <div className="tools">{tools}</div>
         </header>
-        <main className="content" id="main-content">
+        <main className="content" id="main-content" tabIndex={-1}>
           {children}
         </main>
       </div>
@@ -851,7 +851,7 @@ export function AuthFrame({
         </div>
         <p className="fine muted">Auvora Wallet · Self-custody</p>
       </aside>
-      <main className="auth-main" id="main-content">
+      <main className="auth-main" id="main-content" tabIndex={-1}>
         <div className="auth-inner">
           <div
             className="actions"
