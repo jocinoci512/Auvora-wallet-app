@@ -7,7 +7,7 @@
   --cx-solid: #ffffff;
   --cx-ink: #102D32;
   --cx-muted: #5c6570;
-  --cx-faint: #8b939e;
+  --cx-faint: #526867;
   --cx-line: #d5dbe3;
   --cx-lagoon: #087F75;
   --cx-lagoon-hover: #0a3f49;
@@ -39,7 +39,7 @@
   --cx-solid: #1b202b;
   --cx-ink: #e8eaed;
   --cx-muted: #9aa3ad;
-  --cx-faint: #6b7380;
+  --cx-faint: #a2b5b5;
   --cx-line: #2a3140;
   --cx-lagoon: #3d9aaa;
   --cx-lagoon-hover: #54aab8;
@@ -331,9 +331,10 @@
   transform: scale(0.98);
 }
 
-.cx-btn--primary {
-  background: var(--cx-lagoon);
-  color: #fff;
+.cx-btn--primary,
+.avp a.cx-btn--primary {
+  background: var(--action, var(--cx-lagoon));
+  color: var(--on-action, #fff);
 }
 
 [data-theme='dark'] .cx-btn--primary {

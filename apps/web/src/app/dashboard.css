@@ -460,7 +460,7 @@
   font-size: 0.7rem;
   font-weight: 700;
   background: var(--auvora-color-primary-muted);
-  color: var(--auvora-color-primary);
+  color: var(--ink, #102d32);
 }
 
 .pf-card__name {

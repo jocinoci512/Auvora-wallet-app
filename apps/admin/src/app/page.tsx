@@ -1,10 +1,7 @@
 'use client';
 
-import {
-  AuvoraClientError,
-  type AnalyticsInsightsSummary,
-  type OpsDashboardOverview,
-} from '@auvora/sdk';
+import type { AnalyticsInsightsSummary, OpsDashboardOverview } from '@auvora/sdk';
+import { isRestrictedMetric } from '../lib/metric-access';
 import { Alert, Button, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '@auvora/ui';
 import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
@@ -195,8 +192,7 @@ export default function HomePage(): ReactElement {
           settled.add('openAlertCount');
         })
         .catch((error: unknown) => {
-          if (error instanceof AuvoraClientError && error.status === 403)
-            next.restricted.push('openAlertCount');
+          if (isRestrictedMetric(error)) next.restricted.push('openAlertCount');
           next.openAlertCount = null;
           settled.add('openAlertCount');
         }),
@@ -207,8 +203,7 @@ export default function HomePage(): ReactElement {
           settled.add('analytics');
         })
         .catch((error: unknown) => {
-          if (error instanceof AuvoraClientError && error.status === 403)
-            next.restricted.push('analytics');
+          if (isRestrictedMetric(error)) next.restricted.push('analytics');
           next.analytics = null;
           settled.add('analytics');
         }),
@@ -235,8 +230,7 @@ export default function HomePage(): ReactElement {
           settled.add('pendingReviews');
         })
         .catch((error: unknown) => {
-          if (error instanceof AuvoraClientError && error.status === 403)
-            next.restricted.push('pendingReviews');
+          if (isRestrictedMetric(error)) next.restricted.push('pendingReviews');
           next.pendingReviews = null;
           settled.add('pendingReviews');
         }),
@@ -246,8 +240,7 @@ export default function HomePage(): ReactElement {
           settled.add('testAccounts');
         })
         .catch((error: unknown) => {
-          if (error instanceof AuvoraClientError && error.status === 403)
-            next.restricted.push('testAccounts');
+          if (isRestrictedMetric(error)) next.restricted.push('testAccounts');
           next.testAccounts = null;
           settled.add('testAccounts');
         }),
@@ -258,8 +251,7 @@ export default function HomePage(): ReactElement {
           settled.add('queuedNotifications');
         })
         .catch((error: unknown) => {
-          if (error instanceof AuvoraClientError && error.status === 403)
-            next.restricted.push('queuedNotifications');
+          if (isRestrictedMetric(error)) next.restricted.push('queuedNotifications');
           next.queuedNotifications = null;
           settled.add('queuedNotifications');
         }),
@@ -270,8 +262,7 @@ export default function HomePage(): ReactElement {
           settled.add('enabledFlags');
         })
         .catch((error: unknown) => {
-          if (error instanceof AuvoraClientError && error.status === 403)
-            next.restricted.push('enabledFlags');
+          if (isRestrictedMetric(error)) next.restricted.push('enabledFlags');
           next.enabledFlags = null;
           settled.add('enabledFlags');
         }),

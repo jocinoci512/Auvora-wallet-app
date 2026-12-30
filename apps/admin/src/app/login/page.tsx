@@ -57,8 +57,9 @@ function LoginForm(): ReactElement {
         </Alert>
       ) : null}
       <form className="admin-auth-form" onSubmit={(e) => void onSubmit(e)}>
-        <Field label="Email">
+        <Field label="Email" htmlFor="admin-email">
           <Input
+            id="admin-email"
             type="email"
             autoComplete="username"
             value={email}
@@ -66,8 +67,9 @@ function LoginForm(): ReactElement {
             required
           />
         </Field>
-        <Field label="Password">
+        <Field label="Password" htmlFor="admin-password">
           <Input
+            id="admin-password"
             type="password"
             autoComplete="current-password"
             value={password}
