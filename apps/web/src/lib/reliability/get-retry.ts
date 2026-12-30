@@ -37,6 +37,10 @@ export async function withGetRetry<T>(
 
 export function isTransientHttpError(error: unknown): boolean {
   if (!(error instanceof Error)) return true;
+  // Prefer the SDK status over human-readable messages, including localized ones.
+  if ('status' in error && typeof error.status === 'number' && error.status >= 400) {
+    return [429, 502, 503, 504].includes(error.status);
+  }
   const msg = error.message.toLowerCase();
   return (
     (error instanceof TypeError && msg === 'load failed') ||

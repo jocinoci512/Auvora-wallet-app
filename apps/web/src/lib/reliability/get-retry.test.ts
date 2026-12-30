@@ -1,6 +1,16 @@
 import { isTransientHttpError, withGetRetry } from './get-retry';
 
 describe('transient GET failures', () => {
+  it.each([429, 502, 503, 504])('retries HTTP %i even without a code in the message', (status) => {
+    const error = Object.assign(new Error('Upstream unavailable'), { status });
+    expect(isTransientHttpError(error)).toBe(true);
+  });
+
+  it.each([400, 401, 403, 404])('does not retry HTTP %i based on message text', (status) => {
+    const error = Object.assign(new Error('Could not fetch network data'), { status });
+    expect(isTransientHttpError(error)).toBe(false);
+  });
+
   it('retries the WebKit fetch error once and recovers', async () => {
     const read = jest.fn().mockRejectedValueOnce(new TypeError('Load failed')).mockResolvedValue(7);
     await expect(
