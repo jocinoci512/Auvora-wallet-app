@@ -208,8 +208,7 @@ export function MobilePairingExperience(): ReactElement {
       </section>
 
       <p>
-        Prefer signing on device? Open <Link href="/send">Send preview</Link> then approve on mobile
-        when pairing is live. Broadcast kill switch stays off.
+        <Link href="/send">Transfers</Link> and signing are disabled in this version.
       </p>
     </section>
   );

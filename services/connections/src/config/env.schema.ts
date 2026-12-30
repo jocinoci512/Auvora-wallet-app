@@ -8,6 +8,7 @@ const boolFlag = (defaultValue: 'true' | 'false') =>
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HOST: z.string().trim().min(1).optional(),
   PORT: z.coerce.number().int().positive().default(3016),
   SERVICE_NAME: z.string().default('connections'),
   SERVICE_VERSION: z.string().default('0.1.0'),

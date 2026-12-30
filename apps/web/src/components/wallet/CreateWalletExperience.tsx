@@ -3,7 +3,7 @@
 import { AuvoraClientError } from '@auvora/sdk';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { createApiClient, formatApiError } from '../../lib/api-client';
 import { isSignedIn } from '../../lib/auth/session';
 import { NETWORKS } from '../../lib/wallet-experience/types';
@@ -28,7 +28,10 @@ type StepId = (typeof STEPS)[number]['id'];
  */
 export function CreateWalletExperience(): ReactElement {
   const router = useRouter();
-  const [step, setStep] = useState<StepId>(isSignedIn() ? 'setup' : 'auth');
+  const [step, setStep] = useState<StepId>('auth');
+  useEffect(() => {
+    if (isSignedIn()) setStep('setup');
+  }, []);
   const [name, setName] = useState('');
   const [networkId, setNetworkId] = useState<(typeof NETWORKS)[number]['id']>('ethereum');
   const [alias, setAlias] = useState('');

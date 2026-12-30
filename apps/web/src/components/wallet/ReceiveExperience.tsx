@@ -3,29 +3,14 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState, type ReactElement } from 'react';
-import {
-  NETWORKS,
-  TOKENS,
-  type WalletAsset,
-  type WalletNetwork,
-} from '../../lib/wallet-experience/types';
+import { TOKENS, type WalletAsset, type WalletNetwork } from '../../lib/wallet-experience/types';
 import { ReleaseConfig } from '../../lib/release/config';
-import { DEMO_RECEIVE_ADDRESSES } from '../../lib/wallet-experience/demo-addresses';
-import { QrPanel } from './QrPanel';
-import { PublicAddress } from './PublicAddress';
 import { TransactionShell } from '../transaction/TransactionShell';
 import { networkLabel, resolveNetwork } from '../../lib/product/networks';
 import '../../app/core-experience.css';
 import '../../app/wallet-flow.css';
 
-const ETA: Record<WalletNetwork, string> = {
-  bitcoin: '~10–60 min',
-  ethereum: '~15 sec – 2 min',
-  solana: '~400 ms – 2 sec',
-  polygon: '~2–30 sec',
-  bnb: '~3–30 sec',
-  tron: '~3–60 sec',
-};
+import { receiveNetworks, receiveSelection } from '../../lib/wallet-experience/receive';
 
 const ADDRESS_FORMAT: Record<WalletNetwork, string> = {
   bitcoin: 'Bitcoin bech32 or legacy (bc1… / 1… / 3…)',
@@ -38,13 +23,10 @@ const ADDRESS_FORMAT: Record<WalletNetwork, string> = {
 
 export function ReceiveExperience(): ReactElement {
   const searchParams = useSearchParams();
-  const initial = searchParams.get('asset')?.toUpperCase();
-  const initialToken = TOKENS.find((t) => t.id === initial);
-  const [network, setNetwork] = useState<WalletNetwork>(initialToken?.networks[0] ?? 'ethereum');
-  const [asset, setAsset] = useState<WalletAsset>(initialToken?.id ?? 'ETH');
-  const address = DEMO_RECEIVE_ADDRESSES[network];
+  const initial = receiveSelection(searchParams.get('asset'));
+  const [network, setNetwork] = useState<WalletNetwork>(initial.network);
+  const [asset, setAsset] = useState<WalletAsset>(initial.asset);
   const tokens = useMemo(() => TOKENS.filter((t) => t.networks.includes(network)), [network]);
-  const fundingUnlocked = ReleaseConfig.allowFundingAddresses;
   const net = resolveNetwork(network);
   const networkName = net?.label ?? networkLabel(network);
 
@@ -52,7 +34,7 @@ export function ReceiveExperience(): ReactElement {
     <TransactionShell
       className="wf"
       title="Receive"
-      subtitle="Share this address only for the selected asset and network."
+      subtitle="Explore network formats. Deposits are disabled."
       reassure="Assets sent on the wrong network may be unrecoverable."
       backHref="/dashboard"
     >
@@ -68,8 +50,8 @@ export function ReceiveExperience(): ReactElement {
           </span>
         </div>
         <h2>Asset and network</h2>
-        <div className="cx-choice-grid" role="radiogroup" aria-label="Network">
-          {NETWORKS.map((n) => (
+        <div className="cx-choice-grid" role="group" aria-label="Network">
+          {receiveNetworks.map((n) => (
             <button
               key={n.id}
               type="button"
@@ -82,7 +64,7 @@ export function ReceiveExperience(): ReactElement {
               }}
             >
               <strong>{n.label}</strong>
-              <span>{n.asset}</span>
+              <span>{n.asset === 'MATIC' ? 'POL' : n.asset}</span>
             </button>
           ))}
         </div>
@@ -91,65 +73,26 @@ export function ReceiveExperience(): ReactElement {
           <select value={asset} onChange={(e) => setAsset(e.target.value as WalletAsset)}>
             {tokens.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.label} ({t.id})
+                {t.id === 'MATIC' ? 'Polygon (POL)' : t.label + ' (' + t.id + ')'}
               </option>
             ))}
           </select>
         </label>
       </section>
 
-      <section className="cx-panel cx-qr-stage" aria-label="Receive address">
-        <div className="cx-warn">
-          <strong>
-            Only send {asset} on {networkName} to this address.
-          </strong>
-          <p>
-            Estimated confirmation time: {ETA[network]}. Verify the network name, icon, and address
-            format before sharing. Wrong-network deposits can be unrecoverable.
-            {network === 'ethereum' || network === 'polygon' || network === 'bnb'
-              ? ' EVM addresses can look the same across Ethereum, Polygon, and BNB Smart Chain — the selected network still matters.'
-              : null}
-          </p>
+      <section className="cx-panel" aria-label="Deposit availability">
+        <div className="cx-alert cx-alert--warn" role="status">
+          {ReleaseConfig.fundingBlockedMessage}
         </div>
-        {!fundingUnlocked ? (
-          <>
-            <div className="cx-alert cx-alert--warn" role="status">
-              {ReleaseConfig.fundingBlockedMessage}
-            </div>
-            <div className="wf-qr-lock" aria-label="Receive QR locked">
-              <strong>QR sharing locked</strong>
-              <p>
-                This preview will encode the public {asset} address on {networkName} when funding is
-                unlocked. No secrets are included.
-              </p>
-            </div>
-            <PublicAddress
-              value={address}
-              copyEnabled={false}
-              label={`Public ${networkName} address`}
-            />
-          </>
-        ) : (
-          <>
-            <div className="cx-alert cx-alert--info" role="status">
-              Companion receive preview — addresses here are demo placeholders until funding rails
-              are unlocked on the signed mobile wallet.
-            </div>
-            <QrPanel
-              value={address}
-              label={`QR code for ${asset} on ${networkName}`}
-              copyEnabled
-              shareEnabled
-            />
-            <PublicAddress value={address} copyEnabled label={`Public ${networkName} address`} />
-          </>
-        )}
+        <p>
+          {asset === 'MATIC' ? 'POL' : asset} · {networkName}
+        </p>
+        <p>
+          Address formats can be identical across networks. Always check both the asset and network.
+        </p>
         <div className="cx-success__cta">
           <Link href="/dashboard" className="cx-btn cx-btn--primary">
             Back to wallet
-          </Link>
-          <Link href="/send" className="cx-btn cx-btn--ghost">
-            Send instead
           </Link>
         </div>
       </section>

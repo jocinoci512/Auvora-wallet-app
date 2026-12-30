@@ -2,6 +2,7 @@
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HOST: z.string().trim().min(1).optional(),
   PORT: z.coerce.number().int().positive().default(3003),
   SERVICE_NAME: z.string().default('blockchain'),
   SERVICE_VERSION: z.string().default('0.1.0'),

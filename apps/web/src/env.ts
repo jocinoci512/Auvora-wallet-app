@@ -7,11 +7,21 @@ function emptyToUndefined(value: string | undefined): string | undefined {
 
 function assertPublicProductionApiUrl(url: string): string {
   if (process.env['VERCEL_ENV'] !== 'production') return url;
-  const host = new URL(url).hostname;
-  if (host === 'localhost' || host === '127.0.0.1') {
-    throw new Error(
-      'NEXT_PUBLIC_API_URL must be a public HTTPS gateway (https://api.auvorawallet.com), not localhost, in Vercel production.',
-    );
+  const api = new URL(url);
+  const host = api.hostname.toLowerCase().replace(/\.$/, '');
+  if (
+    api.protocol !== 'https:' ||
+    api.username ||
+    api.password ||
+    api.search ||
+    api.hash ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.startsWith('127.') ||
+    host === '[::1]' ||
+    host === '0.0.0.0'
+  ) {
+    throw new Error('Production requires an HTTPS gateway without credentials, query or fragment.');
   }
   return url;
 }

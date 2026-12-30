@@ -63,15 +63,15 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
   {
     id: 'send',
     label: 'Send',
-    status: 'DEMO',
-    note: 'Premium preview UI. liveBroadcastEnabled=false — no on-chain broadcast. Prefer mobile signing via Reown.',
+    status: 'COMING_SOON',
+    note: 'Transfers and signing are disabled in the web companion.',
     href: '/send',
   },
   {
     id: 'receive',
     label: 'Receive',
     status: 'DEMO',
-    note: 'allowFundingAddresses=false. Demo addresses; QR/copy locked until funding unlock + real address binding.',
+    note: 'Network education only. No deposit address, QR code or sharing.',
     href: '/receive',
   },
   {

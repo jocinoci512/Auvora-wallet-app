@@ -14,7 +14,7 @@ export const ReleaseConfig = {
   /** When false, companion Receive blocks QR / copy / share for funding. */
   allowFundingAddresses: false,
   fundingBlockedMessage:
-    'Addresses on this companion are demo placeholders. Funding stays locked in Version 1.0 Alpha — QR, copy, and share are disabled. Do not send real funds.',
+    'Funding is unavailable in Version 1.0 Alpha. No deposit address has been issued here. Do not send funds.',
   websiteUrl: 'https://auvorawallet.com',
   privacyPolicyUrl: 'https://auvorawallet.com/legal/privacy',
   termsOfServiceUrl: 'https://auvorawallet.com/legal/terms',

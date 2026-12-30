@@ -47,7 +47,8 @@ async function bootstrap(): Promise<void> {
 
   // Nest + OpenTelemetryLifecycle handle SIGINT/SIGTERM — do not also process.on().
   app.enableShutdownHooks();
-  await app.listen(env.PORT);
+  if (env.HOST) await app.listen(env.PORT, env.HOST);
+  else await app.listen(env.PORT);
 
   const logger = app.get(Logger);
   logger.log(`${env.SERVICE_NAME} listening on port ${env.PORT}`, 'Bootstrap');
