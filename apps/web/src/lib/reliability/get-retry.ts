@@ -39,6 +39,7 @@ export function isTransientHttpError(error: unknown): boolean {
   if (!(error instanceof Error)) return true;
   const msg = error.message.toLowerCase();
   return (
+    (error instanceof TypeError && msg === 'load failed') ||
     msg.includes('timeout') ||
     msg.includes('network') ||
     msg.includes('fetch') ||

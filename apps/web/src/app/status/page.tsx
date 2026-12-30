@@ -6,22 +6,25 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { type PlatformStatus } from '@auvora/sdk';
 import { LegalNav } from '../../components/legal/LegalShell';
 import { PlatformShell } from '../../components/platform/PlatformShell';
-import { createApiClient, formatApiError } from '../../lib/api-client';
+import { apiGetWithRetry } from '../../lib/api-client';
 
 export default function PlatformStatusPage(): ReactElement {
   const [status, setStatus] = useState<PlatformStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setFailed(false);
     try {
-      const client = createApiClient({ timeoutMs: 8_000 });
-      setStatus(await client.getPlatformStatus());
-    } catch (err) {
+      const result = await apiGetWithRetry((client) => client.getPlatformStatus(), {
+        timeoutMs: 4_000,
+        maxAttempts: 2,
+      });
+      setStatus(result);
+    } catch {
       setStatus(null);
-      setError(formatApiError(err));
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -40,7 +43,12 @@ export default function PlatformStatusPage(): ReactElement {
       backLabel="Wallet"
       nav={<LegalNav current="/status" />}
       actions={
-        <button type="button" className="cx-btn cx-btn--ghost" onClick={() => void load()}>
+        <button
+          type="button"
+          className="cx-btn cx-btn--ghost"
+          disabled={loading}
+          onClick={() => void load()}
+        >
           Refresh
         </button>
       }
@@ -52,12 +60,9 @@ export default function PlatformStatusPage(): ReactElement {
         </>
       ) : null}
 
-      {error ? (
-        <Alert tone="error" title="Could not load status">
-          {error}
-          <p className="cx-meta" style={{ marginTop: '0.5rem' }}>
-            If the API is offline locally, that does not mean your wallet keys are affected.
-          </p>
+      {failed ? (
+        <Alert tone="error" title="Service status unavailable">
+          We couldn’t verify current service health. Check your connection and refresh in a moment.
         </Alert>
       ) : null}
 
