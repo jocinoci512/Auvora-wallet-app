@@ -1,6 +1,10 @@
 'use client';
 
-import type { AnalyticsInsightsSummary, OpsDashboardOverview } from '@auvora/sdk';
+import {
+  AuvoraClientError,
+  type AnalyticsInsightsSummary,
+  type OpsDashboardOverview,
+} from '@auvora/sdk';
 import { Alert, Button, EmptyState, LoadingBlock, PageHeader, StatusBadge } from '@auvora/ui';
 import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
@@ -28,6 +32,7 @@ type OverviewState = {
   ops: OpsDashboardOverview | null;
   analytics: AnalyticsInsightsSummary | null;
   errors: string[];
+  restricted: string[];
 };
 
 function shouldRefreshDashboard(event: AdminEvent): boolean {
@@ -69,6 +74,7 @@ export default function HomePage(): ReactElement {
     ops: null,
     analytics: null,
     errors: [],
+    restricted: [],
   });
   const { status: realtimeStatus, events: realtimeEvents, reconnect } = useAdminRealtimeContext();
 
@@ -91,12 +97,13 @@ export default function HomePage(): ReactElement {
       ops: null,
       analytics: null,
       errors: [],
+      restricted: [],
     };
     const settled = new Set<keyof OverviewState>();
     const publish = (): void => {
       if (version !== requestVersion.current) return;
       setState((current) => {
-        const merged = { ...current, errors: [...next.errors] };
+        const merged = { ...current, errors: [...next.errors], restricted: [...next.restricted] };
         for (const key of settled) {
           if (key === 'errors') continue;
           (merged as Record<string, unknown>)[key] = (next as Record<string, unknown>)[key];
@@ -187,7 +194,9 @@ export default function HomePage(): ReactElement {
           next.openAlertCount = obs.openAlertCount;
           settled.add('openAlertCount');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (error instanceof AuvoraClientError && error.status === 403)
+            next.restricted.push('openAlertCount');
           next.openAlertCount = null;
           settled.add('openAlertCount');
         }),
@@ -197,7 +206,9 @@ export default function HomePage(): ReactElement {
           next.analytics = analytics;
           settled.add('analytics');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (error instanceof AuvoraClientError && error.status === 403)
+            next.restricted.push('analytics');
           next.analytics = null;
           settled.add('analytics');
         }),
@@ -223,7 +234,9 @@ export default function HomePage(): ReactElement {
           next.pendingReviews = summary.pending;
           settled.add('pendingReviews');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (error instanceof AuvoraClientError && error.status === 403)
+            next.restricted.push('pendingReviews');
           next.pendingReviews = null;
           settled.add('pendingReviews');
         }),
@@ -232,7 +245,9 @@ export default function HomePage(): ReactElement {
           next.testAccounts = items.length;
           settled.add('testAccounts');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (error instanceof AuvoraClientError && error.status === 403)
+            next.restricted.push('testAccounts');
           next.testAccounts = null;
           settled.add('testAccounts');
         }),
@@ -242,7 +257,9 @@ export default function HomePage(): ReactElement {
           next.queuedNotifications = metrics.queueLength ?? null;
           settled.add('queuedNotifications');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (error instanceof AuvoraClientError && error.status === 403)
+            next.restricted.push('queuedNotifications');
           next.queuedNotifications = null;
           settled.add('queuedNotifications');
         }),
@@ -252,7 +269,9 @@ export default function HomePage(): ReactElement {
           next.enabledFlags = infra.enabledFeatureFlagCount ?? null;
           settled.add('enabledFlags');
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (error instanceof AuvoraClientError && error.status === 403)
+            next.restricted.push('enabledFlags');
           next.enabledFlags = null;
           settled.add('enabledFlags');
         }),
@@ -350,19 +369,43 @@ export default function HomePage(): ReactElement {
           hint="WalletConnect sessions currently active"
         />
         <Metric label="Security events" value={state.auditEvents} href="/security/audit" />
-        <Metric label="Pending reviews" value={state.pendingReviews} href="/transaction-reviews" />
-        <Metric label="TEST accounts" value={state.testAccounts} href="/simulation" />
+        <Metric
+          label="Pending reviews"
+          value={state.pendingReviews}
+          unavailable={
+            state.restricted.includes('pendingReviews') ? 'Access restricted' : 'Unavailable'
+          }
+          href="/transaction-reviews"
+        />
+        <Metric
+          label="TEST accounts"
+          value={state.testAccounts}
+          unavailable={
+            state.restricted.includes('testAccounts') ? 'Access restricted' : 'Unavailable'
+          }
+          href="/simulation"
+        />
         <Metric
           label="Queued notifications"
           value={state.queuedNotifications}
-          unavailable="Unavailable"
+          unavailable={
+            state.restricted.includes('queuedNotifications') ? 'Access restricted' : 'Unavailable'
+          }
         />
-        <Metric label="Enabled flags" value={state.enabledFlags} unavailable="Not configured" />
+        <Metric
+          label="Enabled flags"
+          value={state.enabledFlags}
+          unavailable={
+            state.restricted.includes('enabledFlags') ? 'Access restricted' : 'Unavailable'
+          }
+        />
         <Metric
           label="Open alerts"
           value={state.openAlertCount}
           href="/observability/health"
-          unavailable="Not deployed"
+          unavailable={
+            state.restricted.includes('openAlertCount') ? 'Access restricted' : 'Unavailable'
+          }
         />
         <Metric
           label="Unhealthy services"
@@ -410,6 +453,9 @@ export default function HomePage(): ReactElement {
         </section>
       </div>
 
+      {state.restricted.includes('analytics') ? (
+        <p className="page-subtitle">Analytics access is restricted for this session.</p>
+      ) : null}
       {state.analytics ? (
         <section className="admin-section panel" aria-label="Product signals">
           <h2>Product signals</h2>

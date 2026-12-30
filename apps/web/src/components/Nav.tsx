@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { BrandLogo, ThemeToggle } from '@auvora/ui';
 import {
   AuthFrame,
@@ -18,6 +18,7 @@ import { profileLoadingLabel } from '../lib/auth/profile-display';
 import { AccessTokenPanel } from './AccessTokenPanel';
 import '../app/wallet-shell.css';
 import '../app/consumer.css';
+import Loading from '../app/loading';
 
 function MarketingNav(): ReactElement {
   return (
@@ -100,6 +101,9 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
     return () => window.removeEventListener('auvora-auth-user-updated', onAuthRefresh);
   }, [pathname]);
 
+  // Keep the page's async router subtree inside its own boundary while the shell hydrates.
+  const page = <Suspense fallback={<Loading />}>{children}</Suspense>;
+
   if (pathname.startsWith('/auth')) {
     const title = pathname.includes('register')
       ? 'Create account'
@@ -116,7 +120,7 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
           logo={<PremiumLogo />}
           themeControl={<ThemeToggle />}
         >
-          {children}
+          {page}
         </AuthFrame>
       </div>
     );
@@ -126,7 +130,7 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
     return (
       <div className="avp">
         <PremiumMarketingNav logo={<PremiumLogo />} themeControl={<ThemeToggle />} />
-        <main id="main-content">{children}</main>
+        <main id="main-content">{page}</main>
         <MarketingFooter logo={<PremiumLogo />} />
       </div>
     );
@@ -170,7 +174,7 @@ export function AppChrome({ children }: { children: ReactNode }): ReactElement {
           )
         }
       >
-        {children}
+        {page}
       </WorkspaceShell>
     </div>
   );
