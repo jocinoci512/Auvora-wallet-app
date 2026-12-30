@@ -1,15 +1,17 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState, type FormEvent, type ReactElement } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { Alert, Button, Field, Input } from '@auvora/ui';
 import { AuthScreen } from '../../components/AdminChrome';
 import { formatApiError } from '../../lib/api-client';
 import { adminLogin } from '../../lib/admin-session';
 
-function LoginForm(): ReactElement {
+export default function LoginPage(): ReactElement {
   const router = useRouter();
-  const params = useSearchParams();
+  // Ship the complete form in the first response, but never submit before hydration.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -17,11 +19,12 @@ function LoginForm(): ReactElement {
 
   async function onSubmit(event: FormEvent): Promise<void> {
     event.preventDefault();
+    if (!ready || pending) return;
     setPending(true);
     setError(null);
     try {
       const result = await adminLogin(email, password);
-      const next = params.get('next') || '/dashboard';
+      const next = new URLSearchParams(window.location.search).get('next') || '/dashboard';
       const dest = next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
       if (result.status === 'authenticated') {
         router.replace(dest);
@@ -56,10 +59,12 @@ function LoginForm(): ReactElement {
           {error}
         </Alert>
       ) : null}
+      <noscript>Enable JavaScript to sign in to Auvora Admin.</noscript>
       <form className="admin-auth-form" onSubmit={(e) => void onSubmit(e)}>
         <Field label="Email" htmlFor="admin-email">
           <Input
             id="admin-email"
+            disabled={!ready}
             type="email"
             autoComplete="username"
             value={email}
@@ -70,6 +75,7 @@ function LoginForm(): ReactElement {
         <Field label="Password" htmlFor="admin-password">
           <Input
             id="admin-password"
+            disabled={!ready}
             type="password"
             autoComplete="current-password"
             value={password}
@@ -77,18 +83,10 @@ function LoginForm(): ReactElement {
             required
           />
         </Field>
-        <Button type="submit" disabled={pending}>
-          {pending ? 'Signing in…' : 'Continue'}
+        <Button type="submit" disabled={!ready || pending}>
+          {!ready ? 'Loading…' : pending ? 'Signing in…' : 'Continue'}
         </Button>
       </form>
     </AuthScreen>
-  );
-}
-
-export default function LoginPage(): ReactElement {
-  return (
-    <Suspense>
-      <LoginForm />
-    </Suspense>
   );
 }
