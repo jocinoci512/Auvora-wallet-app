@@ -443,13 +443,17 @@ export class AuthService {
     };
   }
 
-  async refresh(refreshToken: string, ctx: RequestContext): Promise<AuthResult> {
+  async refresh(
+    refreshToken: string,
+    ctx: RequestContext,
+    expectedSessionId?: string,
+  ): Promise<AuthResult> {
     await this.enforceRateLimit(`refresh:${ctx.ipAddress ?? 'unknown'}`);
 
     const tokenHash = this.tokenService.hashRefreshToken(refreshToken);
     const stored = await this.refreshTokens.findByHash(tokenHash);
 
-    if (!stored) {
+    if (!stored || (expectedSessionId !== undefined && stored.sessionId !== expectedSessionId)) {
       throw new UnauthorizedError('Invalid refresh token');
     }
 

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState, type FormEvent, type ReactElement } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { humanizeAuthError, isStrongPassword } from '../../lib/auth/error-copy';
 import { resendVerification, signIn, signUp } from '../../lib/auth/session';
 import { issueCopy, type AppIssue } from '../../lib/dashboard/status-copy';
@@ -25,19 +25,24 @@ function PasswordField({
   autoComplete,
   label,
   hint,
+  disabled,
 }: {
   value: string;
   onChange: (v: string) => void;
   autoComplete: string;
   label: string;
   hint?: string;
+  disabled: boolean;
 }): ReactElement {
   const [show, setShow] = useState(false);
   return (
-    <label className="as-field">
-      <span>{label}</span>
+    <div className="as-field">
+      <label htmlFor="auth-password">{label}</label>
       <div className="as-field__password">
         <input
+          id="auth-password"
+          disabled={disabled}
+          aria-describedby={hint ? 'auth-password-hint' : undefined}
           type={show ? 'text' : 'password'}
           required
           minLength={12}
@@ -48,35 +53,46 @@ function PasswordField({
         <button
           type="button"
           className="as-field__reveal"
-          aria-pressed={show}
+          disabled={disabled}
+          aria-controls="auth-password"
           aria-label={show ? 'Hide password' : 'Show password'}
           onClick={() => setShow((v) => !v)}
         >
           {show ? 'Hide' : 'Show'}
         </button>
       </div>
-      {hint ? <span className="as-hint">{hint}</span> : null}
-    </label>
+      {hint ? (
+        <span id="auth-password-hint" className="as-hint">
+          {hint}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
-function AuthForm({ mode }: { mode: 'login' | 'register' }): ReactElement {
+export function AuthExperience({ mode }: { mode: 'login' | 'register' }): ReactElement {
   const router = useRouter();
-  const params = useSearchParams();
-  const reason = params.get('reason') ?? '';
-  const registered = params.get('registered') === '1';
+  const [ready, setReady] = useState(false);
+  const [reason, setReason] = useState('');
   const banner = REASON_ISSUES[reason] ? issueCopy(REASON_ISSUES[reason]!) : null;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(
-    registered ? 'Account created. Check your email to verify, then sign in.' : null,
-  );
+  const [info, setInfo] = useState<string | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setReason(params.get('reason') ?? '');
+    if (params.get('registered') === '1') {
+      setInfo('Account created. Check your email to verify, then sign in.');
+    }
+    setReady(true);
+  }, []);
 
   async function onSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
+    if (!ready || busy) return;
     setBusy(true);
     setError(null);
     setInfo(null);
@@ -144,14 +160,19 @@ function AuthForm({ mode }: { mode: 'login' | 'register' }): ReactElement {
           {mode === 'login' ? (
             <>
               <p className="as-switch__primary">
-                New here? <Link href="/auth/register">Create an account</Link>
+                New here?{' '}
+                <Link prefetch={false} href="/auth/register">
+                  Create an account
+                </Link>
               </p>
               <ul className="as-switch__links">
                 <li>
-                  <Link href="/auth/forgot-password">Forgot password?</Link>
+                  <Link prefetch={false} href="/auth/forgot-password">
+                    Forgot password?
+                  </Link>
                 </li>
                 <li>
-                  <button type="button" disabled={busy} onClick={() => void onResend()}>
+                  <button type="button" disabled={!ready || busy} onClick={() => void onResend()}>
                     Resend verification email
                   </button>
                 </li>
@@ -159,7 +180,10 @@ function AuthForm({ mode }: { mode: 'login' | 'register' }): ReactElement {
             </>
           ) : (
             <p className="as-switch__primary">
-              Already have an account? <Link href="/auth/login">Sign in</Link>
+              Already have an account?{' '}
+              <Link prefetch={false} href="/auth/login">
+                Sign in
+              </Link>
             </p>
           )}
         </div>
@@ -171,11 +195,13 @@ function AuthForm({ mode }: { mode: 'login' | 'register' }): ReactElement {
           <p className="as-hint">{banner.body}</p>
         </div>
       ) : null}
+      <noscript>Enable JavaScript to use this account form.</noscript>
       <form onSubmit={(e) => void onSubmit(e)}>
         {mode === 'register' ? (
           <label className="as-field">
             <span>Display name (optional)</span>
             <input
+              disabled={!ready}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               autoComplete="nickname"
@@ -186,6 +212,7 @@ function AuthForm({ mode }: { mode: 'login' | 'register' }): ReactElement {
         <label className="as-field">
           <span>Email</span>
           <input
+            disabled={!ready}
             type="email"
             required
             value={email}
@@ -195,6 +222,7 @@ function AuthForm({ mode }: { mode: 'login' | 'register' }): ReactElement {
           />
         </label>
         <PasswordField
+          disabled={!ready}
           value={password}
           onChange={setPassword}
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
@@ -215,24 +243,10 @@ function AuthForm({ mode }: { mode: 'login' | 'register' }): ReactElement {
             {info}
           </p>
         ) : null}
-        <button type="submit" className="as-btn as-btn--primary" disabled={busy}>
+        <button type="submit" className="as-btn as-btn--primary" disabled={!ready || busy}>
           {busy ? 'Working…' : mode === 'login' ? 'Sign in' : 'Create account'}
         </button>
       </form>
     </AuthShell>
-  );
-}
-
-export function AuthExperience({ mode }: { mode: 'login' | 'register' }): ReactElement {
-  return (
-    <Suspense
-      fallback={
-        <AuthShell title={mode === 'login' ? 'Sign in' : 'Create account'} lede="Loading…">
-          <p className="as-hint">Preparing the form…</p>
-        </AuthShell>
-      }
-    >
-      <AuthForm mode={mode} />
-    </Suspense>
   );
 }

@@ -10,6 +10,9 @@ import {
 import {
   clearAdminAuthCookies,
   clearAuthCookies,
+  setWebRefreshCookie,
+  clearWebRefreshCookie,
+  WEB_REFRESH_COOKIE,
   setAccessTokenCookie,
   setAdminAccessTokenCookie,
   setAdminCsrfTokenCookie,
@@ -136,4 +139,29 @@ describe('cookie.helper', () => {
       expect.objectContaining({ maxAge: 0 }),
     );
   });
+});
+
+it('keeps web refresh cookies private to the API host and clears only the selected path', () => {
+  const res = mockRes();
+  const env = { ...(prodEnv as object), COOKIE_DOMAIN: 'example.invalid' } as never;
+  setWebRefreshCookie(res, env, 'first', 'fixture-one');
+  setWebRefreshCookie(res, env, 'second', 'fixture-two');
+  clearWebRefreshCookie(res, env, 'first');
+  expect(res.cookie).toHaveBeenCalledWith(
+    WEB_REFRESH_COOKIE,
+    'fixture-one',
+    expect.objectContaining({
+      path: '/api/v1/auth/refresh/first',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      domain: undefined,
+    }),
+  );
+  expect(res.cookie.mock.calls[1]?.[2].path).toBe('/api/v1/auth/refresh/second');
+  expect(res.clearCookie).toHaveBeenCalledTimes(1);
+  expect(res.clearCookie).toHaveBeenCalledWith(
+    WEB_REFRESH_COOKIE,
+    expect.objectContaining({ path: '/api/v1/auth/refresh/first' }),
+  );
 });

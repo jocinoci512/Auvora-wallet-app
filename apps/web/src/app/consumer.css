@@ -107,6 +107,7 @@
   gap: var(--as-space-2);
 }
 
+.as-field > label,
 .as-field > span {
   font-size: 0.84375rem;
   font-weight: 650;
@@ -175,12 +176,13 @@
 }
 
 .as-field__reveal {
+  touch-action: manipulation;
   position: absolute;
   top: 50%;
   right: 0.35rem;
   transform: translateY(-50%);
   z-index: 1;
-  min-height: 36px;
+  min-height: 44px;
   min-width: 44px;
   padding: 0 0.55rem;
   border: 0;

@@ -794,3 +794,16 @@ describe('AuthService Phase 2 — admin realtime events', () => {
     ).resolves.toMatchObject({ accessToken: 'access-token' });
   });
 });
+
+it('rejects a cross-session refresh before rotating or revoking either session', async () => {
+  const refreshTokens = {
+    findByHash: jest.fn().mockResolvedValue({ sessionId: 'first', revokedAt: new Date() }),
+    revokeFamily: jest.fn(),
+    create: jest.fn(),
+  };
+  const service = createAuthService({ refreshTokens });
+  await expect(service.refresh('fixture', {}, 'second')).rejects.toBeInstanceOf(UnauthorizedError);
+  expect(refreshTokens.findByHash).toHaveBeenCalledTimes(1);
+  expect(refreshTokens.create).not.toHaveBeenCalled();
+  expect(refreshTokens.revokeFamily).not.toHaveBeenCalled();
+});

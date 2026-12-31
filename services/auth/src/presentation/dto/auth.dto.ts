@@ -1,5 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class RegisterDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -32,6 +40,11 @@ export class RegisterDto {
 }
 
 export class LoginDto {
+  @ApiPropertyOptional({ description: 'Use a session-specific HttpOnly cookie for web refresh' })
+  @IsOptional()
+  @IsBoolean()
+  scopedRefresh?: boolean;
+
   @ApiProperty()
   @IsEmail()
   email!: string;

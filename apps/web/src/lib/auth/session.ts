@@ -12,6 +12,7 @@ export type AuthUser = {
   emailVerified?: boolean;
 };
 
+const WEB_SESSION = 'auvora_web_session_v1';
 let generation = 0;
 let pending: { token: string; generation: number; result: Promise<AuthUser | null> } | undefined;
 
@@ -21,6 +22,7 @@ function clearSession(): void {
   setStoredCsrfToken(null);
   setCachedUser(null);
   for (const key of [
+    WEB_SESSION,
     'auvora_device_vault_v1',
     'auvora_wallet_public_session_v1',
     'auvora_account_prefs_v1',
@@ -123,6 +125,7 @@ export async function signIn(email: string, password: string): Promise<AuthUser>
     deviceFingerprint: getOrCreateDeviceId(),
     deviceName: guessDeviceName(),
     devicePlatform: 'web',
+    scopedRefresh: true,
     appVersion: 'web-alpha',
   });
   if (attempt !== generation) throw new Error('Sign-in superseded');
@@ -130,6 +133,7 @@ export async function signIn(email: string, password: string): Promise<AuthUser>
   const current = generation;
   const user = toAuthUser(await client.getMe());
   if (current !== generation) throw new Error('Sign-in superseded');
+  if (tokens.sessionId) sessionStorage.setItem(WEB_SESSION, tokens.sessionId);
   setStoredAccessToken(tokens.accessToken);
   applyClientTokens(client, tokens.csrfToken);
   setCachedUser(user);
@@ -189,8 +193,21 @@ export async function loadMe(): Promise<AuthUser | null> {
           clearSession();
           return null;
         }
-        const tokens = await client.refresh();
-        if (!current()) return null;
+        const sessionId = sessionStorage.getItem(WEB_SESSION);
+        // Duplicated tabs share the same cookie. Serialize rotation within that session only.
+        const rotate = async () => {
+          if (!current()) return null;
+          return sessionId ? client.refresh(sessionId) : client.refresh();
+        };
+        const tokens =
+          sessionId && window.navigator?.locks
+            ? await window.navigator.locks.request('auvora-refresh-' + sessionId, rotate)
+            : await rotate();
+        if (!tokens || !current()) return null;
+        if (sessionId && tokens.sessionId !== sessionId) {
+          clearSession();
+          return null;
+        }
         profile = await client.getMe();
         if (!current()) return null;
         if (profile.id !== previous.id) {

@@ -26,6 +26,7 @@ export interface RegisterInput {
 }
 
 export interface LoginInput {
+  scopedRefresh?: boolean;
   email: string;
   password: string;
   deviceFingerprint?: string;
@@ -1766,10 +1767,12 @@ export class AuvoraClient {
     return result;
   }
 
-  async refresh(): Promise<AuthTokens & { csrfToken?: string; sessionId?: string }> {
+  async refresh(
+    sessionId?: string,
+  ): Promise<AuthTokens & { csrfToken?: string; sessionId?: string }> {
     const result = await this.request<AuthTokens & { csrfToken?: string; sessionId?: string }>(
       'POST',
-      '/api/v1/auth/refresh',
+      sessionId ? '/api/v1/auth/refresh/' + encodeURIComponent(sessionId) : '/api/v1/auth/refresh',
       {},
     );
     this.accessToken = result.accessToken;

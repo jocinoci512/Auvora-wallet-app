@@ -100,3 +100,26 @@ it('does not refresh or return a cached profile on an outage', async () => {
   expect(await loadMe()).toBeNull();
   expect(refresh).not.toHaveBeenCalled();
 });
+
+it('scopes new logins to one session, then clears the selector on sign-out', async () => {
+  login.mockResolvedValue({ accessToken: 'fresh', sessionId: 'tab-one' });
+  getMe.mockResolvedValue(a);
+  await signIn(a.email, 'synthetic');
+  expect(login).toHaveBeenCalledWith(expect.objectContaining({ scopedRefresh: true }));
+  getMe.mockRejectedValueOnce(rejected);
+  refresh.mockResolvedValue({ accessToken: 'next', sessionId: 'tab-one' });
+  await loadMe();
+  expect(refresh).toHaveBeenCalledWith('tab-one');
+  expect(getStoredAccessToken()).toBe('next');
+  await signOut();
+  expect(sessionStorage.getItem('auvora_web_session_v1')).toBeNull();
+});
+
+it('refuses a refresh for another session even with the same profile', async () => {
+  sessionStorage.setItem('auvora_web_session_v1', 'first');
+  getMe.mockRejectedValueOnce(rejected);
+  refresh.mockResolvedValue({ sessionId: 'other', accessToken: 'different' });
+  expect(await loadMe()).toBeNull();
+  expect(getMe).toHaveBeenCalledTimes(1);
+  expect(getStoredAccessToken()).toBeNull();
+});

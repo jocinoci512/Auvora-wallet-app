@@ -1,4 +1,15 @@
-import { Body, Controller, HttpCode, HttpStatus, Inject, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from '../../application/services/auth.service';
@@ -8,6 +19,9 @@ import { Public, SkipCsrf } from '../decorators/auth.decorators';
 import { extractRequestContext } from '../decorators/current-user.decorator';
 import {
   clearAuthCookies,
+  clearWebRefreshCookie,
+  setWebRefreshCookie,
+  WEB_REFRESH_COOKIE,
   getRefreshTokenFromRequest,
   setCsrfTokenCookie,
   setRefreshTokenCookie,
@@ -69,7 +83,11 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.login(dto, extractRequestContext(req));
-    setRefreshTokenCookie(res, this.env, result.refreshToken);
+    if (dto.scopedRefresh && dto.devicePlatform === 'web') {
+      setWebRefreshCookie(res, this.env, result.sessionId, result.refreshToken);
+    } else {
+      setRefreshTokenCookie(res, this.env, result.refreshToken);
+    }
     setCsrfTokenCookie(res, this.env, result.csrfToken);
     // Browsers use the httpOnly refresh cookie (never in body — XSS surface). Native
     // clients (android/ios) cannot use httpOnly cookies, so they receive the refresh
@@ -114,6 +132,29 @@ export class AuthController {
     });
   }
 
+  @Public()
+  @SkipCsrf()
+  @Post('refresh/:sessionId')
+  @HttpCode(HttpStatus.OK)
+  async refreshWebSession(
+    @Param('sessionId', new ParseUUIDPipe({ version: '4' })) sessionId: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const token = (req.cookies as Record<string, string> | undefined)?.[WEB_REFRESH_COOKIE];
+    if (!token) throw new UnauthorizedError('Refresh token required');
+    const result = await this.authService.refresh(token, extractRequestContext(req), sessionId);
+    setWebRefreshCookie(res, this.env, result.sessionId, result.refreshToken);
+    setCsrfTokenCookie(res, this.env, result.csrfToken);
+    return successResponse({
+      accessToken: result.accessToken,
+      expiresIn: result.expiresIn,
+      tokenType: result.tokenType,
+      csrfToken: result.csrfToken,
+      sessionId: result.sessionId,
+    });
+  }
+
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   async logout(
@@ -123,6 +164,7 @@ export class AuthController {
     const user = req.user;
     if (user) {
       await this.authService.logout(user.sub, user.sessionId, extractRequestContext(req));
+      clearWebRefreshCookie(res, this.env, user.sessionId);
     }
     clearAuthCookies(res, this.env);
     return successResponse({ message: 'Logged out successfully' });

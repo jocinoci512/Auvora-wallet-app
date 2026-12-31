@@ -45,6 +45,35 @@ export function setRefreshTokenCookie(res: Response, env: ServiceEnv, token: str
   });
 }
 
+// Restrict the cookie to a single refresh route. A session UUID selects a
+// cookie, but only the server-validated refresh token authorizes rotation.
+export const WEB_REFRESH_COOKIE = 'auvora_web_refresh';
+
+export function webRefreshPath(sessionId: string): string {
+  return '/api/v1/auth/refresh/' + encodeURIComponent(sessionId);
+}
+
+export function setWebRefreshCookie(
+  res: Response,
+  env: ServiceEnv,
+  sessionId: string,
+  token: string,
+): void {
+  res.cookie(WEB_REFRESH_COOKIE, token, {
+    ...baseCookieOptions(env),
+    domain: undefined,
+    path: webRefreshPath(sessionId),
+  });
+}
+
+export function clearWebRefreshCookie(res: Response, env: ServiceEnv, sessionId: string): void {
+  res.clearCookie(WEB_REFRESH_COOKIE, {
+    ...baseCookieOptions(env),
+    domain: undefined,
+    path: webRefreshPath(sessionId),
+  });
+}
+
 export function setCsrfTokenCookie(res: Response, env: ServiceEnv, token: string): void {
   res.cookie(CSRF_TOKEN_COOKIE, token, {
     ...baseCookieOptions(env),
