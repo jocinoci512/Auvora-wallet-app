@@ -28,3 +28,38 @@ describe('production gateway policy', () => {
     expect(() => load('http://127.0.0.1:4000', 'development')).not.toThrow();
   });
 });
+
+describe('public browser configuration', () => {
+  const original = process.env;
+  afterEach(() => {
+    process.env = original;
+  });
+  it.each(['API', 'APP', 'ADMIN', 'DOCS', 'STATUS', 'MARKETING', 'CDN_ASSET_BASE'])(
+    'rejects invalid %s URLs without printing the value',
+    (key) => {
+      const name = 'NEXT_PUBLIC_' + key + '_URL';
+      process.env = { ...original, VERCEL_ENV: 'development', [name]: 'relative/path' };
+      expect(() =>
+        jest.isolateModules(() => {
+          jest.requireActual('./env');
+        }),
+      ).toThrow(name + ' must be an absolute URL.');
+    },
+  );
+  it('preserves defaults for empty deployment settings', () => {
+    process.env = {
+      ...original,
+      VERCEL_ENV: 'development',
+      NEXT_PUBLIC_API_URL: '',
+      NEXT_PUBLIC_DOCS_URL: '',
+      NEXT_PUBLIC_APP_NAME: '',
+    };
+    jest.isolateModules(() => {
+      expect(jest.requireActual('./env').env).toMatchObject({
+        NEXT_PUBLIC_API_URL: 'http://localhost:4000',
+        NEXT_PUBLIC_DOCS_URL: undefined,
+        NEXT_PUBLIC_APP_NAME: 'Auvora Wallet',
+      });
+    });
+  });
+});

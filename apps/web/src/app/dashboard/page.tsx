@@ -1,3 +1,4 @@
+import { AccountHealthProvider } from '../../lib/account/account-health';
 import type { Metadata } from 'next';
 import type { ReactElement } from 'react';
 import { DashboardExperience } from '../../components/dashboard/DashboardExperience';
@@ -9,5 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default function DashboardPage(): ReactElement {
-  return <DashboardExperience />;
+  return (
+    <AccountHealthProvider>
+      <DashboardExperience />
+    </AccountHealthProvider>
+  );
 }

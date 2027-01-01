@@ -17,7 +17,7 @@ import {
 } from 'react';
 import { env } from '../../env';
 import { getStoredAccessToken } from '../api-client';
-import { isSignedIn } from '../auth/session';
+import { readAccountHealth } from './read-health';
 
 export type AccountHealthLevel = 'online' | 'degraded' | 'offline';
 
@@ -45,15 +45,6 @@ export function useAccountHealth(): AccountHealthSnapshot {
   return useContext(AccountHealthContext);
 }
 
-async function probe(url: string, init?: RequestInit): Promise<number | null> {
-  try {
-    const res = await fetch(url, { ...init, cache: 'no-store' });
-    return res.status;
-  } catch {
-    return null;
-  }
-}
-
 export function AccountHealthProvider({ children }: { children: ReactNode }): ReactElement {
   const [gatewayOk, setGatewayOk] = useState(true);
   const [accountApiOk, setAccountApiOk] = useState<boolean | null>(null);
@@ -64,60 +55,47 @@ export function AccountHealthProvider({ children }: { children: ReactNode }): Re
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const base = env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
-      const healthStatus = await probe(`${base}/health`);
-      const gw = healthStatus !== null && healthStatus < 500;
-      if (cancelled) return;
-      setGatewayOk(gw);
-
-      if (!gw || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-        setAccountApiOk(false);
-        setConnectionsOk(false);
-        setCheckedAt(new Date().toISOString());
-        return;
-      }
-
-      if (!isSignedIn()) {
-        setAccountApiOk(null);
-        setConnectionsOk(null);
-        setCheckedAt(new Date().toISOString());
-        return;
-      }
-
-      const token = getStoredAccessToken();
-      const headers: HeadersInit = {
-        Accept: 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
-      const meStatus = await probe(`${base}/api/v1/me`, { headers, credentials: 'include' });
-      const connStatus = await probe(`${base}/api/v1/connections/dapps/permissions`, {
-        headers,
-        credentials: 'include',
-      });
-      if (cancelled) return;
-      setAccountApiOk(meStatus !== null && meStatus < 500);
-      // 401 is session — still means connections service answered.
-      setConnectionsOk(connStatus !== null && connStatus < 500);
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const token = getStoredAccessToken();
+    window.addEventListener('pagehide', cancel);
+    void readAccountHealth(
+      env.NEXT_PUBLIC_API_URL,
+      token,
+      navigator.onLine,
+      controller.signal,
+    ).then((health) => {
+      if (controller.signal.aborted || token !== getStoredAccessToken()) return;
+      setGatewayOk(health.gatewayOk);
+      setAccountApiOk(health.accountApiOk);
+      setConnectionsOk(health.connectionsOk);
       setCheckedAt(new Date().toISOString());
-    })();
+    });
     return () => {
-      cancelled = true;
+      window.removeEventListener('pagehide', cancel);
+      cancel();
     };
   }, [tick]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setTick((n) => n + 1), 45_000);
-    const onOnline = () => setTick((n) => n + 1);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOnline);
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh();
+    };
+    const id = window.setInterval(() => {
+      if (!document.hidden && navigator.onLine) refresh();
+    }, 45_000);
+    window.addEventListener('pageshow', onShow);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    window.addEventListener('auvora-auth-user-updated', refresh);
     return () => {
       window.clearInterval(id);
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOnline);
+      window.removeEventListener('pageshow', onShow);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', refresh);
+      window.removeEventListener('auvora-auth-user-updated', refresh);
     };
-  }, []);
+  }, [refresh]);
 
   const value = useMemo<AccountHealthSnapshot>(() => {
     const deviceOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
