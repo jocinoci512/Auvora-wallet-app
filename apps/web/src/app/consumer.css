@@ -119,7 +119,7 @@
 .as-field select {
   min-height: 50px;
   padding: 0.7rem 0.85rem;
-  border: 1px solid var(--as-line);
+  border: 1px solid var(--as-muted);
   border-radius: 11px;
   background: var(--as-solid);
   color: inherit;
@@ -149,7 +149,7 @@
 .as-field__password {
   position: relative;
   display: block;
-  border: 1px solid var(--as-line);
+  border: 1px solid var(--as-muted);
   border-radius: 11px;
   background: var(--as-solid);
   overflow: hidden;

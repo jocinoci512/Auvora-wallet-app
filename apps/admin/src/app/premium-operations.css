@@ -70,7 +70,9 @@ body { background:var(--ops-bg); color:var(--ops-ink); font-family:var(--font-au
 .admin-main .field { min-width:min(100%,12rem); }
 .admin-main .field-input,.admin-auth-screen input { min-height:44px; border-radius:8px; max-width:100%; min-width:0; background:var(--ops-panel); color:var(--ops-ink); border-color:var(--ops-line); }
 .admin-main .field-label { font-size:13px; }
-.admin-main .auvora-button,.admin-auth-screen .auvora-button { min-height:42px; border-radius:9px; font-weight:600; }
+.admin-auth-screen .admin-auth-form .auvora-input { border-color:var(--ops-muted); }
+.admin-main .auvora-button { min-height:42px; border-radius:9px; font-weight:600; }
+.admin-auth-screen .admin-auth-form .auvora-btn { min-height:44px; border-radius:9px; font-weight:600; }
 .admin-main .admin-tabs a,.admin-main .admin-tabs button { padding:10px 14px; border-radius:8px; min-height:40px; }
 .admin-main .health-pill--healthy { color:var(--ops-good); }
 .admin-main .health-pill--degraded { color:var(--ops-warn); }
