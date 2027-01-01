@@ -1,3 +1,5 @@
+import { NextRequest } from 'next/server';
+import { middleware } from './middleware';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -48,3 +50,17 @@ describe('Admin frontend route protection', () => {
     expect(source).toContain("router.replace('/forbidden')");
   });
 });
+
+it.each(['Primary', 'Reverse'])('serves the %s logo without a UI session', (variant) => {
+  const response = middleware(
+    new NextRequest('https://admin.example/brand/Auvora_' + variant + '.svg'),
+  );
+  expect(response.headers.get('x-middleware-next')).toBe('1');
+});
+it.each(['/users', '/brand/private', '/brand/Auvora_Primary.svg/private'])(
+  'protects %s without a UI session',
+  (path) => {
+    const response = middleware(new NextRequest('https://admin.example' + path));
+    expect(new URL(response.headers.get('location')!).pathname).toBe('/login');
+  },
+);

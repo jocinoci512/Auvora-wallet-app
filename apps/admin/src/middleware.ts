@@ -1,5 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
+// Only these static assets are needed before an administrator signs in.
+const PUBLIC_BRAND_FILES = new Set([
+  '/brand/Auvora_Primary.svg',
+  '/brand/Auvora_Reverse.svg',
+  '/brand/favicon.ico',
+  '/brand/site.webmanifest',
+  ...[32, 64, 180, 192, 512].map((size) => '/brand/Auvora_Icon_' + size + '.png'),
+]);
+
 const PUBLIC_PATHS = [
   '/login',
   '/mfa',
@@ -42,6 +51,7 @@ export function middleware(request: NextRequest): NextResponse {
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api/health') ||
     pathname === '/favicon.ico' ||
+    PUBLIC_BRAND_FILES.has(pathname) ||
     isPublic(pathname)
   ) {
     return NextResponse.next();

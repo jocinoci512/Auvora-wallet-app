@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -33,6 +34,11 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1', 'localhost', '*.localhost'],
   transpilePackages: ['@auvora/ui', '@auvora/sdk', '@auvora/types'],
   ...(process.env['DOCKER_BUILD'] === 'true' ? { output: 'standalone' as const } : {}),
+  // Resolve individual UI modules so auth routes skip unrelated dialog, menu and table code.
+  webpack(config) {
+    config.resolve.alias['@auvora/ui$'] = path.resolve(__dirname, '../../packages/ui/src/index.ts');
+    return config;
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   compress: true,

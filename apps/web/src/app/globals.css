@@ -619,3 +619,20 @@ code {
   .ws-sidebar__logo--compact { display: block; }
 }
 .as__brand { margin-bottom: 18px; }
+
+/* Keep disabled transfer labels legible without styling them as available actions. */
+.avp button.btn:disabled {
+  opacity: 1;
+  background: var(--raised);
+  color: var(--muted);
+  border: 1px dashed var(--muted);
+  box-shadow: none;
+  transform: none;
+}
+
+@media (forced-colors: active) {
+  .avp button.btn:disabled {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
